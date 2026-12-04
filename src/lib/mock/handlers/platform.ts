@@ -531,6 +531,14 @@ export function mockBoot() {
   };
 }
 
+/** The sample account's organizations, oldest membership first, with their wallets: what the
+    explorer's account read (src/lib/mock/handlers/explorer.ts) takes from the database. */
+export function mockExplorerOrgs(): { id: string; name: string; wallets: { orgId: string; chain: string; address: string; label: string | null }[] }[] {
+  return state()
+    .orgs.filter(myMembership)
+    .map((o) => ({ id: o.id, name: o.name, wallets: o.wallets.map((w) => ({ orgId: o.id, chain: w.chain, address: w.address, label: w.label })) }));
+}
+
 /** With onboarding switched off, the dashboard gives a new account a default organization. */
 export function mockEnsureDefaultOrg(displayName: string | null | undefined) {
   if (!state().orgs.some(myMembership)) createOrgRec(`${displayName || "My"} organization`);
