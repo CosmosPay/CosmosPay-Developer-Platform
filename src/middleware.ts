@@ -24,6 +24,7 @@ import { MOCK_SIGNED_OUT_COOKIE, mockAuthSession, mockAuthUser, mockSignedOut } 
 import { jsonUnauthorized } from "@/lib/http";
 import { safeNextPath, safeReturnUrl } from "@/lib/safe-next";
 import { paymentsSessionPreflight, sessionCors, wantsPaymentsSessionCors } from "@/lib/payments-session";
+import { isServerOnlyRoute } from "@/lib/server-only-routes";
 
 /* Mock mode (`npm run dev:mock`, src/lib/mock): no database, no Authentik, no Payments API.
    Read once: the script sets it before the server starts. */
@@ -186,7 +187,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   const origin = context.request.headers.get("origin");
-  const corsOk = isAllowedOrigin(origin);
+  // Server-to-server routes (the Cosmos Explorer's account read) get no CORS from any origin:
+  // a preflight there is refused and no response carries an allowance (src/lib/server-only-routes.ts).
+  const corsOk = !isServerOnlyRoute(context.url.pathname) && isAllowedOrigin(origin);
 
   // Answer CORS preflight directly, before auth/route work (preflight carries no creds). The
   // gateway's domain gets one only for the calls it may make with the session

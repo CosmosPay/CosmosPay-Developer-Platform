@@ -15,3 +15,10 @@ openApiRegistry.registerComponent('securitySchemes', 'bearerAuth', {
   bearerFormat: 'API Key',
   description: 'Bearer token for APISIX-proxied API routes',
 });
+
+openApiRegistry.registerComponent('securitySchemes', 'explorerToken', {
+  type: 'http',
+  scheme: 'bearer',
+  bearerFormat: 'JWT',
+  description: "An access token Authentik issued to the Cosmos Explorer's own OAuth2 client (RS256), sent by the explorer's server",
+});

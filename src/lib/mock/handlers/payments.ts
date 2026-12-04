@@ -668,6 +668,11 @@ export function mockPaymentIntents(env: MockEnv): PaymentIntent[] {
   return state(env).intents.map(({ intent }) => intent);
 }
 
+/** The environment's products (the explorer's account read matches charges to them). */
+export function mockProducts(env: MockEnv): Product[] {
+  return state(env).products;
+}
+
 function findIntent(env: MockEnv, id: string): MockIntent | null {
   return state(env).intents.find(({ intent }) => intent.id === id)?.intent ?? null;
 }
