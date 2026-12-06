@@ -2,6 +2,7 @@
    src/pages/payments/contact.ts). Pure, so its rules are tested without a server: it reads the
    submitted fields and names the wrong ones, tells a script from a person, limits how often one
    network can write, and builds the email the team receives (text, never the visitor's HTML). */
+import { button, details, emailLayout, eyebrow, heading, quote } from "@/lib/cosmos-email";
 
 /** The gateway's public contact address (the form's default destination and its fallback). */
 export const CONTACT_ADDRESS = "organization@cosmospay.lat";
@@ -134,8 +135,6 @@ const TOPIC_NAMES: Record<ContactTopic, string> = {
   other: "Something else",
 };
 
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-
 /** The email the team receives; the visitor's words go in as text (escaped in the HTML part). */
 export function contactEmail(msg: ContactMessage, meta: { page: string; lang: string }): { subject: string; text: string; html: string } {
   const who = msg.company ? `${msg.name} (${msg.company})` : msg.name;
@@ -149,8 +148,28 @@ export function contactEmail(msg: ContactMessage, meta: { page: string; lang: st
     ["Language", meta.lang],
   ];
   const text = `${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\n${msg.message}\n`;
-  const html =
-    `<table cellpadding="4" style="font:14px sans-serif">${rows.map(([k, v]) => `<tr><td><b>${k}</b></td><td>${escapeHtml(v)}</td></tr>`).join("")}</table>` +
-    `<p style="font:14px sans-serif;white-space:pre-wrap">${escapeHtml(msg.message)}</p>`;
+  const firstName = msg.name.split(/\s+/)[0] || msg.name;
+  const html = emailLayout(
+    {
+      lang: "en",
+      title: subject,
+      preheader: msg.message.slice(0, 120),
+      label: "Payments",
+      footer: {
+        reason: "Sent from the contact form on payments.cosmospay.lat. Replying to this email writes to the sender.",
+      },
+    },
+    eyebrow("Contact form") +
+      heading(`New message from ${msg.name}`) +
+      details([
+        { label: "Email", value: msg.email, href: `mailto:${msg.email}` },
+        { label: "Company", value: msg.company || "-" },
+        { label: "Topic", value: TOPIC_NAMES[msg.topic] },
+        { label: "Page", value: meta.page, mono: true },
+        { label: "Language", value: meta.lang },
+      ]) +
+      quote(msg.message) +
+      button(`Reply to ${firstName}`, `mailto:${msg.email}`),
+  );
   return { subject, text, html };
 }
