@@ -24,7 +24,7 @@ const FALLBACK = "Button not working? Paste this link into your browser:";
 const PRIVACY = { label: "Privacy and terms", href: "https://cosmospay.lat/tos" };
 
 /* `**` is the kit's only markup; a name someone typed must not switch bold on or off. */
-const plain = (s: string) => s.replace(/\*\*/g, "*​*");
+const plain = (s: string) => s.replace(/\*\*/g, "*\u200b*");
 
 export function renderInvitationEmail(v: { org: string; inviter: string; url: string; email: string; days: number }): RenderedEmail {
   const org = plain(v.org);
