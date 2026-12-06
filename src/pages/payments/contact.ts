@@ -69,7 +69,7 @@ export const POST: APIRoute = async ({ request, locals, clientAddress }) => {
     return answer("failed");
   }
   if (!isMailConfigured()) {
-    console.error("[contact] mail is not configured (RESEND_API_KEY or SMTP_*, and SMTP_FROM)");
+    console.error("[contact] mail is not configured (SMTP_HOST and SMTP_FROM)");
     return answer("failed");
   }
 
