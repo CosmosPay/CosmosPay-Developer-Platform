@@ -16,7 +16,8 @@ import type { APIRoute } from "astro";
 import { CONTACT_EMAIL } from "astro:env/server";
 import { PAYMENTS } from "@/lib/payments/urls";
 import { PAYMENTS_PAGE_PATHS } from "@/lib/payments/site-pages";
-import { CONTACT_ADDRESS, ContactRateLimit, contactEmail, looksAutomated, parseContact, rateKey, readCapped, type ContactField } from "@/lib/payments/contact";
+import { CONTACT_ADDRESS, ContactRateLimit, looksAutomated, parseContact, rateKey, readCapped, type ContactField } from "@/lib/payments/contact";
+import { contactEmail } from "@/lib/payments/contact-email";
 import { isMailConfigured, sendMail } from "@/lib/mailer";
 
 type Outcome = "sent" | "invalid" | "limited" | "failed";
