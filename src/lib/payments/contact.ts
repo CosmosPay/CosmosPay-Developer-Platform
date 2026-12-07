@@ -1,7 +1,8 @@
 /* contact.ts: the gateway's contact form (the final call, FinalCta.astro; posted to /contact,
    src/pages/payments/contact.ts). Pure, so its rules are tested without a server: it reads the
    submitted fields and names the wrong ones, tells a script from a person, limits how often one
-   network can write, and builds the email the team receives (text, never the visitor's HTML). */
+   network can write. The email the team receives is built in contact-email.ts. No imports: the
+   docs project copies this file (docs/scripts/sync-portal-ui.mjs) for CONTACT_ADDRESS. */
 
 /** The gateway's public contact address (the form's default destination and its fallback). */
 export const CONTACT_ADDRESS = "organization@cosmospay.lat";
@@ -125,32 +126,4 @@ export async function readCapped(body: ReadableStream<Uint8Array> | null, max: n
     at += c.byteLength;
   }
   return out;
-}
-
-const TOPIC_NAMES: Record<ContactTopic, string> = {
-  start: "Getting started",
-  integration: "Integration",
-  pricing: "Plans and pricing",
-  other: "Something else",
-};
-
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-
-/** The email the team receives; the visitor's words go in as text (escaped in the HTML part). */
-export function contactEmail(msg: ContactMessage, meta: { page: string; lang: string }): { subject: string; text: string; html: string } {
-  const who = msg.company ? `${msg.name} (${msg.company})` : msg.name;
-  const subject = `Payments contact: ${TOPIC_NAMES[msg.topic]}, ${who}`;
-  const rows: [string, string][] = [
-    ["Name", msg.name],
-    ["Email", msg.email],
-    ["Company", msg.company || "-"],
-    ["Topic", TOPIC_NAMES[msg.topic]],
-    ["Page", meta.page],
-    ["Language", meta.lang],
-  ];
-  const text = `${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\n${msg.message}\n`;
-  const html =
-    `<table cellpadding="4" style="font:14px sans-serif">${rows.map(([k, v]) => `<tr><td><b>${k}</b></td><td>${escapeHtml(v)}</td></tr>`).join("")}</table>` +
-    `<p style="font:14px sans-serif;white-space:pre-wrap">${escapeHtml(msg.message)}</p>`;
-  return { subject, text, html };
 }
