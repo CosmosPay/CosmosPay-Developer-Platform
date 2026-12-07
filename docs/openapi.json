@@ -38820,6 +38820,48 @@
           "keys"
         ]
       },
+      "WalletAppSignInFinishedEntity": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready"
+            ],
+            "description": "Always `ready`."
+          },
+          "account": {
+            "type": "string",
+            "enum": [
+              "created",
+              "linked"
+            ],
+            "description": "Whether this call created the account in the app or attached the wallet to one that already existed."
+          },
+          "userId": {
+            "type": "string",
+            "example": "cmabc123def456ghi789jkl0",
+            "description": "The user’s id in this app, the `sub` of the identity token. The same person has a different id in each app."
+          },
+          "identityToken": {
+            "type": "string",
+            "description": "An EdDSA JWT for the app’s backend: `aud` is the app id, `sub` the user id, with `email`, `name`, `picture` and `wallets`. Verify it against GET /v1/wallet-apps/jwks.json."
+          },
+          "expiresInSeconds": {
+            "type": "number",
+            "example": 3600,
+            "description": "Seconds the identity token is good for. Renew it with POST /v1/wallet/auth/token."
+          }
+        },
+        "description": "A wallet app user’s sign-in, finished: their id in the app and an identity token for the app’s backend.",
+        "required": [
+          "status",
+          "account",
+          "userId",
+          "identityToken",
+          "expiresInSeconds"
+        ]
+      },
       "WalletAuthSourceEntity": {
         "type": "object",
         "properties": {
