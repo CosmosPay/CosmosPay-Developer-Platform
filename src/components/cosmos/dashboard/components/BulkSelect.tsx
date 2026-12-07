@@ -110,9 +110,10 @@ export function BulkNames({ names }: { names: string[] }): ReactNode {
   );
 }
 
-/** Deleting the selection: `ask` opens the confirmation (the names of what goes), which deletes
-    them a few at a time, hands the ones that went to `onRemoved` and says how it went. */
-export function useBulkDelete({ sel, nameOf, remove, onRemoved }: { sel: Selection; nameOf: (id: string) => string; remove: (id: string) => Promise<unknown>; onRemoved: (ids: string[]) => void }) {
+/** Deleting the selection: `ask` opens the confirmation (the names of what goes, then `note`, what
+    else goes with them when that is more than the rows), which deletes them a few at a time, hands
+    the ones that went to `onRemoved` and says how it went. */
+export function useBulkDelete({ sel, nameOf, remove, onRemoved, note = null }: { sel: Selection; nameOf: (id: string) => string; remove: (id: string) => Promise<unknown>; onRemoved: (ids: string[]) => void; note?: ReactNode }) {
   const t = useT();
   const cm = t.dash.common;
   const [asking, setAsking] = useState(false);
@@ -131,7 +132,7 @@ export function useBulkDelete({ sel, nameOf, remove, onRemoved }: { sel: Selecti
   const dialog = asking ? (
     <ConfirmModal
       title={ids.length === 1 ? cm.bulkTitleOne : fmt(cm.bulkTitle, { n: num.format(ids.length) })}
-      body={<BulkNames names={ids.map(nameOf)} />}
+      body={<><BulkNames names={ids.map(nameOf)} />{note}</>}
       confirmLabel={cm.deleteSelected} cancelLabel={cm.cancel}
       onConfirm={() => { void run(); }} onClose={() => setAsking(false)}
     />

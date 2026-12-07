@@ -18,8 +18,8 @@ import { STAFF_ROLES, MANAGER_ROLES, STAFF_ONLY, MANAGER_ONLY, OWNER_ONLY, DISAB
 import { OPEN_RECORD_EVENT, FILTERS_EVENT } from "@/components/cosmos/dashboard/hooks";
 import {
   OverviewView, PaymentsView, PaymentRecordView, ZkPaymentsView, ZkAccountsView, BalancesView, CustomersView, ProductsView, SwapsView, LiquidityView, BlindPayView, P2pRampView, QrChargesView,
-  ApiKeysView, WebhooksView, LogsView, ActivityLogView, NotificationsView, SupportView, SupportInboxView, UsersView, SettingsView, AccountView,
-  AdminOverviewView, AdminPaymentsView, AdminSwapsView, AdminFiatView, AdminCustomersView, AdminProductsView, AdminConsumersView,
+  ApiKeysView, WebhooksView, WalletAppsView, WalletAppRecordView, LogsView, ActivityLogView, NotificationsView, SupportView, SupportInboxView, UsersView, SettingsView, AccountView,
+  AdminOverviewView, AdminPaymentsView, AdminSwapsView, AdminFiatView, AdminCustomersView, AdminProductsView, AdminWalletAppsView, AdminConsumersView,
 } from "@/components/cosmos/dashboard/views/index";
 import { OrgSwitcher } from "@/components/cosmos/dashboard/widgets/OrgSwitcher";
 import { Sidebar } from "@/components/cosmos/dashboard/widgets/Sidebar";
@@ -459,6 +459,11 @@ export default function Dashboard({ user: initialUser, lang, features, env = "de
       case "charges": return <QrChargesView canManage={can("payments:create")} orgId={org.id} env={live ? "prod" : "dev"} />;
       case "developers": return <ApiKeysView keys={keys} env={live ? "prod" : "dev"} loading={keysLoading} error={keysError} limit={orgLimits.maxApiKeys} lockedIds={lockedKeyIds} canCreate={canCreateKeys} canEdit={canEditKeys} canDelete={canDeleteKeys} liveLocked={liveKeysLocked} onUpgrade={keyUpgrade} onCreate={() => setModal("key")} onRevoke={requestRevoke} onEdit={setEditing} />;
       case "webhook": return <WebhooksView canManage={can("webhooks:create")} orgId={org.id} env={live ? "prod" : "dev"} />;
+      case "walletApps": return <WalletAppsView canCreate={can("walletApps:create")} canEdit={can("walletApps:edit")} canDelete={can("walletApps:delete")} orgId={org.id} />;
+      // An Auth app on its own view; without an id, the apps' list.
+      case "walletApp": return recordId
+        ? <WalletAppRecordView id={recordId} orgId={org.id} env={live ? "prod" : "dev"} canEdit={can("walletApps:edit")} canDelete={can("walletApps:delete")} onDeleted={() => go("walletApps")} />
+        : <WalletAppsView canCreate={can("walletApps:create")} canEdit={can("walletApps:edit")} canDelete={can("walletApps:delete")} orgId={org.id} />;
       case "logs": return <LogsView kind="api" env={live ? "prod" : "dev"} />;
       case "weblogs": return <LogsView kind="webhooks" env={live ? "prod" : "dev"} orgId={org.id} canManage={can("webhooks:create")} />;
       case "activityLog": return <ActivityLogView env={live ? "prod" : "dev"} />;
@@ -472,6 +477,7 @@ export default function Dashboard({ user: initialUser, lang, features, env = "de
       case "adminFiat": return isManager ? <AdminFiatView env={live ? "prod" : "dev"} adminFilter={adminFilter} goToAdmin={goToAdmin} /> : overview;
       case "adminCustomers": return isManager ? <AdminCustomersView adminFilter={adminFilter} goToAdmin={goToAdmin} /> : overview;
       case "adminProducts": return isManager ? <AdminProductsView adminFilter={adminFilter} goToAdmin={goToAdmin} /> : overview;
+      case "adminWalletApps": return isManager ? <AdminWalletAppsView /> : overview;
       case "adminConsumers": return isManager ? <AdminConsumersView goToAdmin={goToAdmin} /> : overview;
       case "settings": return <SettingsView org={org} orgCount={orgs.length} limits={limits} keyCount={keys.length} env={live ? "prod" : "dev"} meId={user?.id} walletPerms={{ create: can("wallets:create"), edit: can("wallets:edit"), remove: can("wallets:delete") }} discord={{ perms: { create: canCreateKeys, removeTest: can("apiKeysTest:delete"), removeLive: can("apiKeysLive:delete") }, keyLimitReached: atLimit(orgLimits.maxApiKeys, keys.length), liveLocked: liveKeysLocked, onUpgrade: keyUpgrade, onKeysRemoved: (ids) => setKeys((k) => k.filter((x) => !ids.includes(x.id))) }} onRenameOrg={(o) => setRenamingOrg(o)} onDeleteOrg={requestDeleteOrg} />;
       case "account": return <AccountView user={user} theme={theme} setTheme={setTheme} planId={plan} limits={limits} orgCount={orgs.length} onChangePlan={canChangePlan ? () => setModal("plan") : null} plansEnabled={feat.plansEnabled} onSaveProfile={saveProfile} />;

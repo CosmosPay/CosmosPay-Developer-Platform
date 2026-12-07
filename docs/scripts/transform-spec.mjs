@@ -205,6 +205,14 @@ export const TAGS = [
       'stores is sealed on the device under a password this service never sees.',
   },
   {
+    name: 'wallet-apps',
+    title: 'Wallet Apps',
+    meta: 'Register apps that sign your own users in with Google, GitHub or an emailed code, each ending in a wallet only the user holds.',
+    description:
+      'Apps that sign your own users in with the wallet sign-in: register one, choose its domains and ' +
+      'sign-in methods, list its users, and verify the identity tokens it issues against the key set.',
+  },
+  {
     name: 'recovery',
     title: 'Account Recovery (SEP-10 / SEP-30)',
     meta: 'SEP-10 web authentication and SEP-30 account recovery for the Cosmos Pay Wallet, split across two recovery servers that each hold half.',

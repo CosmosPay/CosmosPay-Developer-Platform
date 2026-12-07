@@ -280,8 +280,13 @@ function cosmosRoutePlugins(opts: RoutePluginOptions) {
             // key creates a swap or a USDT0 transfer; the public swap pages send it to read, submit
             // or report that one record (src/lib/swap-api.ts). Missing here, they could create a
             // swap and never follow it.
+            //
+            // X-Cosmos-App names the wallet app a sign-in belongs to (the dashboard's Auth): an
+            // app's pages send it on every /v1/wallet/auth call, and the community server checks
+            // it against the app's allowed origins. Missing here, an app's sign-in never leaves
+            // the browser.
             allow_headers:
-              'Content-Type,Authorization,apikey,Idempotency-Key,X-Cosmos-Trace-Id,X-Wallet-Session,X-Trace-Id,X-Record-Token',
+              'Content-Type,Authorization,apikey,Idempotency-Key,X-Cosmos-Trace-Id,X-Wallet-Session,X-Trace-Id,X-Record-Token,X-Cosmos-App',
             // A browser hides every response header that is not safelisted, so without this
             // the throttling headers the API already sends are invisible to a web client: it
             // sees a 429 with no idea when to come back, and has to guess an interval against

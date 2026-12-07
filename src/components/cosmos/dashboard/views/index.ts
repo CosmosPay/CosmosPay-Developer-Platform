@@ -13,6 +13,8 @@ export { P2pRampView } from "@/components/cosmos/dashboard/views/P2pRampView";
 export { QrChargesView } from "@/components/cosmos/dashboard/views/QrChargesView";
 export { ApiKeysView } from "@/components/cosmos/dashboard/views/ApiKeysView";
 export { WebhooksView } from "@/components/cosmos/dashboard/views/WebhooksView";
+export { WalletAppsView } from "@/components/cosmos/dashboard/views/WalletAppsView";
+export { WalletAppRecordView } from "@/components/cosmos/dashboard/views/WalletAppRecordView";
 export { LogsView } from "@/components/cosmos/dashboard/views/LogsView";
 export { ActivityLogView } from "@/components/cosmos/dashboard/views/ActivityLogView";
 export { NotificationsView } from "@/components/cosmos/dashboard/views/NotificationsView";
@@ -23,5 +25,5 @@ export { AccountView } from "@/components/cosmos/dashboard/views/AccountView";
 export { UsersView } from "@/components/cosmos/dashboard/views/UsersView";
 export {
   AdminOverviewView, AdminPaymentsView, AdminSwapsView, AdminFiatView,
-  AdminCustomersView, AdminProductsView, AdminConsumersView,
+  AdminCustomersView, AdminProductsView, AdminWalletAppsView, AdminConsumersView,
 } from "@/components/cosmos/dashboard/views/AdminViews";

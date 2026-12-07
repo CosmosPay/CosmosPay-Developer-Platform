@@ -23007,6 +23007,1291 @@
           "payments:write"
         ]
       }
+    },
+    "/v1/wallet-apps/jwks/{id}": {
+      "get": {
+        "description": "Called without an API key, by the developer’s backend, to verify the `identityToken` a signed-in user sends it: an EdDSA (Ed25519) JWT whose `aud` is the app id, `iss` is this deployment’s public base URL and `sub` is the user’s id in that app. Every app has keys of its own, so a token only verifies against its own app’s key set. Cache it, and fetch it again when a token names a `kid` it does not list.",
+        "operationId": "WalletAppsController_jwks_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletAppJwksEntity"
+                }
+              }
+            },
+            "headers": {
+              "ratelimit-limit": {
+                "description": "Requests allowed in the current window.",
+                "schema": {
+                  "type": "integer",
+                  "example": 30
+                }
+              },
+              "ratelimit-remaining": {
+                "description": "Requests left in the current window.",
+                "schema": {
+                  "type": "integer",
+                  "example": 0
+                }
+              },
+              "ratelimit-reset": {
+                "description": "Seconds until the window resets.",
+                "schema": {
+                  "type": "integer",
+                  "example": 42
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "404": {
+            "description": "`not_found`: No such resource, or it belongs to another consumer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "not_found": {
+                    "summary": "not_found: No such resource, or it belongs to another consumer",
+                    "value": {
+                      "statusCode": 404,
+                      "code": "not_found",
+                      "error": "Not Found",
+                      "message": "Payment intent pi_7Yc3Qn0Kx2 not found",
+                      "path": "/v1/payment-intents/pi_7Yc3Qn0Kx2",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "description": "`misconfigured`: A server-side configuration error: retrying will not help",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "misconfigured": {
+                    "summary": "misconfigured: A server-side configuration error: retrying will not help",
+                    "value": {
+                      "statusCode": 503,
+                      "code": "misconfigured",
+                      "error": "Service Unavailable",
+                      "message": "Fiat is not configured on this deployment (prod).",
+                      "path": "/v1/onramp/quotes",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "The keys that sign one app’s identity tokens",
+        "tags": [
+          "wallet-apps"
+        ],
+        "x-cosmos-public": true,
+        "x-cosmos-rate-limit": [
+          {
+            "name": "wallet-app-jwks",
+            "limit": 120,
+            "windowMs": 60000
+          }
+        ],
+        "security": []
+      }
+    },
+    "/v1/wallet-apps": {
+      "post": {
+        "description": "Creates an app under the key’s organization and answers its public `id`, which the app’s pages send as `X-Cosmos-App` to the wallet sign-in routes. `isolated` apps get a wallet per app; `shared` apps use the person’s own Cosmos Pay Wallet and need Cosmos’s approval first: they are created with a `reviewRequest` and sign nobody in while `review.status` is `pending` or `rejected`. At most 20 apps per organization.\n\nRequires the `wallet-apps:write` scope.",
+        "operationId": "WalletAppsController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWalletAppDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletAppEntity"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`insufficient_scope`: The API key does not hold the scope this route requires\n\n`gateway_required`: The request did not arrive through the APISIX gateway\n\n`wallet_app_organization_required`: The API key belongs to no organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "insufficient_scope": {
+                    "summary": "insufficient_scope: The API key does not hold the scope this route requires",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "insufficient_scope",
+                      "error": "Forbidden",
+                      "message": "This API key is missing the required scope(s): swaps:write",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "gateway_required": {
+                    "summary": "gateway_required: The request did not arrive through the APISIX gateway",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "gateway_required",
+                      "error": "Forbidden",
+                      "message": "Request did not originate from the gateway",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "wallet_app_organization_required": {
+                    "summary": "wallet_app_organization_required: The API key belongs to no organization",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "wallet_app_organization_required",
+                      "error": "Forbidden",
+                      "message": "Wallet apps belong to an organization, and this key belongs to none. Use a key created in an organization.",
+                      "path": "/v1/wallet-apps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`wallet_app_limit`: The organization already has as many wallet apps as it may",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "wallet_app_limit": {
+                    "summary": "wallet_app_limit: The organization already has as many wallet apps as it may",
+                    "value": {
+                      "statusCode": 409,
+                      "code": "wallet_app_limit",
+                      "error": "Conflict",
+                      "message": "This organization already has 20 wallet apps.",
+                      "path": "/v1/wallet-apps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "summary": "Register a wallet app",
+        "tags": [
+          "wallet-apps"
+        ],
+        "x-cosmos-scopes": [
+          "wallet-apps:write"
+        ]
+      },
+      "get": {
+        "description": "Every app of the key’s organization, newest first, disabled ones included.\n\nRequires the `wallet-apps:read` scope.",
+        "operationId": "WalletAppsController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletAppListEntity"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`insufficient_scope`: The API key does not hold the scope this route requires\n\n`gateway_required`: The request did not arrive through the APISIX gateway\n\n`wallet_app_organization_required`: The API key belongs to no organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "insufficient_scope": {
+                    "summary": "insufficient_scope: The API key does not hold the scope this route requires",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "insufficient_scope",
+                      "error": "Forbidden",
+                      "message": "This API key is missing the required scope(s): swaps:write",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "gateway_required": {
+                    "summary": "gateway_required: The request did not arrive through the APISIX gateway",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "gateway_required",
+                      "error": "Forbidden",
+                      "message": "Request did not originate from the gateway",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "wallet_app_organization_required": {
+                    "summary": "wallet_app_organization_required: The API key belongs to no organization",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "wallet_app_organization_required",
+                      "error": "Forbidden",
+                      "message": "Wallet apps belong to an organization, and this key belongs to none. Use a key created in an organization.",
+                      "path": "/v1/wallet-apps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "summary": "List the organization’s wallet apps",
+        "tags": [
+          "wallet-apps"
+        ],
+        "x-cosmos-scopes": [
+          "wallet-apps:read"
+        ]
+      }
+    },
+    "/v1/wallet-apps/{id}": {
+      "get": {
+        "description": "One of the organization’s apps, with how many users ever signed in and how many did in the last 30 days. Another organization’s app answers 404.\n\nRequires the `wallet-apps:read` scope.",
+        "operationId": "WalletAppsController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletAppEntity"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`insufficient_scope`: The API key does not hold the scope this route requires\n\n`gateway_required`: The request did not arrive through the APISIX gateway\n\n`wallet_app_organization_required`: The API key belongs to no organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "insufficient_scope": {
+                    "summary": "insufficient_scope: The API key does not hold the scope this route requires",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "insufficient_scope",
+                      "error": "Forbidden",
+                      "message": "This API key is missing the required scope(s): swaps:write",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "gateway_required": {
+                    "summary": "gateway_required: The request did not arrive through the APISIX gateway",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "gateway_required",
+                      "error": "Forbidden",
+                      "message": "Request did not originate from the gateway",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "wallet_app_organization_required": {
+                    "summary": "wallet_app_organization_required: The API key belongs to no organization",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "wallet_app_organization_required",
+                      "error": "Forbidden",
+                      "message": "Wallet apps belong to an organization, and this key belongs to none. Use a key created in an organization.",
+                      "path": "/v1/wallet-apps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "summary": "Get a wallet app",
+        "tags": [
+          "wallet-apps"
+        ],
+        "x-cosmos-scopes": [
+          "wallet-apps:read"
+        ]
+      },
+      "patch": {
+        "description": "Name, logo, origins, return URLs, methods, or `status`: `disabled` stops every sign-in and token renewal for the app and keeps its users and their backups, so enabling it again brings everything back. `mode` is fixed at creation. Changing an approved shared app’s name, logo or origins sends it back to Cosmos’s review.\n\nRequires the `wallet-apps:write` scope.",
+        "operationId": "WalletAppsController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWalletAppDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletAppEntity"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`insufficient_scope`: The API key does not hold the scope this route requires\n\n`gateway_required`: The request did not arrive through the APISIX gateway\n\n`wallet_app_organization_required`: The API key belongs to no organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "insufficient_scope": {
+                    "summary": "insufficient_scope: The API key does not hold the scope this route requires",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "insufficient_scope",
+                      "error": "Forbidden",
+                      "message": "This API key is missing the required scope(s): swaps:write",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "gateway_required": {
+                    "summary": "gateway_required: The request did not arrive through the APISIX gateway",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "gateway_required",
+                      "error": "Forbidden",
+                      "message": "Request did not originate from the gateway",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "wallet_app_organization_required": {
+                    "summary": "wallet_app_organization_required: The API key belongs to no organization",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "wallet_app_organization_required",
+                      "error": "Forbidden",
+                      "message": "Wallet apps belong to an organization, and this key belongs to none. Use a key created in an organization.",
+                      "path": "/v1/wallet-apps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "summary": "Change a wallet app",
+        "tags": [
+          "wallet-apps"
+        ],
+        "x-cosmos-scopes": [
+          "wallet-apps:write"
+        ]
+      },
+      "delete": {
+        "description": "Deletes the app for good. Its sign-in stops at once and its id is never issued again. In an `isolated` app every user account goes with it, with the cloud backups of their wallets: the wallets stay on the users’ devices, but nobody can restore one from a backup any more. In a `shared` app only the users’ link to the app goes; their Cosmos Pay Wallets stay. To keep everything, set `status: disabled` with `PATCH` instead.\n\nRequires the `wallet-apps:write` scope.",
+        "operationId": "WalletAppsController_remove_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletAppDeletedEntity"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`insufficient_scope`: The API key does not hold the scope this route requires\n\n`gateway_required`: The request did not arrive through the APISIX gateway\n\n`wallet_app_organization_required`: The API key belongs to no organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "insufficient_scope": {
+                    "summary": "insufficient_scope: The API key does not hold the scope this route requires",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "insufficient_scope",
+                      "error": "Forbidden",
+                      "message": "This API key is missing the required scope(s): swaps:write",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "gateway_required": {
+                    "summary": "gateway_required: The request did not arrive through the APISIX gateway",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "gateway_required",
+                      "error": "Forbidden",
+                      "message": "Request did not originate from the gateway",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "wallet_app_organization_required": {
+                    "summary": "wallet_app_organization_required: The API key belongs to no organization",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "wallet_app_organization_required",
+                      "error": "Forbidden",
+                      "message": "Wallet apps belong to an organization, and this key belongs to none. Use a key created in an organization.",
+                      "path": "/v1/wallet-apps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "summary": "Delete a wallet app",
+        "tags": [
+          "wallet-apps"
+        ],
+        "x-cosmos-scopes": [
+          "wallet-apps:write"
+        ]
+      }
+    },
+    "/v1/wallet-apps/{id}/review": {
+      "post": {
+        "description": "For a shared app that was rejected, or that is waiting and needs a better reason. Its review goes back to `pending`, and Cosmos’s previous note is cleared.\n\nRequires the `wallet-apps:write` scope.",
+        "operationId": "WalletAppsController_requestReview_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestWalletAppReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletAppEntity"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`insufficient_scope`: The API key does not hold the scope this route requires\n\n`gateway_required`: The request did not arrive through the APISIX gateway\n\n`wallet_app_organization_required`: The API key belongs to no organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "insufficient_scope": {
+                    "summary": "insufficient_scope: The API key does not hold the scope this route requires",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "insufficient_scope",
+                      "error": "Forbidden",
+                      "message": "This API key is missing the required scope(s): swaps:write",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "gateway_required": {
+                    "summary": "gateway_required: The request did not arrive through the APISIX gateway",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "gateway_required",
+                      "error": "Forbidden",
+                      "message": "Request did not originate from the gateway",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "wallet_app_organization_required": {
+                    "summary": "wallet_app_organization_required: The API key belongs to no organization",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "wallet_app_organization_required",
+                      "error": "Forbidden",
+                      "message": "Wallet apps belong to an organization, and this key belongs to none. Use a key created in an organization.",
+                      "path": "/v1/wallet-apps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "summary": "Ask Cosmos to review a shared app again",
+        "tags": [
+          "wallet-apps"
+        ],
+        "x-cosmos-scopes": [
+          "wallet-apps:write"
+        ]
+      }
+    },
+    "/v1/wallet-apps/{id}/keys": {
+      "get": {
+        "description": "The key that signs the app’s identity tokens now, and the ones a rotation retired that are still published. Public keys only appear in the key set.\n\nRequires the `wallet-apps:read` scope.",
+        "operationId": "WalletAppsController_listKeys_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletAppKeyListEntity"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`insufficient_scope`: The API key does not hold the scope this route requires\n\n`gateway_required`: The request did not arrive through the APISIX gateway\n\n`wallet_app_organization_required`: The API key belongs to no organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "insufficient_scope": {
+                    "summary": "insufficient_scope: The API key does not hold the scope this route requires",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "insufficient_scope",
+                      "error": "Forbidden",
+                      "message": "This API key is missing the required scope(s): swaps:write",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "gateway_required": {
+                    "summary": "gateway_required: The request did not arrive through the APISIX gateway",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "gateway_required",
+                      "error": "Forbidden",
+                      "message": "Request did not originate from the gateway",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "wallet_app_organization_required": {
+                    "summary": "wallet_app_organization_required: The API key belongs to no organization",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "wallet_app_organization_required",
+                      "error": "Forbidden",
+                      "message": "Wallet apps belong to an organization, and this key belongs to none. Use a key created in an organization.",
+                      "path": "/v1/wallet-apps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "summary": "List an app’s signing keys",
+        "tags": [
+          "wallet-apps"
+        ],
+        "x-cosmos-scopes": [
+          "wallet-apps:read"
+        ]
+      }
+    },
+    "/v1/wallet-apps/{id}/keys/rotate": {
+      "post": {
+        "description": "Makes a new key that signs every identity token from now on. The previous key stays in the app’s key set until the tokens it signed expire (about an hour), unless `revokePrevious` drops it at once. Only this app’s tokens are affected.\n\nRequires the `wallet-apps:write` scope.",
+        "operationId": "WalletAppsController_rotateKey_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateWalletAppKeyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletAppKeyListEntity"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`insufficient_scope`: The API key does not hold the scope this route requires\n\n`gateway_required`: The request did not arrive through the APISIX gateway\n\n`wallet_app_organization_required`: The API key belongs to no organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "insufficient_scope": {
+                    "summary": "insufficient_scope: The API key does not hold the scope this route requires",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "insufficient_scope",
+                      "error": "Forbidden",
+                      "message": "This API key is missing the required scope(s): swaps:write",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "gateway_required": {
+                    "summary": "gateway_required: The request did not arrive through the APISIX gateway",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "gateway_required",
+                      "error": "Forbidden",
+                      "message": "Request did not originate from the gateway",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "wallet_app_organization_required": {
+                    "summary": "wallet_app_organization_required: The API key belongs to no organization",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "wallet_app_organization_required",
+                      "error": "Forbidden",
+                      "message": "Wallet apps belong to an organization, and this key belongs to none. Use a key created in an organization.",
+                      "path": "/v1/wallet-apps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "summary": "Rotate an app’s signing key",
+        "tags": [
+          "wallet-apps"
+        ],
+        "x-cosmos-scopes": [
+          "wallet-apps:write"
+        ]
+      }
+    },
+    "/v1/wallet-apps/{id}/oauth/{method}": {
+      "put": {
+        "description": "Google and GitHub sign an app’s users in only with the app’s own OAuth client, created in the provider’s console with `redirectUri` (from the app’s read) as its redirect URI. The secret is handed to the sign-in provider and never stored here or answered back; send both again to change them.\n\nRequires the `wallet-apps:write` scope.",
+        "operationId": "WalletAppsController_saveOAuthClient_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "required": true,
+            "in": "path",
+            "description": "The provider whose client this is.",
+            "schema": {
+              "enum": [
+                "google",
+                "github"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveWalletAppOAuthClientDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletAppOAuthClientEntity"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`insufficient_scope`: The API key does not hold the scope this route requires\n\n`gateway_required`: The request did not arrive through the APISIX gateway\n\n`wallet_app_organization_required`: The API key belongs to no organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "insufficient_scope": {
+                    "summary": "insufficient_scope: The API key does not hold the scope this route requires",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "insufficient_scope",
+                      "error": "Forbidden",
+                      "message": "This API key is missing the required scope(s): swaps:write",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "gateway_required": {
+                    "summary": "gateway_required: The request did not arrive through the APISIX gateway",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "gateway_required",
+                      "error": "Forbidden",
+                      "message": "Request did not originate from the gateway",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "wallet_app_organization_required": {
+                    "summary": "wallet_app_organization_required: The API key belongs to no organization",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "wallet_app_organization_required",
+                      "error": "Forbidden",
+                      "message": "Wallet apps belong to an organization, and this key belongs to none. Use a key created in an organization.",
+                      "path": "/v1/wallet-apps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "description": "`provider_unavailable`: The upstream provider could not be reached, or timed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "provider_unavailable": {
+                    "summary": "provider_unavailable: The upstream provider could not be reached, or timed out",
+                    "value": {
+                      "statusCode": 502,
+                      "code": "provider_unavailable",
+                      "error": "Bad Gateway",
+                      "message": "Could not reach the payment provider.",
+                      "path": "/v1/onramp/quotes",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`misconfigured`: A server-side configuration error: retrying will not help",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "misconfigured": {
+                    "summary": "misconfigured: A server-side configuration error: retrying will not help",
+                    "value": {
+                      "statusCode": 503,
+                      "code": "misconfigured",
+                      "error": "Service Unavailable",
+                      "message": "Fiat is not configured on this deployment (prod).",
+                      "path": "/v1/onramp/quotes",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Save an app’s own OAuth client",
+        "tags": [
+          "wallet-apps"
+        ],
+        "x-cosmos-scopes": [
+          "wallet-apps:write"
+        ]
+      },
+      "delete": {
+        "description": "The provider stops being offered to the app’s users until a client is saved again. Its users keep their accounts.\n\nRequires the `wallet-apps:write` scope.",
+        "operationId": "WalletAppsController_removeOAuthClient_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "required": true,
+            "in": "path",
+            "description": "The provider whose client this is.",
+            "schema": {
+              "enum": [
+                "google",
+                "github"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletAppOAuthClientEntity"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`insufficient_scope`: The API key does not hold the scope this route requires\n\n`gateway_required`: The request did not arrive through the APISIX gateway\n\n`wallet_app_organization_required`: The API key belongs to no organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "insufficient_scope": {
+                    "summary": "insufficient_scope: The API key does not hold the scope this route requires",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "insufficient_scope",
+                      "error": "Forbidden",
+                      "message": "This API key is missing the required scope(s): swaps:write",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "gateway_required": {
+                    "summary": "gateway_required: The request did not arrive through the APISIX gateway",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "gateway_required",
+                      "error": "Forbidden",
+                      "message": "Request did not originate from the gateway",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "wallet_app_organization_required": {
+                    "summary": "wallet_app_organization_required: The API key belongs to no organization",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "wallet_app_organization_required",
+                      "error": "Forbidden",
+                      "message": "Wallet apps belong to an organization, and this key belongs to none. Use a key created in an organization.",
+                      "path": "/v1/wallet-apps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "description": "`provider_unavailable`: The upstream provider could not be reached, or timed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "provider_unavailable": {
+                    "summary": "provider_unavailable: The upstream provider could not be reached, or timed out",
+                    "value": {
+                      "statusCode": 502,
+                      "code": "provider_unavailable",
+                      "error": "Bad Gateway",
+                      "message": "Could not reach the payment provider.",
+                      "path": "/v1/onramp/quotes",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Remove an app’s own OAuth client",
+        "tags": [
+          "wallet-apps"
+        ],
+        "x-cosmos-scopes": [
+          "wallet-apps:write"
+        ]
+      }
+    },
+    "/v1/wallet-apps/{id}/users": {
+      "get": {
+        "description": "Most recently seen first, as `{ data, total, take, skip }` with `take` up to 100. Each user’s `id` is the `sub` of their identity tokens in this app, with their email, name, sign-in method and wallet addresses.\n\nRequires the `wallet-apps:read` scope.",
+        "operationId": "WalletAppsController_listUsers_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "take",
+            "required": false,
+            "in": "query",
+            "description": "Page size: how many users to return (1 to 100).",
+            "schema": {
+              "maximum": 100,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "skip",
+            "required": false,
+            "in": "query",
+            "description": "How many users to skip before this page (offset).",
+            "schema": {
+              "default": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletAppUserListEntity"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`insufficient_scope`: The API key does not hold the scope this route requires\n\n`gateway_required`: The request did not arrive through the APISIX gateway\n\n`wallet_app_organization_required`: The API key belongs to no organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "insufficient_scope": {
+                    "summary": "insufficient_scope: The API key does not hold the scope this route requires",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "insufficient_scope",
+                      "error": "Forbidden",
+                      "message": "This API key is missing the required scope(s): swaps:write",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "gateway_required": {
+                    "summary": "gateway_required: The request did not arrive through the APISIX gateway",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "gateway_required",
+                      "error": "Forbidden",
+                      "message": "Request did not originate from the gateway",
+                      "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "wallet_app_organization_required": {
+                    "summary": "wallet_app_organization_required: The API key belongs to no organization",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "wallet_app_organization_required",
+                      "error": "Forbidden",
+                      "message": "Wallet apps belong to an organization, and this key belongs to none. Use a key created in an organization.",
+                      "path": "/v1/wallet-apps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "summary": "List the people who signed in to a wallet app",
+        "tags": [
+          "wallet-apps"
+        ],
+        "x-cosmos-scopes": [
+          "wallet-apps:read"
+        ]
+      }
     }
   },
   "info": {
@@ -23115,6 +24400,10 @@
     {
       "name": "wallet-auth",
       "description": "The Cosmos Pay Wallet’s own sign-in: Authentik (OpenID Connect), Google, GitHub or an emailed code. It proves who a person is and never touches a key; the seed backup it stores is sealed on the device under a password this service never sees."
+    },
+    {
+      "name": "wallet-apps",
+      "description": "Apps that sign your own users in with the wallet sign-in: register one, choose its domains and sign-in methods, list its users, and verify the identity tokens it issues against the key set."
     },
     {
       "name": "recovery",
@@ -41917,6 +43206,12 @@
               "wallet_provider_unavailable",
               "wallet_return_url_not_allowed",
               "wallet_recovery_setup_refused",
+              "wallet_app_unavailable",
+              "wallet_app_origin_not_allowed",
+              "wallet_app_not_approved",
+              "wallet_app_chain_not_allowed",
+              "wallet_app_limit",
+              "wallet_app_organization_required",
               "easy_recovery_not_found",
               "easy_recovery_already_offered",
               "easy_recovery_not_offered",
@@ -41937,6 +43232,15 @@
               "account_required",
               "account_exists",
               "invalid_tax_id",
+              "verification_exists",
+              "verification_required",
+              "identity_in_use",
+              "identity_refused",
+              "local_payments_unavailable",
+              "amount_required",
+              "payment_destination_invalid",
+              "payment_lock_expired",
+              "local_account_exists",
               "session_expired",
               "p2p_unavailable",
               "invalid_email",
@@ -42014,6 +43318,736 @@
           "message",
           "path",
           "timestamp"
+        ]
+      },
+      "WalletAppJwksEntity": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletAppJwkEntity"
+            }
+          }
+        },
+        "description": "The keys that sign one app’s identity tokens (RFC 7517). Verify a token against the key whose `kid` it names.",
+        "required": [
+          "keys"
+        ]
+      },
+      "WalletAppJwkEntity": {
+        "type": "object",
+        "properties": {
+          "kty": {
+            "type": "string",
+            "example": "OKP"
+          },
+          "crv": {
+            "type": "string",
+            "example": "Ed25519"
+          },
+          "x": {
+            "type": "string",
+            "example": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+          },
+          "kid": {
+            "type": "string",
+            "example": "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"
+          },
+          "alg": {
+            "type": "string",
+            "example": "EdDSA"
+          },
+          "use": {
+            "type": "string",
+            "example": "sig"
+          }
+        },
+        "description": "One public key in the identity token key set.",
+        "required": [
+          "kty",
+          "crv",
+          "x",
+          "kid",
+          "alg",
+          "use"
+        ]
+      },
+      "CreateWalletAppDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Acme Rewards",
+            "description": "Shown to the app’s users: in the subject and body of the sign-in emails."
+          },
+          "logoUrl": {
+            "type": "string",
+            "example": "https://acme.example/logo.png",
+            "description": "An https image the developer platform shows for the app. Never put into an email."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "isolated"
+            ],
+            "example": "isolated",
+            "description": "`isolated`: a wallet per app, created in the app’s own page, that no other app sees. `shared`: the person’s own Cosmos Pay Wallet, the same in every app, signed in and holding its keys on Cosmos’ own site. Fixed at creation."
+          },
+          "allowedOrigins": {
+            "example": [
+              "https://acme.example",
+              "http://localhost:5173"
+            ],
+            "description": "Exact origins (scheme, host, optional port) the app’s pages call the sign-in from, compared with the browser’s `Origin` header. `https`, or `http` on localhost only.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "returnUrls": {
+            "example": [
+              "https://acme.example/auth/done"
+            ],
+            "description": "Pages the provider callback may send the browser back to (`returnTo`). Each must keep its URL fragment to itself: a one-time binding value can arrive in it. Empty: the callback shows a page that closes the window.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "methods": {
+            "type": "array",
+            "example": [
+              "google",
+              "email"
+            ],
+            "description": "Sign-in methods the app offers. A method appears only where this deployment has it too (GET /v1/wallet/auth/providers with `X-Cosmos-App`).",
+            "items": {
+              "type": "string",
+              "enum": [
+                "google",
+                "github",
+                "email",
+                "x",
+                "discord"
+              ]
+            }
+          },
+          "chains": {
+            "type": "array",
+            "example": [
+              "solana",
+              "stellar"
+            ],
+            "default": [
+              "stellar"
+            ],
+            "description": "The chains the app’s users hold wallets on, at least one. A sign-in attaches a new wallet only on these, and the identity token lists only the wallets on these. Omitted on create: Stellar, as wherever a request names no chain. A chain removed later keeps its users’ wallets and backups, and only hides them from the app.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "stellar",
+                "solana",
+                "monad",
+                "arc"
+              ]
+            }
+          },
+          "reviewRequest": {
+            "type": "string",
+            "example": "A loyalty program: members spend points from the Cosmos Pay Wallet they already use.",
+            "description": "Required for a `shared` app, refused for an `isolated` one: what the app is and why its users should sign in with their own Cosmos Pay Wallet. Cosmos reviews it before the app can sign anyone in.",
+            "minLength": 20,
+            "maxLength": 1000
+          }
+        },
+        "description": "Registers an app that signs its own users in with Cosmos wallet sign-in.",
+        "required": [
+          "name",
+          "mode",
+          "allowedOrigins",
+          "methods"
+        ]
+      },
+      "WalletAppEntity": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "app_3f9a2c71d04e8b5a6c1f2e90",
+            "description": "Public: send it as `X-Cosmos-App` from the app’s pages. It is also the `aud` of the app’s identity tokens."
+          },
+          "name": {
+            "type": "string",
+            "example": "Acme Rewards"
+          },
+          "logoUrl": {
+            "type": "object",
+            "nullable": true,
+            "example": "https://acme.example/logo.png"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "isolated"
+            ],
+            "example": "isolated"
+          },
+          "allowedOrigins": {
+            "example": [
+              "https://acme.example"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "returnUrls": {
+            "example": [
+              "https://acme.example/auth/done"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "methods": {
+            "type": "array",
+            "example": [
+              "google",
+              "email"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "google",
+                "github",
+                "email",
+                "x",
+                "discord"
+              ]
+            }
+          },
+          "chains": {
+            "type": "array",
+            "example": [
+              "stellar",
+              "solana"
+            ],
+            "description": "The chains the app’s users hold wallets on. A sign-in attaches a new wallet only on these, and the identity token lists only the wallets on these.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "stellar",
+                "solana",
+                "monad",
+                "arc"
+              ]
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ],
+            "example": "active"
+          },
+          "review": {
+            "nullable": true,
+            "description": "A shared app’s review by Cosmos; null for an isolated app.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WalletAppReviewEntity"
+              }
+            ]
+          },
+          "jwksUrl": {
+            "type": "object",
+            "nullable": true,
+            "example": "https://api.example.com/v1/wallet-apps/jwks/app_3f9a2c71d04e8b5a6c1f2e90",
+            "description": "The app’s own key set, which its identity tokens verify against. Null when this deployment issues no identity tokens."
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-12-06T20:00:00.000Z"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-12-06T20:00:00.000Z"
+          },
+          "users": {
+            "description": "Only on the read of one app.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WalletAppUserCountsEntity"
+              }
+            ]
+          },
+          "keys": {
+            "description": "Only on the read of one app: its signing keys, active first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletAppKeyEntity"
+            }
+          },
+          "oauthClients": {
+            "description": "Only on the read of one app: its own OAuth client for each provider that can take one.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletAppOAuthClientEntity"
+            }
+          }
+        },
+        "description": "An app that signs its own users in with Cosmos wallet sign-in.",
+        "required": [
+          "id",
+          "name",
+          "logoUrl",
+          "mode",
+          "allowedOrigins",
+          "returnUrls",
+          "methods",
+          "chains",
+          "status",
+          "review",
+          "jwksUrl",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "WalletAppUserCountsEntity": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number",
+            "example": 1240,
+            "description": "Users who ever signed in."
+          },
+          "active30d": {
+            "type": "number",
+            "example": 310,
+            "description": "Users who signed in or renewed a token in the last 30 days."
+          }
+        },
+        "description": "How many people use an app.",
+        "required": [
+          "total",
+          "active30d"
+        ]
+      },
+      "WalletAppListEntity": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletAppEntity"
+            }
+          },
+          "total": {
+            "type": "number",
+            "example": 2
+          }
+        },
+        "description": "The organization’s wallet apps, newest first.",
+        "required": [
+          "data",
+          "total"
+        ]
+      },
+      "UpdateWalletAppDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Acme Rewards",
+            "description": "Shown to the app’s users: in the subject and body of the sign-in emails."
+          },
+          "logoUrl": {
+            "type": "string",
+            "example": "https://acme.example/logo.png",
+            "description": "An https image the developer platform shows for the app. Never put into an email."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "isolated"
+            ],
+            "example": "isolated",
+            "description": "`isolated`: a wallet per app, created in the app’s own page, that no other app sees. `shared`: the person’s own Cosmos Pay Wallet, the same in every app, signed in and holding its keys on Cosmos’ own site. Fixed at creation."
+          },
+          "allowedOrigins": {
+            "example": [
+              "https://acme.example",
+              "http://localhost:5173"
+            ],
+            "description": "Exact origins (scheme, host, optional port) the app’s pages call the sign-in from, compared with the browser’s `Origin` header. `https`, or `http` on localhost only.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "returnUrls": {
+            "example": [
+              "https://acme.example/auth/done"
+            ],
+            "description": "Pages the provider callback may send the browser back to (`returnTo`). Each must keep its URL fragment to itself: a one-time binding value can arrive in it. Empty: the callback shows a page that closes the window.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "methods": {
+            "type": "array",
+            "example": [
+              "google",
+              "email"
+            ],
+            "description": "Sign-in methods the app offers. A method appears only where this deployment has it too (GET /v1/wallet/auth/providers with `X-Cosmos-App`).",
+            "items": {
+              "type": "string",
+              "enum": [
+                "google",
+                "github",
+                "email",
+                "x",
+                "discord"
+              ]
+            }
+          },
+          "chains": {
+            "type": "array",
+            "example": [
+              "solana",
+              "stellar"
+            ],
+            "default": [
+              "stellar"
+            ],
+            "description": "The chains the app’s users hold wallets on, at least one. A sign-in attaches a new wallet only on these, and the identity token lists only the wallets on these. Omitted on create: Stellar, as wherever a request names no chain. A chain removed later keeps its users’ wallets and backups, and only hides them from the app.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "stellar",
+                "solana",
+                "monad",
+                "arc"
+              ]
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ],
+            "description": "`disabled` stops every sign-in and token renewal for the app. Its users and their backups are kept, and `active` brings them back."
+          }
+        },
+        "description": "Changes an app. Every field is optional; `mode` is fixed at creation and only its current value is accepted."
+      },
+      "WalletAppUserListEntity": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletAppUserEntity"
+            }
+          },
+          "total": {
+            "type": "number",
+            "example": 1240
+          },
+          "take": {
+            "type": "number",
+            "example": 50
+          },
+          "skip": {
+            "type": "number",
+            "example": 0
+          }
+        },
+        "description": "A page of an app’s users, most recently seen first.",
+        "required": [
+          "data",
+          "total",
+          "take",
+          "skip"
+        ]
+      },
+      "WalletAppUserEntity": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "cmabc123def456ghi789jkl0",
+            "description": "The user’s id in this app, the `sub` of their identity tokens. The same person has a different id in each app."
+          },
+          "email": {
+            "type": "string",
+            "example": "ana@example.com"
+          },
+          "name": {
+            "type": "string",
+            "example": "Ana"
+          },
+          "avatar": {
+            "type": "object",
+            "nullable": true,
+            "example": null
+          },
+          "method": {
+            "type": "string",
+            "example": "google",
+            "description": "How the email was proven the last time."
+          },
+          "wallets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletAppUserWalletEntity"
+            }
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-12-06T20:00:00.000Z"
+          },
+          "lastSeenAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-12-06T21:00:00.000Z"
+          }
+        },
+        "description": "One person who signed in to the app.",
+        "required": [
+          "id",
+          "email",
+          "name",
+          "avatar",
+          "method",
+          "wallets",
+          "createdAt",
+          "lastSeenAt"
+        ]
+      },
+      "WalletAppUserWalletEntity": {
+        "type": "object",
+        "properties": {
+          "chain": {
+            "type": "string",
+            "example": "stellar"
+          },
+          "address": {
+            "type": "string",
+            "example": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+          }
+        },
+        "description": "One wallet the user holds in the app.",
+        "required": [
+          "chain",
+          "address"
+        ]
+      },
+      "WalletAppDeletedEntity": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "app_4ed6be99970b653bc925ed55",
+            "description": "Id of the deleted app."
+          },
+          "deleted": {
+            "type": "boolean",
+            "example": true,
+            "description": "Always true."
+          }
+        },
+        "description": "The app that was deleted.",
+        "required": [
+          "id",
+          "deleted"
+        ]
+      },
+      "WalletAppReviewEntity": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "example": "pending"
+          },
+          "request": {
+            "type": "object",
+            "nullable": true,
+            "example": "A loyalty program: members spend points from the Cosmos Pay Wallet they already use.",
+            "description": "What the developer asked for."
+          },
+          "note": {
+            "type": "object",
+            "nullable": true,
+            "example": null,
+            "description": "Cosmos’s reason, when it rejected the request."
+          },
+          "reviewedAt": {
+            "type": "object",
+            "nullable": true,
+            "example": null
+          }
+        },
+        "description": "Cosmos’s review of a shared app: it signs nobody in until it is approved.",
+        "required": [
+          "status",
+          "request",
+          "note",
+          "reviewedAt"
+        ]
+      },
+      "WalletAppKeyEntity": {
+        "type": "object",
+        "properties": {
+          "kid": {
+            "type": "string",
+            "example": "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs",
+            "description": "The `kid` of the tokens it signs (its RFC 7638 thumbprint)."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "retired"
+            ],
+            "example": "active",
+            "description": "`active` signs new tokens. `retired` signs nothing and stays in the key set until the tokens it signed expire."
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-12-06T20:00:00.000Z"
+          },
+          "retiredAt": {
+            "type": "object",
+            "nullable": true,
+            "example": null
+          }
+        },
+        "description": "One of the app’s identity token signing keys.",
+        "required": [
+          "kid",
+          "status",
+          "createdAt",
+          "retiredAt"
+        ]
+      },
+      "WalletAppOAuthClientEntity": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "google",
+              "github"
+            ],
+            "example": "google"
+          },
+          "clientId": {
+            "type": "object",
+            "nullable": true,
+            "example": "1234567890-abc123.apps.googleusercontent.com",
+            "description": "The client id saved, or null when the app has none yet."
+          },
+          "redirectUri": {
+            "type": "object",
+            "nullable": true,
+            "example": "https://auth.example.com/source/oauth/callback/wa-3f9a2c71d04e8b5a6c1f2e90-google/",
+            "description": "The redirect URI to register in the provider’s console, known before the client is saved. Null when this deployment cannot hold app clients."
+          },
+          "updatedAt": {
+            "type": "object",
+            "nullable": true,
+            "example": "2026-12-06T20:00:00.000Z"
+          }
+        },
+        "description": "The app’s own OAuth client for one provider, optional: without one, Google and GitHub sign the app’s users in through Cosmos Pay’s own sign-in.",
+        "required": [
+          "method",
+          "clientId",
+          "redirectUri",
+          "updatedAt"
+        ]
+      },
+      "RequestWalletAppReviewDto": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "string",
+            "example": "A loyalty program: members spend points from the Cosmos Pay Wallet they already use.",
+            "description": "What the app is and why its users should sign in with their own Cosmos Pay Wallet.",
+            "minLength": 20,
+            "maxLength": 1000
+          }
+        },
+        "description": "Asks Cosmos to review a shared app again, after a rejection or with a better reason.",
+        "required": [
+          "request"
+        ]
+      },
+      "WalletAppKeyListEntity": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletAppKeyEntity"
+            }
+          }
+        },
+        "description": "The app’s signing keys, the active one first.",
+        "required": [
+          "data"
+        ]
+      },
+      "RotateWalletAppKeyDto": {
+        "type": "object",
+        "properties": {
+          "revokePrevious": {
+            "type": "boolean",
+            "default": false,
+            "description": "`false`: the previous key stays in the key set until every token it signed has expired, so nobody is signed out. `true`: it is dropped at once and every token it signed stops verifying as backends refetch the key set. Use `true` when the key may have leaked."
+          }
+        },
+        "description": "Rotates an app’s identity token signing key."
+      },
+      "SaveWalletAppOAuthClientDto": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "example": "1234567890-abc123.apps.googleusercontent.com",
+            "description": "The OAuth client id. Public, and answered back on reads."
+          },
+          "clientSecret": {
+            "type": "string",
+            "example": "GOCSPX-example-secret",
+            "description": "The OAuth client secret. Write-only: it is handed to the sign-in provider and never stored here or answered back. Send it again to change it.",
+            "writeOnly": true
+          }
+        },
+        "description": "The app’s own OAuth client for one provider, from the provider’s developer console.",
+        "required": [
+          "clientId",
+          "clientSecret"
         ]
       }
     },
