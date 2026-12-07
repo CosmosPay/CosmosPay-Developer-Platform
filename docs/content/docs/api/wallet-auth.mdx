@@ -35,6 +35,9 @@ _openapi:
       title: Attach the proven identity to the account this device signs for
       url: '#attach-the-proven-identity-to-the-account-this-device-signs-for'
     - depth: 2
+      title: Renew a wallet app user’s identity token
+      url: '#renew-a-wallet-app-users-identity-token'
+    - depth: 2
       title: Replace the sealed box stored for an account
       url: '#replace-the-sealed-box-stored-for-an-account'
     - depth: 2
@@ -58,6 +61,8 @@ _openapi:
         id: answer-a-sign-in-code
       - content: Attach the proven identity to the account this device signs for
         id: attach-the-proven-identity-to-the-account-this-device-signs-for
+      - content: Renew a wallet app user’s identity token
+        id: renew-a-wallet-app-users-identity-token
       - content: Replace the sealed box stored for an account
         id: replace-the-sealed-box-stored-for-an-account
       - content: Sponsor the reserve of an account's two recovery signers
@@ -66,7 +71,9 @@ _openapi:
       - content: >-
           Render buttons from this rather than from a compiled-in list. A
           deployment with no Google credentials should not show a Google button
-          that dies at the consent screen.
+          that dies at the consent screen. With `X-Cosmos-App`, only the methods
+          the app enabled: `providers` lists the direct ones, and each of
+          `sources` starts with `provider: authentik` and that `source`.
 
 
           Requires the `payments:read` scope. The shared public key may call it.
@@ -74,7 +81,8 @@ _openapi:
       - content: >-
           Returns the URL to open in a browser. Keep the PKCE verifier on the
           device: the `state` travels through the browser and buys only polling,
-          while the verifier is what redeems the handshake.
+          while the verifier is what redeems the handshake. In a wallet app,
+          `returnTo` must be one of the app’s return URLs.
 
 
           Requires the `payments:write` scope. The shared public key may call
@@ -160,9 +168,41 @@ _openapi:
           (0x-hex).
 
 
+          In a wallet app (`X-Cosmos-App`), an `app: {appId}` line comes right
+          after the first one (before `chain:`), the session must come from a
+          sign-in in that app, and the answer is the user’s id in the app and an
+          identity token for its backend instead of gateway keys.
+
+
           Requires the `payments:write` scope. The shared public key may call
           it.
         heading: attach-the-proven-identity-to-the-account-this-device-signs-for
+      - content: >-
+          Needs `X-Cosmos-App`. No session and no email: the wallet the account
+          is attached to signs exactly:
+
+
+          ```
+
+          Cosmos Pay Wallet session
+
+          app: {appId}
+
+          account: {address}
+
+          at: {signedAt}
+
+          ```
+
+
+          with a `chain: {chain}` line after `app:` on Solana, Monad and Arc,
+          signed as for sign-in. Answers a new identity token; an address with
+          no account in the app is `404 wallet_account_mismatch`.
+
+
+          Requires the `payments:write` scope. The shared public key may call
+          it.
+        heading: renew-a-wallet-app-users-identity-token
       - content: >-
           What `changePassword` on the device sends. No session: the signature
           is the credential, and it covers the SHA-256 of the box, so one
@@ -184,7 +224,9 @@ _openapi:
 
 
           On Solana, Monad and Arc a `chain: {chain}` line follows the first
-          one, and the bytes are signed as for sign-in.
+          one, and the bytes are signed as for sign-in. In a wallet app
+          (`X-Cosmos-App`) an `app: {appId}` line comes right after the first
+          one, and only that app’s box for the address is replaced.
 
 
           Requires the `payments:write` scope. The shared public key may call
@@ -209,7 +251,8 @@ _openapi:
 
 
           The envelope comes back signed by the sponsor only. Once per account:
-          refused when the account already has a signer besides its master key.
+          refused when the account already has a signer besides its master key,
+          and for a session from a wallet app.
 
 
           Requires the `payments:write` scope. The shared public key may call
@@ -224,7 +267,7 @@ export default function Layout(props) {
   return (
     <>
       {props.children}
-      <OpenAPIPage document="./openapi.json" webhooks={[]} operations={[{"path":"/v1/wallet/auth/providers","method":"get"},{"path":"/v1/wallet/auth/oauth/authorize","method":"post"},{"path":"/v1/wallet/auth/oauth/callback/{provider}","method":"get"},{"path":"/v1/wallet/auth/oauth/session/{state}","method":"get"},{"path":"/v1/wallet/auth/oauth/claim","method":"post"},{"path":"/v1/wallet/auth/email/start","method":"post"},{"path":"/v1/wallet/auth/email/verify","method":"post"},{"path":"/v1/wallet/auth/finish","method":"post"},{"path":"/v1/wallet/backup","method":"put"},{"path":"/v1/wallet/recovery/setup","method":"post"}]} showTitle />
+      <OpenAPIPage document="./openapi.json" webhooks={[]} operations={[{"path":"/v1/wallet/auth/providers","method":"get"},{"path":"/v1/wallet/auth/oauth/authorize","method":"post"},{"path":"/v1/wallet/auth/oauth/callback/{provider}","method":"get"},{"path":"/v1/wallet/auth/oauth/session/{state}","method":"get"},{"path":"/v1/wallet/auth/oauth/claim","method":"post"},{"path":"/v1/wallet/auth/email/start","method":"post"},{"path":"/v1/wallet/auth/email/verify","method":"post"},{"path":"/v1/wallet/auth/finish","method":"post"},{"path":"/v1/wallet/auth/token","method":"post"},{"path":"/v1/wallet/backup","method":"put"},{"path":"/v1/wallet/recovery/setup","method":"post"}]} showTitle />
     </>
   );
 }

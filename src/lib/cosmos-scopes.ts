@@ -11,7 +11,9 @@
    leaves out. Keep this in step with the server's @RequirePermissions
    decorators; `pollar` left with the server's Pollar bridge. `plugins` is
    /v1/plugins: `plugins:read` lists plugins and runs their queries,
-   `plugins:write` installs them and runs their commands. */
+   `plugins:write` installs them and runs their commands. `wallet-apps` is
+   /v1/wallet-apps (the dashboard's Auth): `wallet-apps:read` lists the apps and their
+   users, `wallet-apps:write` registers and changes them. */
 export const COSMOS_RESOURCES = [
   "payments",
   "swaps",
@@ -24,6 +26,7 @@ export const COSMOS_RESOURCES = [
   "offramp",
   "activity",
   "plugins",
+  "wallet-apps",
 ] as const;
 export const COSMOS_ACTIONS = ["read", "write"] as const;
 

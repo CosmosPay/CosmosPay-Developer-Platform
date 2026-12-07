@@ -100,6 +100,15 @@ export const TAGS = [
       '`verified` is a claim about the issuer’s identity, not about quality.',
   },
   {
+    name: 'checkout-sessions',
+    title: 'Checkout Sessions',
+    meta: 'Create a purchase paid to your wallet, offered to the buyer in every way you can be paid, and reported with one webhook.',
+    description:
+      'One purchase, paid every way you can be paid: create a checkout session for an amount, send ' +
+      'the buyer to its hosted page, and get one webhook when it completes or expires. List, read and ' +
+      'expire your sessions here; the buyer’s side is Checkout Pages.',
+  },
+  {
     name: 'payment-links',
     title: 'Payment Links',
     meta: 'Read one payment link as the payer sees it, without an API key: the amount, the address to pay and the live status behind the hosted checkout.',
@@ -108,6 +117,15 @@ export const TAGS = [
       'on payments.cosmospay.lat. The link id is the capability: anyone holding it can read ' +
       'the amount, the address to pay and the live status, and nothing about the merchant. ' +
       'A charge in local money shown as a QR has its own page, Charges in Local Money.',
+  },
+  {
+    name: 'checkout-pages',
+    title: 'Checkout Pages',
+    meta: 'Read one checkout session as its buyer sees it, without an API key, for the hosted checkout page.',
+    description:
+      'The buyer’s view of one checkout session, served without a key to the hosted checkout page. ' +
+      'The session id is the capability: anyone holding it can read what is being paid and how, and ' +
+      'nothing else about the merchant.',
   },
   {
     // Not a server tag: transformSpec moves the operations under /v1/payment-links/fiat/ here
@@ -144,6 +162,16 @@ export const TAGS = [
     description:
       'Payment handles: resolve a name to its addresses, and claim or manage one with a ' +
       'signature by each address it points at.',
+  },
+  {
+    name: 'local-payments',
+    title: 'Local Payments',
+    meta: 'Local money in Latin America: verify an account holder once, then buy and sell stablecoins, pay local QR codes and receive to local bank accounts.',
+    description:
+      'Local money in Latin America through a regional payments partner. Verify the account holder ' +
+      'once (country, tax id and identity document), then quote, buy and sell stablecoins, pay a ' +
+      'merchant’s local QR code from a stablecoin, and open local bank accounts (CVU, PIX, CLABE, ' +
+      'Bre-B) that receive in local money.',
   },
   {
     name: 'onramp',
@@ -203,6 +231,14 @@ export const TAGS = [
       'The Cosmos Pay Wallet’s own sign-in: Authentik (OpenID Connect), Google, GitHub or an ' +
       'emailed code. It proves who a person is and never touches a key; the seed backup it ' +
       'stores is sealed on the device under a password this service never sees.',
+  },
+  {
+    name: 'wallet-apps',
+    title: 'Wallet Apps',
+    meta: 'Register apps that sign your own users in with Google, GitHub, X, Discord or an emailed code, each ending in a wallet only the user holds.',
+    description:
+      'Apps that sign your own users in with the wallet sign-in: register one, choose its domains and ' +
+      'sign-in methods, list its users, and verify the identity tokens it issues against the key set.',
   },
   {
     name: 'recovery',

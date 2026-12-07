@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ContactRateLimit, MIN_FILL_MS, contactEmail, looksAutomated, parseContact, rateKey, readCapped } from '@/lib/payments/contact';
+import { ContactRateLimit, MIN_FILL_MS, looksAutomated, parseContact, rateKey, readCapped } from '@/lib/payments/contact';
+import { contactEmail } from '@/lib/payments/contact-email';
 
 const GOOD = { name: 'Ana Pérez', email: 'ana@tienda.com', company: 'Tienda Sur', topic: 'pricing', message: 'Quiero saber qué plan me conviene.' };
 

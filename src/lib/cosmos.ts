@@ -442,6 +442,121 @@ export const cosmosWebhooks = {
     cosmosFetch<any>(userId, env, `/v1/webhooks/${encodeURIComponent(id)}/deliveries/${encodeURIComponent(deliveryId)}/redeliver`, { method: "POST" }),
 };
 
+/* ---- Wallet apps: an organization's apps that sign their own users in with the wallet
+   sign-in (Google, GitHub, an email code...) into a non-custodial wallet. Scoped by
+   `X-Consumer-Org`, never by network: an app signs people in on every network. ---- */
+export interface WalletApp {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+  mode: "isolated" | "shared";
+  allowedOrigins: string[];
+  returnUrls: string[];
+  methods: ("google" | "github" | "email" | "x" | "discord")[];
+  /** The chains its users hold wallets on: a sign-in attaches a new wallet only on these, and the
+      identity token lists only the wallets on these. */
+  chains: ("stellar" | "solana" | "monad" | "arc")[];
+  status: "active" | "disabled";
+  /** Cosmos Pay's review of a shared app (null for an isolated app, which needs none). */
+  review: WalletAppReview | null;
+  /** The app's own key set: its backend verifies identity tokens against it. */
+  jwksUrl: string;
+  createdAt: string;
+  updatedAt: string;
+  /** Only on the read of one app. */
+  users?: { total: number; active30d: number };
+  /** Only on the read of one app: its signing keys, the active one first. */
+  keys?: WalletAppKey[];
+  /** Only on the read of one app: its own Google and GitHub clients, one entry per method. */
+  oauthClients?: WalletAppOAuthClient[];
+}
+
+export interface WalletAppReview {
+  status: "pending" | "approved" | "rejected";
+  /** What the developer said the app is and why it needs the person's own wallet. */
+  request: string | null;
+  /** The operator's reason, on a refusal. */
+  note: string | null;
+  reviewedAt: string | null;
+}
+
+export interface WalletAppKey {
+  /** The key's RFC 7638 thumbprint: the `kid` of the tokens it signs. */
+  kid: string;
+  status: "active" | "retired";
+  createdAt: string;
+  retiredAt: string | null;
+}
+
+export interface WalletAppOAuthClient {
+  method: "google" | "github";
+  /** Null until the developer saves one. The secret is never answered. */
+  clientId: string | null;
+  /** What the developer registers in the provider's console; null where the deployment cannot
+      manage app sources. */
+  redirectUri: string | null;
+  updatedAt: string | null;
+}
+
+/** A shared app as the platform console reviews it: the organization behind it and who decided. */
+export interface AdminWalletApp extends WalletApp {
+  organizationId: string;
+  /** Added by the platform's admin proxy from its own organizations. */
+  organizationName?: string | null;
+  review: WalletAppReview & { reviewedBy: string | null };
+}
+
+export interface WalletAppUser {
+  /** The user's id in this app: the `sub` of their identity tokens. */
+  id: string;
+  email: string;
+  name: string;
+  avatar: string | null;
+  method: string;
+  wallets: { chain: string; address: string }[];
+  createdAt: string;
+  lastSeenAt: string;
+}
+
+export interface WalletAppInput {
+  name?: string;
+  logoUrl?: string;
+  mode?: "isolated" | "shared";
+  allowedOrigins?: string[];
+  returnUrls?: string[];
+  methods?: string[];
+  chains?: string[];
+  status?: "active" | "disabled";
+  reviewRequest?: string;
+}
+
+/* The registry has no network: "dev" fills the identity header the client always sends. */
+export const cosmosWalletApps = {
+  list: (userId: string, org: string) =>
+    cosmosFetch<{ data: WalletApp[]; total: number }>(userId, "dev", "/v1/wallet-apps", { org }),
+  get: (userId: string, org: string, id: string) =>
+    cosmosFetch<WalletApp>(userId, "dev", `/v1/wallet-apps/${encodeURIComponent(id)}`, { org }),
+  create: (userId: string, org: string, body: WalletAppInput) =>
+    cosmosFetch<WalletApp>(userId, "dev", "/v1/wallet-apps", { method: "POST", body, org }),
+  update: (userId: string, org: string, id: string, body: WalletAppInput) =>
+    cosmosFetch<WalletApp>(userId, "dev", `/v1/wallet-apps/${encodeURIComponent(id)}`, { method: "PATCH", body, org }),
+  remove: (userId: string, org: string, id: string) =>
+    cosmosFetch<{ id: string; deleted: boolean }>(userId, "dev", `/v1/wallet-apps/${encodeURIComponent(id)}`, { method: "DELETE", org }),
+  users: (userId: string, org: string, id: string, query: { take?: number; skip?: number } = {}) =>
+    cosmosFetch<{ data: WalletAppUser[]; total: number; take: number; skip: number }>(
+      userId, "dev", `/v1/wallet-apps/${encodeURIComponent(id)}/users`, { org, query: { take: query.take, skip: query.skip } }),
+  requestReview: (userId: string, org: string, id: string, body: { request: string }) =>
+    cosmosFetch<WalletApp>(userId, "dev", `/v1/wallet-apps/${encodeURIComponent(id)}/review`, { method: "POST", body, org }),
+  keys: (userId: string, org: string, id: string) =>
+    cosmosFetch<{ data: WalletAppKey[] }>(userId, "dev", `/v1/wallet-apps/${encodeURIComponent(id)}/keys`, { org }),
+  rotateKey: (userId: string, org: string, id: string, body: { revokePrevious?: boolean }) =>
+    cosmosFetch<{ data: WalletAppKey[] }>(userId, "dev", `/v1/wallet-apps/${encodeURIComponent(id)}/keys/rotate`, { method: "POST", body, org }),
+  saveOAuthClient: (userId: string, org: string, id: string, method: string, body: { clientId: string; clientSecret: string }) =>
+    cosmosFetch<WalletAppOAuthClient>(userId, "dev", `/v1/wallet-apps/${encodeURIComponent(id)}/oauth/${encodeURIComponent(method)}`, { method: "PUT", body, org }),
+  removeOAuthClient: (userId: string, org: string, id: string, method: string) =>
+    cosmosFetch<WalletAppOAuthClient>(userId, "dev", `/v1/wallet-apps/${encodeURIComponent(id)}/oauth/${encodeURIComponent(method)}`, { method: "DELETE", org }),
+};
+
 /* ---- Products (catalog items / price links). ---- */
 export interface Product {
   id: string;

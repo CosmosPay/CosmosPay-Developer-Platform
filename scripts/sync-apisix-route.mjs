@@ -2,7 +2,8 @@
    Standalone (reads .env itself, no server needed). Run:  node scripts/sync-apisix-route.mjs
    Useful to fix a stale route immediately without restarting the app.
 
-   EVERY route is patched: the main one, and the keyless siblings, which are `-oauth-callbacks` (the
+   EVERY route is patched: the main one, `-wallet` (the main one narrowed to /v1/wallet/* for its
+   CORS), and the keyless siblings, which are `-oauth-callbacks` (the
    wallet sign-in callback a browser lands on), `-payment-links` (the checkouts' public read
    of a payment link), `-p2p-webhooks` (the P2P marketplace's order webhook), `-transfer-webhooks`
    (the bank-transfer provider's webhook), `-sep`
@@ -102,6 +103,7 @@ async function patchRoute(id, nodes, { optional = false } = {}) {
 
 const results = [
   await patchRoute(routeId, mainNodes),
+  await patchRoute(`${routeId}-wallet`, mainNodes, { optional: true }),
   await patchRoute(`${routeId}-payment-links`, mainNodes, { optional: true }),
   await patchRoute(`${routeId}-p2p-webhooks`, mainNodes, { optional: true }),
   await patchRoute(`${routeId}-transfer-webhooks`, mainNodes, { optional: true }),
