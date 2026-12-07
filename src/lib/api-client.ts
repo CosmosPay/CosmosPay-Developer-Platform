@@ -66,6 +66,31 @@ export const paymentIntents = {
    `env` is 'dev'|'prod'; mutations pass the active `org` so the platform can
    enforce the workspace's webhooks:* permission. create/rotate return the secret once. */
 const qp = (env, org) => `?env=${env || "dev"}${org ? `&org=${encodeURIComponent(org)}` : ""}`;
+
+/* Wallet apps (Auth): the organization's apps that sign their own users in. Not per network:
+   every call names the organization, whose membership the platform checks. */
+const orgQ = (org) => `?org=${encodeURIComponent(org || "")}`;
+export const walletApps = {
+  list: (org) => request(`/api/wallet-apps${orgQ(org)}`),
+  get: (id, org) => request(`/api/wallet-apps/${encodeURIComponent(id)}${orgQ(org)}`),
+  create: (org, body) => request(`/api/wallet-apps${orgQ(org)}`, { method: "POST", body: JSON.stringify(body) }),
+  update: (id, org, body) => request(`/api/wallet-apps/${encodeURIComponent(id)}${orgQ(org)}`, { method: "PATCH", body: JSON.stringify(body) }),
+  remove: (id, org) => request(`/api/wallet-apps/${encodeURIComponent(id)}${orgQ(org)}`, { method: "DELETE" }),
+  users: (id, org, query = {}) => {
+    const s = new URLSearchParams({ org: org || "" });
+    if (query.take) s.set("take", String(query.take));
+    if (query.skip) s.set("skip", String(query.skip));
+    return request(`/api/wallet-apps/${encodeURIComponent(id)}/users?${s}`);
+  },
+  /* A shared app's request to Cosmos Pay, again after a refusal. */
+  requestReview: (id, org, request_) => request(`/api/wallet-apps/${encodeURIComponent(id)}/review${orgQ(org)}`, { method: "POST", body: JSON.stringify({ request: request_ }) }),
+  keys: (id, org) => request(`/api/wallet-apps/${encodeURIComponent(id)}/keys${orgQ(org)}`),
+  rotateKey: (id, org, revokePrevious = false) => request(`/api/wallet-apps/${encodeURIComponent(id)}/keys/rotate${orgQ(org)}`, { method: "POST", body: JSON.stringify({ revokePrevious }) }),
+  /* The app's own Google or GitHub client. The secret is sent once and never read back. */
+  saveOAuth: (id, org, method, body) => request(`/api/wallet-apps/${encodeURIComponent(id)}/oauth/${encodeURIComponent(method)}${orgQ(org)}`, { method: "PUT", body: JSON.stringify(body) }),
+  removeOAuth: (id, org, method) => request(`/api/wallet-apps/${encodeURIComponent(id)}/oauth/${encodeURIComponent(method)}${orgQ(org)}`, { method: "DELETE" }),
+};
+
 export const webhooks = {
   list: (env) => request(`/api/webhooks?env=${env || "dev"}`),
   get: (id, env) => request(`/api/webhooks/${encodeURIComponent(id)}?env=${env || "dev"}`),
@@ -171,6 +196,7 @@ function adminQs(query = {}) {
   if (query.chain) qs.set("chain", query.chain);
   if (query.status) qs.set("status", query.status);
   if (query.consumer) qs.set("consumer", query.consumer);
+  if (query.review) qs.set("review", query.review);
   if (query.take != null) qs.set("take", String(query.take));
   if (query.skip != null) qs.set("skip", String(query.skip));
   const s = qs.toString();
@@ -207,6 +233,12 @@ export const admin = {
   enableReceiver: (id, tos_id) => request(`/api/admin/receivers/${encodeURIComponent(id)}/enable`, { method: "POST", body: JSON.stringify({ tos_id }) }),
   // Resend the KYC verification (terms-of-service) email for any consumer's pending_user receiver.
   resendReceiverTos: (id, redirect_url) => request(`/api/admin/receivers/${encodeURIComponent(id)}/tos`, { method: "POST", body: JSON.stringify({ redirect_url }) }),
+  // Shared wallet apps waiting for, or past, Cosmos Pay's review. `expectedUpdatedAt` pins the
+  // decision to the app the reviewer had on screen: the Payments API refuses it when the app
+  // changed since.
+  walletApps: (query = {}) => request(`/api/admin/wallet-apps${adminQs(query)}`),
+  approveWalletApp: (id, expectedUpdatedAt) => request(`/api/admin/wallet-apps/${encodeURIComponent(id)}/approve`, { method: "POST", body: JSON.stringify({ expectedUpdatedAt }) }),
+  rejectWalletApp: (id, note, expectedUpdatedAt) => request(`/api/admin/wallet-apps/${encodeURIComponent(id)}/reject`, { method: "POST", body: JSON.stringify({ note, expectedUpdatedAt }) }),
 };
 
 /* Invitations addressed to the signed-in user (shown in their own dashboard). */

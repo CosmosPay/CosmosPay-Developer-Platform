@@ -1,0 +1,268 @@
+---
+title: "Local Payments"
+metaDescription: "Local money in Latin America: verify an account holder once, then buy and sell stablecoins, pay local QR codes and receive to local bank accounts."
+description: Local money in Latin America through a regional payments partner.
+  Verify the account holder once (country, tax id and identity document), then
+  quote, buy and sell stablecoins, pay a merchant’s local QR code from a
+  stablecoin, and open local bank accounts (CVU, PIX, CLABE, Bre-B) that receive
+  in local money.
+full: true
+_openapi:
+  preload:
+    - ./openapi.json
+  toc:
+    - depth: 2
+      title: Read your identity verification
+      url: '#read-your-identity-verification'
+    - depth: 2
+      title: Start your identity verification
+      url: '#start-your-identity-verification'
+    - depth: 2
+      title: Get a link to upload your identity document
+      url: '#get-a-link-to-upload-your-identity-document'
+    - depth: 2
+      title: Price a purchase or a sale
+      url: '#price-a-purchase-or-a-sale'
+    - depth: 2
+      title: List your purchases and sales
+      url: '#list-your-purchases-and-sales'
+    - depth: 2
+      title: Open a purchase or a sale
+      url: '#open-a-purchase-or-a-sale'
+    - depth: 2
+      title: Read one purchase or sale
+      url: '#read-one-purchase-or-sale'
+    - depth: 2
+      title: Preview a QR or payment key
+      url: '#preview-a-qr-or-payment-key'
+    - depth: 2
+      title: Pay a previewed QR
+      url: '#pay-a-previewed-qr'
+    - depth: 2
+      title: List your QR payments
+      url: '#list-your-qr-payments'
+    - depth: 2
+      title: Read one QR payment
+      url: '#read-one-qr-payment'
+    - depth: 2
+      title: List your local accounts
+      url: '#list-your-local-accounts'
+    - depth: 2
+      title: Open a local account
+      url: '#open-a-local-account'
+    - depth: 2
+      title: Read one local account
+      url: '#read-one-local-account'
+    - depth: 2
+      title: List a local account’s transfers
+      url: '#list-a-local-accounts-transfers'
+  structuredData:
+    headings:
+      - content: Read your identity verification
+        id: read-your-identity-verification
+      - content: Start your identity verification
+        id: start-your-identity-verification
+      - content: Get a link to upload your identity document
+        id: get-a-link-to-upload-your-identity-document
+      - content: Price a purchase or a sale
+        id: price-a-purchase-or-a-sale
+      - content: List your purchases and sales
+        id: list-your-purchases-and-sales
+      - content: Open a purchase or a sale
+        id: open-a-purchase-or-a-sale
+      - content: Read one purchase or sale
+        id: read-one-purchase-or-sale
+      - content: Preview a QR or payment key
+        id: preview-a-qr-or-payment-key
+      - content: Pay a previewed QR
+        id: pay-a-previewed-qr
+      - content: List your QR payments
+        id: list-your-qr-payments
+      - content: Read one QR payment
+        id: read-one-qr-payment
+      - content: List your local accounts
+        id: list-your-local-accounts
+      - content: Open a local account
+        id: open-a-local-account
+      - content: Read one local account
+        id: read-one-local-account
+      - content: List a local account’s transfers
+        id: list-a-local-accounts-transfers
+    contents:
+      - content: >-
+          Where your verification stands on the key’s network: `none` until you
+          start one, `onboarding` with the required tasks still `pendingTasks`,
+          `active` once you may operate, or `inactive`. Refreshed from the
+          regional payments partner at most every 30 seconds; while the partner
+          cannot be reached the last known state is answered. The shared public
+          key is refused with `403 account_required`.
+
+
+          Requires the `onramp:read` scope. The shared public key may call it.
+        heading: read-your-identity-verification
+      - content: >-
+          Registers you, one person, with the regional payments partner on the
+          key’s network: your country, tax id and email, and optionally your
+          personal data and declarations. The partner runs the checks and
+          reports each task; upload your document next. Only the country and the
+          last three digits of the tax id are kept here. `409
+          verification_exists` once one is started, `409 identity_in_use` when
+          the tax id or email is verified under another account, `400
+          identity_refused` when the partner cannot verify the person. The
+          shared public key is refused with `403 account_required`.
+
+
+          Requires the `onramp:write` scope. The shared public key may call it.
+        heading: start-your-identity-verification
+      - content: >-
+          A one-time link to upload one side of your identity document to: `PUT`
+          the file to `uploadUrl` within 90 seconds. The file goes straight to
+          the regional payments partner and never through Cosmos Pay. Upload
+          both `FRONT` and `BACK` (a one-page document sends the same image
+          twice); the `identity_document` task then moves on its own. `409
+          verification_required` before a verification is started. The shared
+          public key is refused with `403 account_required`.
+
+
+          Requires the `onramp:write` scope. The shared public key may call it.
+        heading: get-a-link-to-upload-your-identity-document
+      - content: >-
+          The regional payments partner’s current price for the pair, with your
+          fees once you started a verification, and the other side of the order
+          (`fiatAmount`, `tokenAmount`). Indicative: the order prices again when
+          it runs. `400 validation_failed` for a pair the partner does not price
+          right now. The shared public key is refused with `403
+          account_required`.
+
+
+          Requires the `onramp:read` scope. The shared public key may call it.
+        heading: price-a-purchase-or-a-sale
+      - content: >-
+          Your ramps on the key’s network, newest first, as last stored (a list
+          never asks the partner; read one to refresh it). The shared public key
+          is refused with `403 account_required`.
+
+
+          Requires the `onramp:read` scope. The shared public key may call it.
+        heading: list-your-purchases-and-sales
+      - content: >-
+          A purchase (`side: buy`) delivers the stablecoin on `network` to
+          `address` once your local money arrives at `deposit`; a sale (`side:
+          sell`) pays local money to your own account (`payout`) once the
+          stablecoin arrives at `deposit`. Needs an `active` verification (`409
+          verification_required`). The same `Idempotency-Key` with the same
+          terms answers the ramp it opened; with other terms it is `409
+          idempotency_conflict`. Follow it with `GET
+          /v1/local-payments/ramps/{id}`. The shared public key is refused with
+          `403 account_required`.
+
+
+          Requires the `onramp:write` scope. The shared public key may call it.
+        heading: open-a-purchase-or-a-sale
+      - content: >-
+          One of your ramps on the key’s network, refreshed from the regional
+          payments partner while it is open (at most every 15 seconds; the last
+          known state while the partner cannot be reached). Another account’s or
+          network’s ramp is a 404. The shared public key is refused with `403
+          account_required`.
+
+
+          Requires the `onramp:read` scope. The shared public key may call it.
+        heading: read-one-purchase-or-sale
+      - content: >-
+          Decodes a merchant’s QR or payment key and prices it: the merchant,
+          what they receive in local money, and what it costs in your
+          stablecoin, held until `expiresAt`. Nothing is paid: show it, then pay
+          it with `POST /v1/local-payments/qr-payments/{id}/pay`. Needs an
+          `active` verification. `422 amount_required` for a QR or key with no
+          amount of its own (send `amount`), `400 payment_destination_invalid`
+          for one that cannot be paid. The shared public key is refused with
+          `403 account_required`.
+
+
+          Requires the `offramp:write` scope. The shared public key may call it.
+        heading: preview-a-qr-or-payment-key
+      - content: >-
+          Pays a preview, once: calling it again answers the payment as it
+          stands. The partner debits your stablecoin and pays the merchant; when
+          the payment waits for it (`awaiting_deposit`), send the stablecoin to
+          `deposit`. Follow it with `GET /v1/local-payments/qr-payments/{id}`.
+          `409 payment_lock_expired` past `expiresAt` (preview it again). The
+          shared public key is refused with `403 account_required`.
+
+
+          Requires the `offramp:write` scope. The shared public key may call it.
+        heading: pay-a-previewed-qr
+      - content: >-
+          Your QR payments on the key’s network, previews included, newest
+          first, as last stored (read one to refresh it). The shared public key
+          is refused with `403 account_required`.
+
+
+          Requires the `offramp:read` scope. The shared public key may call it.
+        heading: list-your-qr-payments
+      - content: >-
+          One of your QR payments on the key’s network, refreshed from the
+          regional payments partner while it is under way (at most every 15
+          seconds; the last known state while the partner cannot be reached).
+          Another account’s or network’s payment is a 404. The shared public key
+          is refused with `403 account_required`.
+
+
+          Requires the `offramp:read` scope. The shared public key may call it.
+        heading: read-one-qr-payment
+      - content: >-
+          Your local accounts on the key’s network, oldest first, as last stored
+          (read one to refresh a `pending` one). The shared public key is
+          refused with `403 account_required`.
+
+
+          Requires the `onramp:read` scope. The shared public key may call it.
+        heading: list-your-local-accounts
+      - content: >-
+          Opens a bank account of your own in `currency`: a CVU (ARS), a PIX key
+          (BRL), a CLABE (MXN) or a Bre-B key (COP), which anyone can pay into
+          from a bank or a payment app. Needs an `active` verification. One
+          account per currency: asking again answers the one you hold (a
+          `failed` one is opened again). It starts `pending` while the bank
+          registers it; its `details` appear once it is `active`. `409
+          local_account_exists` when you already hold one in this currency
+          outside this account. The shared public key is refused with `403
+          account_required`.
+
+
+          Requires the `onramp:write` scope. The shared public key may call it.
+        heading: open-a-local-account
+      - content: >-
+          One of your local accounts on the key’s network, refreshed from the
+          regional payments partner while it is `pending` (at most every 15
+          seconds; the last known state while the partner cannot be reached).
+          Another account’s or network’s is a 404. The shared public key is
+          refused with `403 account_required`.
+
+
+          Requires the `onramp:read` scope. The shared public key may call it.
+        heading: read-one-local-account
+      - content: >-
+          The money paid into (and out of) one of your local accounts, newest
+          first, as the regional payments partner reported it; a return lowers
+          `filledAmount`, and a full one makes the transfer `cancelled`. Of the
+          other side, only the last four characters of its account are kept. The
+          shared public key is refused with `403 account_required`.
+
+
+          Requires the `onramp:read` scope. The shared public key may call it.
+        heading: list-a-local-accounts-transfers
+---
+
+{/* This file was generated by Fumadocs. Do not edit this file directly. Any changes should be made by running the generation command again. */}
+
+export default function Layout(props) {
+  const { OpenAPIPage } = props.components ?? {};
+  return (
+    <>
+      {props.children}
+      <OpenAPIPage document="./openapi.json" webhooks={[]} operations={[{"path":"/v1/local-payments/verification","method":"get"},{"path":"/v1/local-payments/verification","method":"post"},{"path":"/v1/local-payments/verification/documents","method":"post"},{"path":"/v1/local-payments/ramps/quote","method":"get"},{"path":"/v1/local-payments/ramps","method":"get"},{"path":"/v1/local-payments/ramps","method":"post"},{"path":"/v1/local-payments/ramps/{id}","method":"get"},{"path":"/v1/local-payments/qr-payments/preview","method":"post"},{"path":"/v1/local-payments/qr-payments/{id}/pay","method":"post"},{"path":"/v1/local-payments/qr-payments","method":"get"},{"path":"/v1/local-payments/qr-payments/{id}","method":"get"},{"path":"/v1/local-payments/accounts","method":"get"},{"path":"/v1/local-payments/accounts","method":"post"},{"path":"/v1/local-payments/accounts/{id}","method":"get"},{"path":"/v1/local-payments/accounts/{id}/transfers","method":"get"}]} showTitle />
+    </>
+  );
+}

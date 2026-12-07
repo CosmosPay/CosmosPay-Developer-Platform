@@ -166,7 +166,7 @@ export async function syncCosmosRoute() {
     callbackId,
     describeUris(() => callbackRouteUris(COSMOS_API_ENTRY)),
     callback,
-    "the wallet sign-in will not complete and wallets cannot read the shared public key",
+    "the wallet sign-in will not complete, wallets cannot read the shared public key and wallet apps' backends cannot fetch the key set",
   );
 
   /* Retire the Pollar-only route this one replaced, where it lingers: it is keyless and

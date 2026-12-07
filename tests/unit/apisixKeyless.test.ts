@@ -35,10 +35,11 @@ test('the entry prefix drops quotes, the wildcard and trailing slashes', () => {
   assert.equal(entryPrefix(' /cosmos-api/ '), '/cosmos-api');
 });
 
-test('the callback route serves the sign-in callback and the public key, not payment links', () => {
+test("the callback route serves the sign-in callback, the public key and every wallet app's key set, not payment links", () => {
   assert.deepEqual(callbackRouteUris('/cosmos-api/*'), [
     '/cosmos-api/v1/wallet/auth/oauth/callback/*',
     '/cosmos-api/v1/public-key',
+    '/cosmos-api/v1/wallet-apps/jwks/*',
   ]);
   assert.ok(!callbackRouteUris('/cosmos-api/*').some((uri) => uri.includes('/payment-links')));
 });

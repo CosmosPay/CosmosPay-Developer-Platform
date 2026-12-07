@@ -20,6 +20,15 @@ export const WALLET_AUTH_CALLBACK_PATH = '/v1/wallet/auth/oauth/callback/';
    (the old `/api/public-key`), which put the platform in front of every anonymous wallet. */
 export const PUBLIC_KEY_PATH = '/v1/public-key';
 
+/* Where the community server serves each wallet app's own key set, the keys that sign that
+   app's identity tokens (`GET /v1/wallet-apps/jwks/{appId}`, `@Public()` over there; every app
+   has keys of its own, so there is one key set per app). A developer's backend fetches it with
+   no key, as it would any issuer's, to verify the token its signed-in user sends. Same shape as
+   the public-key read (GET, consumer headers scrubbed), so it rides the callback route too; the
+   trailing `*` in the URI covers the app id. Nothing else lives under this prefix, and
+   everything else under `/v1/wallet-apps` keeps its authentication. */
+export const WALLET_APPS_JWKS_PATH = '/v1/wallet-apps/jwks/';
+
 /* Where the community server serves the payer's view of one payment link
    (`GET /v1/payment-links/{id}`, `@Public()` over there). Read from the payer's BROWSER, with
    no key, by the hosted checkout on payments.cosmospay.lat AND by the embedded checkout
@@ -37,12 +46,12 @@ export function entryPrefix(entry: string): string {
 }
 
 /* The gateway URIs the callback route is served on -- the wallet sign-in's callback and its
-   appended segment, and the public-key read. NOT the payment-link read: that one has its own
+   appended segment, the public-key read and the wallet apps' key sets. NOT the payment-link read: that one has its own
    route (paymentLinksRouteUris), and two routes matching one URI would leave the answer to
    their priorities. */
 export function callbackRouteUris(entry: string): string[] {
   const prefix = entryPrefix(entry);
-  return [`${prefix}${WALLET_AUTH_CALLBACK_PATH}*`, `${prefix}${PUBLIC_KEY_PATH}`];
+  return [`${prefix}${WALLET_AUTH_CALLBACK_PATH}*`, `${prefix}${PUBLIC_KEY_PATH}`, `${prefix}${WALLET_APPS_JWKS_PATH}*`];
 }
 
 /* The gateway URI of the public payment-link read. */

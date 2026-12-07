@@ -1420,3 +1420,72 @@ html:not([data-theme="dark"]) .inst .pill-st.fail { color: #B42F2F; }
   .zka-sigs.qrc-flow li { grid-template-columns: auto minmax(0, 1fr); }
   .zka-sigs.qrc-flow .zka-sig-who { grid-column: 2; justify-content: flex-start; padding-left: 0; }
 }
+/* Auth (wallet apps: views/WalletAppsView.tsx, views/WalletAppRecordView.tsx, components/WalletApps.tsx). */
+.wa-name { display: inline-flex; flex-direction: column; min-width: 0; font-weight: 600; color: var(--ink); line-height: 1.3; }
+.wa-name small { overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 400; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.wa-more { color: var(--ink-3); white-space: nowrap; }
+.wa-mark { width: 30px; height: 30px; flex: 0 0 auto; border-radius: 10px; border: 1px solid var(--line); object-fit: cover; background: var(--surface-2); }
+.wa-mark-l { display: inline-grid; place-items: center; font-size: 14px; font-weight: 600; color: var(--ink); }
+.wa-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.wa-chip { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.wa-chip svg, .wa-chip-l svg { width: 14px; height: 14px; flex: 0 0 auto; }
+.wa-chip-l { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.panel.wa-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; padding: 16px 20px; }
+.wa-head-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.wa-head-id .wa-mark { width: 44px; height: 44px; border-radius: 14px; font-size: 18px; }
+.wa-head-id > div { display: grid; gap: 2px; min-width: 0; }
+.wa-head-id b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 600; letter-spacing: -.02em; color: var(--ink); }
+.wa-head-id > div > span { font-size: 13px; color: var(--ink-3); }
+.wa-head .row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wa-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+.wa-grid > .panel { margin-bottom: 0; }
+/* What deleting takes, in the confirmation: one line each, the last (it cannot be undone) in ink. */
+.wa-cfm { display: grid; gap: 8px; margin-top: 12px; text-align: left; }
+.wa-cfm > span { position: relative; padding-left: 16px; font-size: 14px; line-height: 1.45; }
+.wa-cfm > span::before { content: ""; position: absolute; left: 2px; top: .6em; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .5; }
+.wa-cfm > span:last-child { font-weight: 600; color: var(--ink); }
+.panel.wa-int { display: grid; gap: 4px; padding: 18px 20px; }
+.panel.wa-int .modal-eyebrow { margin-bottom: 6px; }
+.wa-copy { display: grid; grid-template-columns: 9em minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 38px; border-top: 1px solid var(--line); }
+.wa-copy:first-of-type { border-top: 0; }
+.wa-copy code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ink); }
+.panel.wa-fields { padding: 6px 20px; }
+.wa-fields .pf-v { overflow-wrap: anywhere; }
+.wa-form .fld + .fld { margin-top: 16px; }
+.wa-list-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.wa-list { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.wa-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 4px 6px 4px 12px; border: 1px solid var(--line); border-radius: var(--r-item, 10px); background: var(--surface-2); }
+.wa-list code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ink); }
+.wa-soon { margin-left: 8px; font-size: 12px; font-weight: 500; color: var(--tertiary, var(--ink-3)); }
+.wa-methods { grid-template-columns: 1fr 1fr; gap: 8px; }
+.wa-methods .chk { padding: 10px 12px; border: 1.5px solid var(--line); border-radius: var(--r-field, 12px); transition: border-color .15s ease; }
+.wa-methods .chk.on { border-color: var(--ink); }
+.wa-next { display: grid; gap: 10px; margin: 18px 0 0; padding: 0; list-style: none; }
+.wa-next li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+.wa-next li b { display: block; color: var(--ink); }
+.wa-next-n { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--btn-bg); color: var(--btn-fg); font-size: 13px; font-weight: 600; }
+/* A shared app's review by Cosmos Pay, its own Google and GitHub clients and its signing keys:
+   a warning or a decision is a panel with its mark (Notice), never a paragraph. */
+.wa-notice { margin: 14px 0 0; }
+.wa-notice + .fld, .wa-notice + .wa-choices { margin-top: 16px; }
+.wa-notice .zka-exists-meta { overflow-wrap: break-word; white-space: pre-line; }
+.panel.wa-review { display: grid; gap: 6px; margin-bottom: 16px; padding: 16px 20px; }
+.wa-review-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.wa-review-head > div { display: grid; gap: 2px; min-width: 0; flex: 1 1 18em; }
+.wa-review-head .modal-eyebrow { margin: 0; }
+.wa-review-head b { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); }
+.wa-review .pf-v { overflow-wrap: break-word; white-space: pre-line; }
+.wa-code { font-size: 12.5px; color: var(--ink); overflow-wrap: anywhere; }
+td .wa-code { display: inline-block; max-width: 30ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.panel.wa-redirect { margin: 16px 0 0; padding: 4px 16px; }
+.wa-choices { margin-top: 16px; }
+/* An app's second lists (its Google and GitHub clients, its keys, its users), as Balances' recent list. */
+.inst .wa-section { margin-top: 32px; }
+.wa-review .paylink-field { align-items: flex-start; }
+.wa-review .pf-v { max-width: 70ch; text-align: left; }
+@media (max-width: 720px) {
+  .wa-grid { grid-template-columns: minmax(0, 1fr); }
+  .wa-copy { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding: 6px 0; }
+  .wa-copy .pf-k { grid-column: 1 / -1; }
+  .wa-methods { grid-template-columns: minmax(0, 1fr); }
+}

@@ -29,6 +29,10 @@ import { chainOf, networkLabel } from "@/components/cosmos/dashboard/components/
 import { StatusIcon, paymentTone, pillTone } from "@/components/cosmos/dashboard/components/StatusIcon";
 import { explorerTxUrl, isChain, tierOf } from "@/lib/chains";
 import { DISABLED_VIEWS } from "@/components/cosmos/dashboard/data";
+import { IcCheck, Modal } from "@/components/cosmos/shared";
+import { ConfirmModal } from "@/components/cosmos/ui/ConfirmModal";
+import { AppMark, ChainChips, MethodChips, Notice, TextArea, chainsOf } from "@/components/cosmos/dashboard/components/WalletApps";
+import { WALLET_APP_REVIEW_NOTE_MAX, WALLET_APP_REVIEW_NOTE_MIN } from "@/schemas/wallet-apps";
 
 /* ---- shared helpers ---- */
 const PAY_FILTERS = ["all", "PENDING", "SUBMITTED", "SUCCEEDED", "FAILED", "EXPIRED", "CANCELLED"];
@@ -901,5 +905,168 @@ export function AdminConsumersView({ goToAdmin }) {
         />
       )}
     </>
+  );
+}
+
+/* ======================= Shared apps (Auth) ======================= */
+/* Shared Auth apps of every organization (product owner, 2026-12-06: a shared app signs people
+   in with their own Cosmos Pay Wallet, so nobody can sign in to one until Cosmos Pay approves
+   it). Waiting ones first; the figures are the server's counts per review, over every app, not
+   only the page. Approving asks first; rejecting asks for the reason, which the developer reads
+   on the app's own view. Each decision carries the app's `updatedAt` as read here, so an app its
+   developer changed since is not decided blind (409: read it again). An approval can be taken
+   back by rejecting it. */
+const WA_REVIEWS = ["pending", "approved", "rejected"];
+const WA_REVIEW_PILL = { pending: ["pend", "wait"], approved: ["ok", "ok"], rejected: ["fail", "fail"] };
+const WA_TAKE = 200;
+export function AdminWalletAppsView() {
+  const t = useT();
+  const a = t.dash.admin;
+  const aw = a.walletApps;
+  const w = t.dash.walletApps;
+  const [review, setReview] = useState("pending");
+  const [rows, setRows] = useState([]);
+  const [counts, setCounts] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [tick, setTick] = useState(0);
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(null);
+  const [approving, setApproving] = useState(null);
+  const [rejecting, setRejecting] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    adminApi.walletApps({ review: review === "all" ? undefined : review, take: WA_TAKE })
+      .then((res) => { if (alive) { setRows(unwrapList(res)); setCounts(res && res.counts ? res.counts : null); setError(false); } })
+      .catch(() => { if (alive) { setError(true); showToast(a.loadError, "error"); } })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [review, tick]);
+
+  const orgName = (app) => app.organizationName || app.organizationId || "-";
+  const decided = (app, msg) => { showToast(fmt(msg, { name: app.name })); setOpen(null); setTick((n) => n + 1); };
+  const refused = (e) => {
+    const code = Number((e && e.code) || (e && e.status) || 0);
+    showToast(code === 409 ? aw.changed : aw.error, "error");
+    if (code === 409) { setOpen(null); setTick((n) => n + 1); }
+  };
+  const approve = (app) => adminApi.approveWalletApp(app.id, app.updatedAt).then(() => decided(app, aw.approved)).catch(refused);
+  const total = counts ? WA_REVIEWS.reduce((n, k) => n + (counts[k] || 0), 0) : rows.length;
+  const reviewPill = (app) => {
+    const st = (app.review && app.review.status) || "pending";
+    const [pill, tone] = WA_REVIEW_PILL[st];
+    return <Pill st={pill} tone={tone} label={w.reviews[st]} />;
+  };
+  const decisions = (app) => {
+    const st = app.review && app.review.status;
+    return [
+      ...(st !== "approved" ? [{ key: "approve", label: aw.approve, icon: <IcCheck />, onClick: () => setApproving(app) }] : []),
+      ...(st !== "rejected" ? [{ key: "reject", label: aw.reject, icon: DI.trash, danger: true, onClick: () => setRejecting(app) }] : []),
+    ];
+  };
+
+  return (
+    <>
+      <ViewHead title={aw.title} />
+      <AdminTable
+        a={a} loading={loading} error={error} q={q} setQ={setQ} searchPlaceholder={aw.searchPlaceholder}
+        figures={[
+          { key: "total", label: aw.figures.total, value: total },
+          ...WA_REVIEWS.map((k) => ({ key: k, label: aw.figures[k], value: counts ? counts[k] || 0 : rows.filter((r) => r.review && r.review.status === k).length })),
+        ]}
+        figuresLabel={aw.title}
+        filters={[{
+          key: "review", label: aw.review, value: review, onChange: setReview,
+          options: [
+            { value: "all", label: aw.allReviews, count: counts ? total : undefined },
+            ...WA_REVIEWS.map((k) => ({ value: k, label: w.reviews[k], count: counts ? counts[k] || 0 : undefined, icon: <StatusIcon tone={WA_REVIEW_PILL[k][1]} size={16} /> })),
+          ],
+        }]}
+        heads={[aw.tableHead.app, aw.tableHead.org, aw.tableHead.domains, aw.tableHead.chains, aw.tableHead.methods, aw.tableHead.review, aw.tableHead.updated, ""]}
+        rows={rows}
+        resetKey={review}
+        haystack={(app) => `${app.name || ""} ${app.id || ""} ${orgName(app)} ${(app.allowedOrigins || []).join(" ")}`}
+        renderRow={(app) => (
+          <tr key={app.id} className="row-click" onClick={() => setOpen(app)}>
+            <IdTd id={app.id} label={<span className="cell-mark"><AppMark app={app} /><span className="wa-name">{app.name}<small>{app.id}</small></span></span>} onOpen={() => setOpen(app)} />
+            <td className="cust">{orgName(app)}</td>
+            <td className="cust" title={(app.allowedOrigins || []).join("\n")}>
+              {(app.allowedOrigins || [])[0] || "-"}{(app.allowedOrigins || []).length > 1 && <span className="wa-more"> {fmt(w.originsMore, { n: app.allowedOrigins.length - 1 })}</span>}
+            </td>
+            <td><ChainChips chains={chainsOf(app)} /></td>
+            <td><MethodChips w={w} methods={app.methods} /></td>
+            <td>{reviewPill(app)}</td>
+            <td className="cust">{fmtDateTime(app.updatedAt)}</td>
+            <AdminRowMenu label={app.name} id={app.id} onOpen={() => setOpen(app)} extra={decisions(app)}>
+              {app.review && app.review.status === "pending" && (
+                <button type="button" className="btn btn-violet btn-sm" onClick={() => setApproving(app)}>{aw.approve}</button>
+              )}
+            </AdminRowMenu>
+          </tr>
+        )}
+      />
+      {open && (
+        <AdminDetail
+          eyebrow={aw.one} title={open.name} id={open.id} onClose={() => setOpen(null)}
+          extra={decisions(open).map((d) => ({ key: d.key, label: d.label, icon: d.icon, onClick: d.onClick, kind: d.key === "approve" ? "dark" : "danger" }))}
+          fields={[
+            [aw.tableHead.org, orgName(open)],
+            [aw.tableHead.review, reviewPill(open)],
+            [aw.request, open.review && open.review.request],
+            [aw.note, open.review && open.review.status === "rejected" ? open.review.note : null],
+            [aw.tableHead.domains, (open.allowedOrigins || []).join(", ")],
+            [w.returnUrls, (open.returnUrls || []).join(", ")],
+            [aw.tableHead.chains, <ChainChips key="c" chains={chainsOf(open)} />],
+            [aw.tableHead.methods, <MethodChips key="m" w={w} methods={open.methods} />],
+            [aw.decidedAt, open.review && open.review.reviewedAt ? fmtDateTime(open.review.reviewedAt) : null],
+            [aw.decidedBy, open.review && open.review.reviewedBy],
+            [w.tableHead.created, fmtDateTime(open.createdAt)],
+            [aw.tableHead.updated, fmtDateTime(open.updatedAt)],
+          ]}
+        />
+      )}
+      {approving && (
+        <ConfirmModal
+          title={fmt(aw.approveTitle, { name: approving.name })} body={fmt(aw.approveBody, { org: orgName(approving) })}
+          confirmLabel={aw.approve} cancelLabel={t.dash.common.cancel} danger={false}
+          onConfirm={() => approve(approving)} onClose={() => setApproving(null)}
+        />
+      )}
+      {rejecting && <RejectWalletAppModal aw={aw} app={rejecting} onClose={() => setRejecting(null)} onDone={(app) => { setRejecting(null); decided(app, aw.rejected); }} onRefused={(e) => { setRejecting(null); refused(e); }} />}
+    </>
+  );
+}
+
+/* Rejecting asks for the reason the developer reads: their request is shown above it, so the
+   reason answers it. */
+function RejectWalletAppModal({ aw, app, onClose, onDone, onRefused }) {
+  const t = useT();
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const len = note.trim().length;
+  const ok = len >= WALLET_APP_REVIEW_NOTE_MIN && len <= WALLET_APP_REVIEW_NOTE_MAX;
+  const send = () => {
+    if (!ok || busy) return;
+    setBusy(true);
+    adminApi.rejectWalletApp(app.id, note.trim(), app.updatedAt)
+      .then(() => onDone(app))
+      .catch(onRefused)
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Modal onClose={onClose} label={fmt(aw.rejectTitle, { name: app.name })}>
+      <div className="modal-body wa-form">
+        <div className="modal-eyebrow">{aw.one}</div>
+        <h3>{fmt(aw.rejectTitle, { name: app.name })}</h3>
+        {app.review && app.review.request && <Notice title={aw.request}><p className="zka-exists-meta">{app.review.request}</p></Notice>}
+        <TextArea label={aw.noteLabel} value={note} onChange={setNote} placeholder={aw.notePlaceholder} maxLength={WALLET_APP_REVIEW_NOTE_MAX} autoFocus hint={fmt(aw.noteHint, { min: WALLET_APP_REVIEW_NOTE_MIN })} />
+        <div className="modal-actions">
+          <button type="button" className="btn btn-danger" onClick={send} disabled={!ok || busy}>{aw.reject}</button>
+          <button type="button" className="btn btn-soft" onClick={onClose}>{t.dash.common.cancel}</button>
+        </div>
+      </div>
+    </Modal>
   );
 }
