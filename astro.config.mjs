@@ -210,15 +210,12 @@ export default defineConfig({
       // assigning plans and roles), and the call is admitted there because it carries
       // COSMOS_GATEWAY_SECRET plus X-Cosmos-Internal, which APISIX strips from client
       // requests. Delete both variables from your environment if you still carry them.
-      // --- Email (organization invitations / magic links) ---
-      // Two transports, in priority order:
-      //   1. Resend HTTP API (preferred): set RESEND_API_KEY. Sends over HTTPS (443),
-      //      so it works even on hosts that block outbound SMTP ports (OVH, etc.).
-      //   2. SMTP fallback: set SMTP_HOST/PORT/USER/PASS/SECURE (e.g. Resend SMTP).
-      // In both cases the "from" address is SMTP_FROM and must be a verified sender.
-      // When neither is configured, invites can't be sent and the API returns a clear
-      // "email not configured" error.
-      RESEND_API_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),
+      // --- Email (organization invitations, the contact form, KYC terms links) ---
+      // SMTP only: SMTP_HOST/PORT/USER/PASS/SECURE, from SMTP_FROM. In production that is
+      // Cosmos's own send-only mail server on this host (Postfix + OpenDKIM on 127.0.0.1:587),
+      // so there is no third-party sending quota; SMTP_FROM must be on the domain it signs.
+      // Without SMTP_HOST and SMTP_FROM, invites can't be sent and the API returns a clear
+      // "email not configured" error. RESEND_API_KEY is no longer read.
       SMTP_HOST: envField.string({ context: 'server', access: 'secret', optional: true }),
       SMTP_PORT: envField.number({ context: 'server', access: 'secret', optional: true, default: 587 }),
       SMTP_USER: envField.string({ context: 'server', access: 'secret', optional: true }),
@@ -339,7 +336,7 @@ export default defineConfig({
       exclude: ['@noir-lang/noir_js', '@noir-lang/acvm_js', '@noir-lang/noirc_abi'],
     },
     // nodemailer is a server-only, runtime dependency (used by src/lib/mailer.ts for
-    // invitation emails). Keep it external so the SSR build doesn't try to bundle it and
+    // every email this app sends). Keep it external so the SSR build doesn't try to bundle it and
     // it's `require`d at runtime instead; install it with `npm install` for email to work.
     ssr: {
       external: ['nodemailer'],
