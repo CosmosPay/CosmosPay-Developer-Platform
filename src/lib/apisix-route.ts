@@ -3,7 +3,8 @@
    tunnels, redeploys), so we (re)create the routes once each time the app process starts.
 
    Several routes are synced, not one. The main one carries key-auth and serves the whole
-   API; the others are keyless, each for callers that hold no API key of ours: the OAuth
+   API; the wallet route narrows it to `/v1/wallet/*` with CORS for any origin (wallet apps
+   call it from their developers' own sites); the others are keyless, each for callers that hold no API key of ours: the OAuth
    callback a browser lands on (the wallet sign-in's), the public payment-link read (hosted
    and embedded checkouts, CORS for any origin), the P2P marketplace's order webhook and the
    bank-transfer provider's webhook (server to server, each signed by its sender), the SEP-1/10/30
@@ -37,6 +38,9 @@ import {
   createTransferWebhookRoute,
   transferWebhookRouteId,
   transferWebhookRouteUris,
+  createWalletRoute,
+  walletRouteId,
+  walletRouteUris,
   recoveryRouteId,
   routeExists,
   sepRouteId,
@@ -124,6 +128,18 @@ export async function syncCosmosRoute() {
     console.warn(`[apisix] Failed to sync route "${APISSIX_ROUTE_ID}" -> ${COSMOS_API_URL}: ${result.error}`);
   } else {
     console.info(`[apisix] Route "${APISSIX_ROUTE_ID}" ${result.created ? "created" : "updated"} -> ${COSMOS_API_URL}`);
+  }
+
+  /* Keyed like the main route; its own route only for its CORS (any origin). */
+  const walletId = walletRouteId(APISSIX_ROUTE_ID);
+  const walletUris = describeUris(() => walletRouteUris(COSMOS_API_ENTRY));
+  const wallet = await attempt(() => createWalletRoute(APISSIX_ROUTE_ID, COSMOS_API_ENTRY, COSMOS_API_URL));
+  if ("error" in wallet) {
+    console.warn(
+      `[apisix] Failed to sync route "${walletId}" (${walletUris}); wallet apps cannot sign their users in from their own sites: ${wallet.error}`,
+    );
+  } else {
+    console.info(`[apisix] Route "${walletId}" ${wallet.created ? "created" : "updated"} -> ${walletUris} (key-auth, CORS: any origin)`);
   }
 
   /* Before the callback route: an earlier release served the payment-link read there, and

@@ -54,6 +54,46 @@ export function callbackRouteUris(entry: string): string[] {
   return [`${prefix}${WALLET_AUTH_CALLBACK_PATH}*`, `${prefix}${PUBLIC_KEY_PATH}`, `${prefix}${WALLET_APPS_JWKS_PATH}*`];
 }
 
+/* Where the community server serves the wallet sign-in and its backups (`/v1/wallet/*`). Not
+   keyless: every call still carries the shared public key or the account's own. It has a route
+   of its own for its CORS only. The Cosmos Pay Wallet calls it from Cosmos's origins, and every
+   wallet app (the dashboard's Auth) calls it from its developer's own pages, which no list here
+   can know: the community server checks each app call's `Origin` against that app's
+   `allowedOrigins` itself, and refuses any other page (`403 wallet_app_origin_not_allowed`). */
+export const WALLET_PATH = '/v1/wallet/';
+
+/* The gateway URI of the wallet route. The trailing slash in WALLET_PATH keeps
+   `/v1/wallet-apps/*` (the registry, which takes an organization's key and keeps the listed
+   CORS) out of it. */
+export function walletRouteUris(entry: string): string[] {
+  return [`${entryPrefix(entry)}${WALLET_PATH}*`];
+}
+
+/* The cors plugin of the wallet route: ANY origin, without credentials, as the community
+   server's README asks of the gateway for wallet apps.
+
+   `*` is safe here for these reasons, which must all stay true:
+     - nothing under `/v1/wallet` authenticates by cookie: the API key and the sealed session
+       travel in headers (`apikey`, `X-Wallet-Session`) that a page must already hold to send,
+       so a page can read only what it could already ask for (the server is reachable without a
+       browser anyway);
+     - `allow_credential` is false, so a browser never attaches cookies and APISIX can answer
+       the literal `*`; no wallet calls it with `credentials: "include"`;
+     - an app's calls are checked against its allowed origins on the server, by `Origin` and
+       `X-Cosmos-App` together.
+
+   The headers are the main route's: the wallet's own (`X-Wallet-Session`, its trace ids, the
+   key) and `X-Cosmos-App`, which names the app a sign-in belongs to. Without `X-Cosmos-App`
+   in the preflight an app's sign-in never leaves the browser. */
+export const WALLET_CORS = {
+  allow_origins: '*',
+  allow_methods: 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+  allow_headers: 'Content-Type,Authorization,apikey,Idempotency-Key,X-Cosmos-Trace-Id,X-Wallet-Session,X-Trace-Id,X-Cosmos-App',
+  expose_headers: 'Retry-After,RateLimit-Limit,RateLimit-Remaining,RateLimit-Reset',
+  allow_credential: false,
+  max_age: 86400,
+} as const;
+
 /* The gateway URI of the public payment-link read. */
 export function paymentLinksRouteUris(entry: string): string[] {
   return [`${entryPrefix(entry)}${PAYMENT_LINKS_PATH}*`];
