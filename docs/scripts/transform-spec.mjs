@@ -71,6 +71,14 @@ export const TAGS = [
       'submit it and follow the message to its destination. Native USDT on Ethereum, USDT0 elsewhere; mainnet only.',
   },
   {
+    name: 'cctp',
+    title: 'USDC Transfers',
+    meta: 'Send USDC from Stellar to native USDC on other networks over the USDC bridge with the Cosmos Pay API: quote, sign, submit and track each transfer.',
+    description:
+      'USDC out of Stellar over the USDC bridge: quote, build the Soroban transaction the holder signs, ' +
+      'submit it and follow the transfer until native USDC is minted on the destination. Mainnet only.',
+  },
+  {
     name: 'zk-payments',
     title: 'Private Payments',
     meta: 'Create and read private payments on Stellar, whose amount stays hidden on-chain, with the Cosmos Pay API. They run on Stellar Testnet for now.',
@@ -253,6 +261,13 @@ export const TAGS = [
     name: 'wallet-easy-recovery',
     title: 'Wallet Easy Recovery',
     description: 'Move a wallet between two devices through a five-minute mailbox this service cannot open.',
+  },
+  {
+    name: 'explorer',
+    title: 'Cosmos Explorer Account',
+    description:
+      'Read by the Cosmos Explorer’s server for the person signed in to it: their Cosmos Pay Wallet ' +
+      'wallets and latest activity, with the explorer’s own access token instead of an API key.',
   },
   {
     name: 'webhooks',

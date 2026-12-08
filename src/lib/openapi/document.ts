@@ -110,6 +110,10 @@ export const openApiConfig: OpenAPIObjectConfig = {
         'Public account-provisioning flows for the Cosmos Pay Wallet (Stellar signature, one-time claim token or PKCE)',
     },
     {
+      name: 'Explorer',
+      description: "Server-to-server reads for the Cosmos Explorer, with its user's Authentik token",
+    },
+    {
       name: 'Admin',
       description: 'Platform-owner console: every consumer, across organizations',
     },
