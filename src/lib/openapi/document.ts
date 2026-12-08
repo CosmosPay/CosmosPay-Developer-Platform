@@ -44,6 +44,10 @@ export const openApiConfig: OpenAPIObjectConfig = {
       description: 'Delivery endpoints, their signing secret and delivery history',
     },
     {
+      name: 'Wallet apps',
+      description: "Apps that sign the organization's own users in with Cosmos wallet sign-in, and their users",
+    },
+    {
       name: 'Swaps',
       description:
         'Quote, create and submit same-chain swaps for an organization: Stellar by default, Solana (Jupiter) and Monad (Kuru Flow) with `chain`',
@@ -104,6 +108,10 @@ export const openApiConfig: OpenAPIObjectConfig = {
       name: 'Wallet',
       description:
         'Public account-provisioning flows for the Cosmos Pay Wallet (Stellar signature, one-time claim token or PKCE)',
+    },
+    {
+      name: 'Explorer',
+      description: "Server-to-server reads for the Cosmos Explorer, with its user's Authentik token",
     },
     {
       name: 'Admin',

@@ -166,6 +166,16 @@ async function enrichAdminConsumers(json: any): Promise<any> {
     const rows: any[] = Array.isArray(json?.data) ? json.data : [];
     if (!rows.length) return json;
 
+    // A row owned by an organization (a wallet app) names it by id: add its name.
+    const orgIds = [...new Set(rows.map((row) => row?.organizationId).filter((v): v is string => typeof v === "string"))];
+    if (orgIds.length) {
+      const named = await prisma.organization.findMany({ where: { id: { in: orgIds } }, select: { id: true, name: true } });
+      const nameById = new Map(named.map((o) => [o.id, o.name]));
+      for (const row of rows) {
+        if (typeof row?.organizationId === "string") row.organizationName = nameById.get(row.organizationId) ?? null;
+      }
+    }
+
     const usernames = new Set<string>();
     for (const row of rows) {
       if (typeof row?.apisixUsername === "string") usernames.add(row.apisixUsername);

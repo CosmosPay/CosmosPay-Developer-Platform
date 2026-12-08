@@ -18,6 +18,8 @@ import {
   TRANSFER_WEBHOOK_METHODS,
   TRANSFER_WEBHOOK_PATH,
   transferWebhookRouteUris,
+  WALLET_CORS,
+  walletRouteUris,
   PAYMENT_LINKS_CORS,
   PAYMENT_LINKS_METHODS,
   paymentLinksRouteUris,
@@ -35,10 +37,11 @@ test('the entry prefix drops quotes, the wildcard and trailing slashes', () => {
   assert.equal(entryPrefix(' /cosmos-api/ '), '/cosmos-api');
 });
 
-test('the callback route serves the sign-in callback and the public key, not payment links', () => {
+test("the callback route serves the sign-in callback, the public key and every wallet app's key set, not payment links", () => {
   assert.deepEqual(callbackRouteUris('/cosmos-api/*'), [
     '/cosmos-api/v1/wallet/auth/oauth/callback/*',
     '/cosmos-api/v1/public-key',
+    '/cosmos-api/v1/wallet-apps/jwks/*',
   ]);
   assert.ok(!callbackRouteUris('/cosmos-api/*').some((uri) => uri.includes('/payment-links')));
 });
@@ -124,4 +127,37 @@ test('the ZK checkout route is its read, its confirm and the preflight, any orig
   assert.match(ZK_CHECKOUT_CORS.allow_origins, APISIX_ORIGINS_PATTERN);
   assert.equal(ZK_CHECKOUT_CORS.allow_credential, false);
   assert.match(ZK_CHECKOUT_CORS.allow_headers, /(^|,)Content-Type(,|$)/);
+});
+
+test('the wallet route narrows the main route to /v1/wallet/*, never the wallet apps registry', () => {
+  assert.deepEqual(walletRouteUris('/cosmos-api/*'), ['/cosmos-api/v1/wallet/*']);
+  assert.deepEqual(walletRouteUris('"/cosmos-api/"'), ['/cosmos-api/v1/wallet/*']);
+  const [prefix] = walletRouteUris('/cosmos-api/*').map((uri) => uri.slice(0, -1));
+  // The sign-in and backups are under it; the registry and the key sets are not.
+  assert.ok('/cosmos-api/v1/wallet/auth/email/start'.startsWith(prefix));
+  assert.ok('/cosmos-api/v1/wallet/backup'.startsWith(prefix));
+  assert.ok(!'/cosmos-api/v1/wallet-apps'.startsWith(prefix));
+  assert.ok(!'/cosmos-api/v1/wallet-apps/jwks/app_1'.startsWith(prefix));
+  // No URI listed twice: the callback route keeps its own exact entries under it.
+  const others = new Set([
+    ...callbackRouteUris('/cosmos-api/*'),
+    ...paymentLinksRouteUris('/cosmos-api/*'),
+    ...zkCheckoutRouteUris('/cosmos-api/*'),
+    ...p2pWebhookRouteUris('/cosmos-api/*'),
+    ...transferWebhookRouteUris('/cosmos-api/*'),
+  ]);
+  for (const uri of walletRouteUris('/cosmos-api/*')) assert.ok(!others.has(uri), uri);
+});
+
+test("the wallet route's CORS admits any origin without credentials and lets an app's sign-in through", () => {
+  assert.equal(WALLET_CORS.allow_origins, '*');
+  assert.match(WALLET_CORS.allow_origins, APISIX_ORIGINS_PATTERN);
+  // APISIX refuses `*` with credentials, and credentials for every origin must never be on.
+  assert.equal(WALLET_CORS.allow_credential, false);
+  assert.ok(!('allow_origins_by_regex' in WALLET_CORS));
+  const allowed = WALLET_CORS.allow_headers.split(',');
+  // The key, the sealed session and the app's id: without one in the preflight the browser never sends the call.
+  for (const header of ['Content-Type', 'apikey', 'X-Wallet-Session', 'X-Cosmos-App', 'X-Cosmos-Trace-Id']) assert.ok(allowed.includes(header), header);
+  assert.match(WALLET_CORS.expose_headers, /(^|,)Retry-After(,|$)/);
+  for (const method of ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']) assert.ok(WALLET_CORS.allow_methods.split(',').includes(method), method);
 });

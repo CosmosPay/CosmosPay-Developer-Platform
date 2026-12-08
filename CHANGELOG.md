@@ -2,6 +2,28 @@
 
 All notable changes to the Cosmos Pay Developer Platform are documented here.
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by [git-cliff](https://git-cliff.org).
+## [0.39.0] - 2026-12-07
+
+### Features
+- Manage sign-in and wallets for your own users (0ca44d3)
+- New Cosmos email design for invitations, terms and contact messages (d42fe81)
+
+### Bug Fixes
+- Build the contact email in its own module (781b0e8)
+- Bump cross-spawn to 7.1.2 (891da94)
+- Let wallet apps call the wallet sign-in from their own sites (c8c17cf)
+
+### Refactor
+- Send through SMTP only, drop the Resend API (7722800)
+
+### Documentation
+- Describe checkout sessions, checkout pages and local payments (54f4034)
+- Sync the reference with the community server's wallet apps spec (270daa3)
+- Pick up the app sign-in answer schema (e9cd757)
+
+### Dependencies
+- Cross-spawn 7.1.2 for the new command injection advisories (e4f0467)
+
 ## [0.38.0] - 2026-11-25
 
 ### Features
