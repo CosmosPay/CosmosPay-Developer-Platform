@@ -2,6 +2,21 @@
 
 All notable changes to the Cosmos Pay Developer Platform are documented here.
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by [git-cliff](https://git-cliff.org).
+## [0.40.0] - 2026-12-08
+
+### Features
+- Account read for the Cosmos Explorer with its Authentik token (2f98d15)
+
+### Miscellaneous
+- Bump the minor-and-patch group in /docs with 15 updates (b84233c)
+- Bump the minor-and-patch group across 1 directory with 10 updates (7e96749)
+
+### Documentation
+- Describe the USDC bridge and explorer tags, regenerate the reference (1134117)
+
+### Dependencies
+- Keep astro pinned at 7.4.12 in this update (0beb13e)
+
 ## [0.39.0] - 2026-12-07
 
 ### Features
