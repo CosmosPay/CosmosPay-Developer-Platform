@@ -1,0 +1,106 @@
+---
+title: "USDC Transfers"
+metaDescription: "Send USDC from Stellar to native USDC on other networks over the USDC bridge with the Cosmos Pay API: quote, sign, submit and track each transfer."
+description: 'USDC out of Stellar over the USDC bridge: quote, build the Soroban
+  transaction the holder signs, submit it and follow the transfer until native
+  USDC is minted on the destination. Mainnet only.'
+full: true
+_openapi:
+  preload:
+    - ./openapi.json
+  toc:
+    - depth: 2
+      title: The networks USDC can be sent to from Stellar through the USDC bridge
+        (mainnet only)
+      url: '#the-networks-usdc-can-be-sent-to-from-stellar-through-the-usdc-bridge-mainnet-only'
+    - depth: 2
+      title: Quote a USDC transfer from Stellar; persists nothing
+      url: '#quote-a-usdc-transfer-from-stellar-persists-nothing'
+    - depth: 2
+      title: Create a USDC transfer from Stellar → the unsigned Soroban transaction to
+        sign
+      url: '#create-a-usdc-transfer-from-stellar--the-unsigned-soroban-transaction-to-sign'
+    - depth: 2
+      title: Relay the signed USDC transfer to Stellar mainnet
+      url: '#relay-the-signed-usdc-transfer-to-stellar-mainnet'
+    - depth: 2
+      title: Where a USDC transfer stands, by its Stellar transaction hash
+      url: '#where-a-usdc-transfer-stands-by-its-stellar-transaction-hash'
+  structuredData:
+    headings:
+      - content: The networks USDC can be sent to from Stellar through the USDC bridge
+          (mainnet only)
+        id: the-networks-usdc-can-be-sent-to-from-stellar-through-the-usdc-bridge-mainnet-only
+      - content: Quote a USDC transfer from Stellar; persists nothing
+        id: quote-a-usdc-transfer-from-stellar-persists-nothing
+      - content: Create a USDC transfer from Stellar → the unsigned Soroban transaction
+          to sign
+        id: create-a-usdc-transfer-from-stellar--the-unsigned-soroban-transaction-to-sign
+      - content: Relay the signed USDC transfer to Stellar mainnet
+        id: relay-the-signed-usdc-transfer-to-stellar-mainnet
+      - content: Where a USDC transfer stands, by its Stellar transaction hash
+        id: where-a-usdc-transfer-stands-by-its-stellar-transaction-hash
+    contents:
+      - content: >-
+          Each route is a network where native USDC is minted for USDC burned on
+          Stellar, with its domain and token. EVM networks take an EVM
+          recipient, Solana a wallet address. A dev (testnet) key gets
+          `available: false` and no routes.
+
+
+          Requires the `swaps:read` scope. The shared public key may call it.
+        heading: the-networks-usdc-can-be-sent-to-from-stellar-through-the-usdc-bridge-mainnet-only
+      - content: >-
+          Prices `amount` (commission included) from the bridge fee table: the
+          commission, what is burned, `maxFee` (the most the bridge can take out
+          of the burn on the destination) and `amountReceived`, what arrives at
+          worst. A Solana `recipient` whose USDC token account does not exist
+          yet costs more (`recipientSetup`). Mainnet only.
+
+
+          Requires the `swaps:read` scope. The shared public key may call it.
+        heading: quote-a-usdc-transfer-from-stellar-persists-nothing
+      - content: >-
+          Builds one router `exec` that pays the plan commission, approves
+          exactly the burn to the bridge contract and burns it with a forwarding
+          hook: the bridge relayer mints native USDC to `recipient` and takes
+          its fee out of the mint. The source signs it and pays only the network
+          fee in XLM. Persists nothing: sign `xdr` and send it with
+          `submitToken` to `POST /v1/cctp/transfers/submit`. With `maxFee`, a
+          fee that rose above it is `quote_expired`.
+
+
+          Requires the `swaps:write` scope. The shared public key may call it.
+        heading: create-a-usdc-transfer-from-stellar--the-unsigned-soroban-transaction-to-sign
+      - content: >-
+          The signed XDR must be a transfer `POST /v1/cctp/transfers` built,
+          with the `submitToken` it answered, and carry a signature. Waits up to
+          30 seconds for the ledger: `SUCCESS` (burned), `FAILED` (applied and
+          failed), `PENDING` (not on a ledger yet; follow the status route) or
+          `ERROR` (refused by the network, with its result codes).
+
+
+          Requires the `swaps:write` scope. The shared public key may call it.
+        heading: relay-the-signed-usdc-transfer-to-stellar-mainnet
+      - content: >-
+          Reads the bridge attestation API, and the Stellar ledger until the
+          bridge has seen the burn: `pending`, `attesting`, `forwarding`,
+          `complete` (with the destination transaction and what arrived) or
+          `failed`. A transaction that is not a USDC bridge transfer is 404.
+
+
+          Requires the `swaps:read` scope. The shared public key may call it.
+        heading: where-a-usdc-transfer-stands-by-its-stellar-transaction-hash
+---
+
+{/* This file was generated by Fumadocs. Do not edit this file directly. Any changes should be made by running the generation command again. */}
+
+export default function Layout(props) {
+  const { OpenAPIPage } = props.components ?? {};
+  return (
+    <>
+      {props.children}
+      <OpenAPIPage document="./openapi.json" webhooks={[]} operations={[{"path":"/v1/cctp/routes","method":"get"},{"path":"/v1/cctp/quote","method":"post"},{"path":"/v1/cctp/transfers","method":"post"},{"path":"/v1/cctp/transfers/submit","method":"post"},{"path":"/v1/cctp/transfers/{hash}","method":"get"}]} showTitle />
+    </>
+  );
+}

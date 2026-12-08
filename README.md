@@ -217,6 +217,7 @@ All variables are validated via Astro's typed env (`astro.config.mjs`). See
 | `SMTP_HOST/PORT/USER/PASS/SECURE` / `SMTP_FROM` | The only mail transport (`RESEND_API_KEY` is no longer read). In production `127.0.0.1:587`, `SMTP_SECURE=false`, a SASL user of the local Postfix; `SMTP_FROM` on the domain it signs with DKIM |
 | `ONBOARDING_ENABLED` / `PLANS_ENABLED` / `ALLOW_USER_PLAN_CHANGES` / `ENABLED_PLANS` | Feature flags |
 | `INDEXNOW_KEY` | Optional: the IndexNow key every domain serves at `/<key>.txt` (public by design, read at runtime). Unset: that file is a 404 and `npm run indexnow` refuses to run |
+| `EXPLORER_OIDC_ISSUER` / `EXPLORER_OIDC_CLIENT_ID` | Optional: the Cosmos Explorer's Authentik provider (issuer exactly as its tokens' `iss`) and client id (their `aud`), which `GET /api/explorer/account` checks the explorer's bearer tokens against. Unset: that route answers 503 `explorer_link_disabled` |
 
 > **Note:** `PUBLIC_BETTER_AUTH_URL` is **inlined at build time**: change it before `npm run build`,
 > not just before restarting. See [COMMON_ISSUES.md](./COMMON_ISSUES.md) for the why.

@@ -289,6 +289,15 @@ export default defineConfig({
       DISCORD_CLIENT_SECRET: envField.string({ context: 'server', access: 'secret', optional: true }),
       DISCORD_BOT_LINK_URL: envField.string({ context: 'server', access: 'secret', optional: true, default: 'http://127.0.0.1:3800' }),
       DISCORD_BOT_LINK_SECRET: envField.string({ context: 'server', access: 'secret', optional: true }),
+      // --- Cosmos Explorer link (GET /api/explorer/account; src/lib/explorer/) ---
+      // The explorer (explorer.cosmospay.lat) signs people in with Authentik as its own OAuth2/OIDC
+      // client and reads their organizations, wallets and latest charges here with that access
+      // token. The issuer is the explorer provider's, exactly as its tokens' `iss` says (with the
+      // trailing slash: https://auth.cosmospay.lat/application/o/explorer/); its discovery document
+      // names the signing keys. The client id is the explorer's, the tokens' `aud`. Both must be set
+      // or the route answers 503 `explorer_link_disabled`. Runtime reads, no rebuild.
+      EXPLORER_OIDC_ISSUER: envField.string({ context: 'server', access: 'secret', optional: true }),
+      EXPLORER_OIDC_CLIENT_ID: envField.string({ context: 'server', access: 'secret', optional: true }),
     },
   },
 

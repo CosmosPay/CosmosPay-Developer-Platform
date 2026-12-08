@@ -4622,7 +4622,7 @@
             }
           },
           "400": {
-            "description": "`network_unsupported`: a dev (testnet) key, and the cross-chain route settles on mainnet only. `trustline_missing`: a Stellar recipient does not trust the destination asset, and only that account can add the trustline. `provider_error`: the cross-chain route refused the quote.",
+            "description": "`network_unsupported`: a dev (testnet) key, and the cross-chain route settles on mainnet only. `trustline_missing`: a Stellar recipient does not trust the destination asset, and only that account can add the trustline. `provider_error`: the cross-chain route refused the quote. `route_leg_refused`: `routeAfter` names no swap this one continues.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4708,6 +4708,17 @@
                       "path": "/v1/onramp/quotes",
                       "timestamp": "2026-09-01T12:00:00.000Z"
                     }
+                  },
+                  "route_leg_refused": {
+                    "summary": "route_leg_refused: routeAfter names no earlier leg of this route that paid the commission",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "route_leg_refused",
+                      "error": "Bad Request",
+                      "message": "The swap routeAfter names did not buy USDT0, which this leg sends.",
+                      "path": "/v1/cross-chain-swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
                   }
                 }
               }
@@ -4720,7 +4731,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "This Idempotency-Key was already used for a different cross-chain swap request.",
+            "description": "`idempotency_conflict`: this Idempotency-Key was already used for a different cross-chain swap request. `route_leg_refused`: another cross-chain swap already continued the swap `routeAfter` names.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4735,6 +4746,17 @@
                       "error": "Conflict",
                       "message": "A swap already exists for this Idempotency-Key",
                       "path": "/v1/swaps",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "route_leg_refused": {
+                    "summary": "route_leg_refused: routeAfter names no earlier leg of this route that paid the commission",
+                    "value": {
+                      "statusCode": 409,
+                      "code": "route_leg_refused",
+                      "error": "Conflict",
+                      "message": "Another leg of this kind already continued the leg routeAfter names: a route charges its commission once.",
+                      "path": "/v1/cross-chain-swaps",
                       "timestamp": "2026-09-01T12:00:00.000Z"
                     }
                   }
@@ -25129,7 +25151,7 @@
             }
           },
           "400": {
-            "description": "`merchant_fee_unsupported`: a `merchantFee` and no merchant fee wrapper configured (USDT0_FEE_WRAPPER). `network_unsupported`: a dev (testnet) key; USDT0 is on Stellar mainnet only. `validation_failed`: the source account does not exist, or the recipient has a bad EIP-55 checksum. `trustline_missing`: the source does not trust USDT0. `insufficient_balance`: it holds less USDT0 than the transfer takes, or too little XLM for the bridge’s fee limit, the network fee and its reserve (the message says how much XLM to add). `invalid_amount`: all dust, or outside the bridge contract limits. `provider_error`: the bridge contract refused the transfer; `message` carries its contract error. With a merchant fee, `trustline_missing` also answers a fee wallet that does not trust USDT0, and `insufficient_balance` counts the fee the holder pays on top.",
+            "description": "`merchant_fee_unsupported`: a `merchantFee` and no merchant fee wrapper configured (USDT0_FEE_WRAPPER). `network_unsupported`: a dev (testnet) key; USDT0 is on Stellar mainnet only. `validation_failed`: the source account does not exist, or the recipient has a bad EIP-55 checksum. `trustline_missing`: the source does not trust USDT0. `insufficient_balance`: it holds less USDT0 than the transfer takes, or too little XLM for the bridge’s fee limit, the network fee and its reserve (the message says how much XLM to add). `invalid_amount`: all dust, or outside the bridge contract limits. `provider_error`: the bridge contract refused the transfer; `message` carries its contract error. With a merchant fee, `trustline_missing` also answers a fee wallet that does not trust USDT0, and `insufficient_balance` counts the fee the holder pays on top. `route_leg_refused`: `routeAfter` names no leg this transfer continues.",
             "content": {
               "application/json": {
                 "schema": {
@@ -25212,6 +25234,17 @@
                       "path": "/v1/usdt0/transfers",
                       "timestamp": "2026-09-01T12:00:00.000Z"
                     }
+                  },
+                  "route_leg_refused": {
+                    "summary": "route_leg_refused: routeAfter names no earlier leg of this route that paid the commission",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "route_leg_refused",
+                      "error": "Bad Request",
+                      "message": "This leg does not pay the deposit address of the cross-chain swap routeAfter names.",
+                      "path": "/v1/usdt0/transfers",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
                   }
                 }
               }
@@ -25224,7 +25257,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "This Idempotency-Key was already used for a different USDT0 transfer request, or an identical transfer was built from the same account in the same second.",
+            "description": "`idempotency_conflict`: this Idempotency-Key was already used for a different USDT0 transfer request, or an identical transfer was built from the same account in the same second. `route_leg_refused`: another transfer already continued the leg `routeAfter` names (a rebuild from the same account before the first one reached the ledger is not refused).",
             "content": {
               "application/json": {
                 "schema": {
@@ -25238,6 +25271,17 @@
                       "code": "idempotency_conflict",
                       "error": "Conflict",
                       "message": "This Idempotency-Key was already used for a different USDT0 transfer request. Use a new key for a new request.",
+                      "path": "/v1/usdt0/transfers",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "route_leg_refused": {
+                    "summary": "route_leg_refused: routeAfter names no earlier leg of this route that paid the commission",
+                    "value": {
+                      "statusCode": 409,
+                      "code": "route_leg_refused",
+                      "error": "Conflict",
+                      "message": "Another leg of this kind already continued the leg routeAfter names: a route charges its commission once.",
                       "path": "/v1/usdt0/transfers",
                       "timestamp": "2026-09-01T12:00:00.000Z"
                     }
@@ -27894,6 +27938,785 @@
           "wallet-apps:read"
         ]
       }
+    },
+    "/v1/cctp/routes": {
+      "get": {
+        "description": "Each route is a network where native USDC is minted for USDC burned on Stellar, with its domain and token. EVM networks take an EVM recipient, Solana a wallet address. A dev (testnet) key gets `available: false` and no routes.\n\nRequires the `swaps:read` scope. The shared public key may call it.",
+        "operationId": "CctpController_routes_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CctpRoutesEntity"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "summary": "The networks USDC can be sent to from Stellar through the USDC bridge (mainnet only)",
+        "tags": [
+          "cctp"
+        ],
+        "x-cosmos-public-key": true,
+        "x-cosmos-scopes": [
+          "swaps:read"
+        ]
+      }
+    },
+    "/v1/cctp/quote": {
+      "post": {
+        "description": "Prices `amount` (commission included) from the bridge fee table: the commission, what is burned, `maxFee` (the most the bridge can take out of the burn on the destination) and `amountReceived`, what arrives at worst. A Solana `recipient` whose USDC token account does not exist yet costs more (`recipientSetup`). Mainnet only.\n\nRequires the `swaps:read` scope. The shared public key may call it.",
+        "operationId": "CctpController_quote_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteCctpDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CctpQuoteEntity"
+                }
+              }
+            },
+            "headers": {
+              "ratelimit-limit": {
+                "description": "Requests allowed in the current window.",
+                "schema": {
+                  "type": "integer",
+                  "example": 30
+                }
+              },
+              "ratelimit-remaining": {
+                "description": "Requests left in the current window.",
+                "schema": {
+                  "type": "integer",
+                  "example": 0
+                }
+              },
+              "ratelimit-reset": {
+                "description": "Seconds until the window resets.",
+                "schema": {
+                  "type": "integer",
+                  "example": 42
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`network_unsupported`: a dev (testnet) key. `invalid_amount`: under 1 USDC, over the bridge limit, or not enough to cover the bridge fee. `validation_failed`: `recipient` is not an address the destination takes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "validation_failed": {
+                    "summary": "validation_failed: The body, query or headers failed validation",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "validation_failed",
+                      "error": "Bad Request",
+                      "message": "recipient has an invalid EIP-55 checksum: check the address, or send it in lowercase",
+                      "path": "/v1/cctp/quote",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "invalid_amount": {
+                    "summary": "invalid_amount: Not a Stellar amount, or not greater than zero",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "invalid_amount",
+                      "error": "Bad Request",
+                      "message": "amount does not cover the bridge fee to Ethereum (0.684951 USDC). Send more.",
+                      "path": "/v1/cctp/quote",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "network_unsupported": {
+                    "summary": "network_unsupported: The USDC bridge leaves from Stellar mainnet only; a dev key cannot use this route",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "network_unsupported",
+                      "error": "Bad Request",
+                      "message": "The USDC bridge leaves from Stellar mainnet only. Use a prod API key.",
+                      "path": "/v1/cctp/quote",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamError"
+          },
+          "503": {
+            "$ref": "#/components/responses/UpstreamUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/UpstreamTimeout"
+          }
+        },
+        "summary": "Quote a USDC transfer from Stellar; persists nothing",
+        "tags": [
+          "cctp"
+        ],
+        "x-cosmos-public-key": true,
+        "x-cosmos-rate-limit": [
+          {
+            "name": "cctp:quote",
+            "limit": 60,
+            "windowMs": 60000
+          }
+        ],
+        "x-cosmos-scopes": [
+          "swaps:read"
+        ],
+        "x-cosmos-upstream": [
+          "USDC bridge",
+          "Solana"
+        ]
+      }
+    },
+    "/v1/cctp/transfers": {
+      "post": {
+        "description": "Builds one router `exec` that pays the plan commission, approves exactly the burn to the bridge contract and burns it with a forwarding hook: the bridge relayer mints native USDC to `recipient` and takes its fee out of the mint. The source signs it and pays only the network fee in XLM. Persists nothing: sign `xdr` and send it with `submitToken` to `POST /v1/cctp/transfers/submit`. With `maxFee`, a fee that rose above it is `quote_expired`.\n\nRequires the `swaps:write` scope. The shared public key may call it.",
+        "operationId": "CctpController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCctpTransferDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CctpTransferEntity"
+                }
+              }
+            },
+            "headers": {
+              "ratelimit-limit": {
+                "description": "Requests allowed in the current window.",
+                "schema": {
+                  "type": "integer",
+                  "example": 30
+                }
+              },
+              "ratelimit-remaining": {
+                "description": "Requests left in the current window.",
+                "schema": {
+                  "type": "integer",
+                  "example": 0
+                }
+              },
+              "ratelimit-reset": {
+                "description": "Seconds until the window resets.",
+                "schema": {
+                  "type": "integer",
+                  "example": 42
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`network_unsupported`: a dev (testnet) key. `validation_failed`: the source account does not exist, or `recipient` is not an address the destination takes. `trustline_missing`: the source does not trust USDC. `insufficient_balance`: it holds less USDC than the transfer takes, or too little XLM for the network fee and its reserve. `invalid_amount`: under 1 USDC, over the bridge limit, or not enough for the bridge fee. `quote_expired`: the bridge fee rose above `maxFee`. `provider_error`: the bridge contract refused the transfer in simulation. `route_leg_refused`: `routeAfter` names no swap this transfer continues.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "validation_failed": {
+                    "summary": "validation_failed: The body, query or headers failed validation",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "validation_failed",
+                      "error": "Bad Request",
+                      "message": "recipient has an invalid EIP-55 checksum: check the address, or send it in lowercase",
+                      "path": "/v1/cctp/transfers",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "invalid_amount": {
+                    "summary": "invalid_amount: Not a Stellar amount, or not greater than zero",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "invalid_amount",
+                      "error": "Bad Request",
+                      "message": "amount does not cover the bridge fee to Ethereum (0.684951 USDC). Send more.",
+                      "path": "/v1/cctp/transfers",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "trustline_missing": {
+                    "summary": "trustline_missing: An account does not trust the asset, and this request cannot add the trustline for it",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "trustline_missing",
+                      "error": "Bad Request",
+                      "message": "Account GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ has no trustline for USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN, so it holds no USDC to send. Add the trustline and receive USDC first, then try again.",
+                      "path": "/v1/cctp/transfers",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "insufficient_balance": {
+                    "summary": "insufficient_balance: The source account cannot cover the amount, or the XLM reserve the transaction needs",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "insufficient_balance",
+                      "error": "Bad Request",
+                      "message": "Account GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ can send 12.5 USDC, but this transfer takes 25.",
+                      "path": "/v1/cctp/transfers",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "network_unsupported": {
+                    "summary": "network_unsupported: The USDC bridge leaves from Stellar mainnet only; a dev key cannot use this route",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "network_unsupported",
+                      "error": "Bad Request",
+                      "message": "The USDC bridge leaves from Stellar mainnet only. Use a prod API key.",
+                      "path": "/v1/cctp/transfers",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "quote_expired": {
+                    "summary": "quote_expired: The quote is ours and yours, but past its expiry",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "quote_expired",
+                      "error": "Bad Request",
+                      "message": "The bridge fee to Base rose to 0.0712 USDC, above the 0.065144 USDC accepted (maxFee). Quote again.",
+                      "path": "/v1/cctp/transfers",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "provider_error": {
+                    "summary": "provider_error: The upstream provider refused the request",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "provider_error",
+                      "error": "Bad Request",
+                      "message": "The USDC bridge refused the transfer: HostError: Error(Contract, #1)",
+                      "path": "/v1/cctp/transfers",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "route_leg_refused": {
+                    "summary": "route_leg_refused: routeAfter names no earlier leg of this route that paid the commission",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "route_leg_refused",
+                      "error": "Bad Request",
+                      "message": "routeAfter does not name a leg this one continues: the swap must be a finished swap of this account into USDC.",
+                      "path": "/v1/cctp/transfers",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "`route_leg_refused`: another transfer already continued the swap `routeAfter` names. A rebuild from the same account before the first one reached the ledger is not refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "route_leg_refused": {
+                    "summary": "route_leg_refused: routeAfter names no earlier leg of this route that paid the commission",
+                    "value": {
+                      "statusCode": 409,
+                      "code": "route_leg_refused",
+                      "error": "Conflict",
+                      "message": "Another leg of this kind already continued the leg routeAfter names: a route charges its commission once.",
+                      "path": "/v1/cctp/transfers",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamError"
+          },
+          "503": {
+            "$ref": "#/components/responses/UpstreamUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/UpstreamTimeout"
+          }
+        },
+        "summary": "Create a USDC transfer from Stellar → the unsigned Soroban transaction to sign",
+        "tags": [
+          "cctp"
+        ],
+        "x-cosmos-public-key": true,
+        "x-cosmos-rate-limit": [
+          {
+            "name": "cctp:create",
+            "limit": 20,
+            "windowMs": 60000
+          }
+        ],
+        "x-cosmos-scopes": [
+          "swaps:write"
+        ],
+        "x-cosmos-upstream": [
+          "Horizon",
+          "USDC bridge",
+          "Solana",
+          "Soroban RPC"
+        ]
+      }
+    },
+    "/v1/cctp/transfers/submit": {
+      "post": {
+        "description": "The signed XDR must be a transfer `POST /v1/cctp/transfers` built, with the `submitToken` it answered, and carry a signature. Waits up to 30 seconds for the ledger: `SUCCESS` (burned), `FAILED` (applied and failed), `PENDING` (not on a ledger yet; follow the status route) or `ERROR` (refused by the network, with its result codes).\n\nRequires the `swaps:write` scope. The shared public key may call it.",
+        "operationId": "CctpController_submit_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitCctpTransferDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CctpSubmitResultEntity"
+                }
+              }
+            },
+            "headers": {
+              "ratelimit-limit": {
+                "description": "Requests allowed in the current window.",
+                "schema": {
+                  "type": "integer",
+                  "example": 30
+                }
+              },
+              "ratelimit-remaining": {
+                "description": "Requests left in the current window.",
+                "schema": {
+                  "type": "integer",
+                  "example": 0
+                }
+              },
+              "ratelimit-reset": {
+                "description": "Seconds until the window resets.",
+                "schema": {
+                  "type": "integer",
+                  "example": 42
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `xdr` is not a USDC bridge transfer, carries no signature, or `submitToken` is not the one built for it. `expired`: its time bounds closed; build a new transfer. `network_unsupported`: a dev (testnet) key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "validation_failed": {
+                    "summary": "validation_failed: The body, query or headers failed validation",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "validation_failed",
+                      "error": "Bad Request",
+                      "message": "submitToken does not match this transaction: submit the transaction POST /v1/cctp/transfers built, with the submitToken it answered.",
+                      "path": "/v1/cctp/transfers/submit",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "expired": {
+                    "summary": "expired: A transfer of the private payment closed after the payment expired",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "expired",
+                      "error": "Bad Request",
+                      "message": "This transfer's transaction expired and can no longer be submitted. Build a new transfer.",
+                      "path": "/v1/cctp/transfers/submit",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "network_unsupported": {
+                    "summary": "network_unsupported: The USDC bridge leaves from Stellar mainnet only; a dev key cannot use this route",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "network_unsupported",
+                      "error": "Bad Request",
+                      "message": "The USDC bridge leaves from Stellar mainnet only. Use a prod API key.",
+                      "path": "/v1/cctp/transfers/submit",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/UpstreamUnavailable"
+          }
+        },
+        "summary": "Relay the signed USDC transfer to Stellar mainnet",
+        "tags": [
+          "cctp"
+        ],
+        "x-cosmos-public-key": true,
+        "x-cosmos-rate-limit": [
+          {
+            "name": "cctp:submit",
+            "limit": 20,
+            "windowMs": 60000
+          }
+        ],
+        "x-cosmos-scopes": [
+          "swaps:write"
+        ],
+        "x-cosmos-upstream": [
+          "Soroban RPC"
+        ]
+      }
+    },
+    "/v1/cctp/transfers/{hash}": {
+      "get": {
+        "description": "Reads the bridge attestation API, and the Stellar ledger until the bridge has seen the burn: `pending`, `attesting`, `forwarding`, `complete` (with the destination transaction and what arrived) or `failed`. A transaction that is not a USDC bridge transfer is 404.\n\nRequires the `swaps:read` scope. The shared public key may call it.",
+        "operationId": "CctpController_status_v1",
+        "parameters": [
+          {
+            "name": "hash",
+            "required": true,
+            "in": "path",
+            "description": "The Stellar transaction hash of the transfer (64 hex).",
+            "schema": {
+              "example": "117f0dc0595c61fad32e8c0325f9f39269ab79e23e62b64421f706c854990f4d",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CctpTransferStatusEntity"
+                }
+              }
+            },
+            "headers": {
+              "ratelimit-limit": {
+                "description": "Requests allowed in the current window.",
+                "schema": {
+                  "type": "integer",
+                  "example": 30
+                }
+              },
+              "ratelimit-remaining": {
+                "description": "Requests left in the current window.",
+                "schema": {
+                  "type": "integer",
+                  "example": 0
+                }
+              },
+              "ratelimit-reset": {
+                "description": "Seconds until the window resets.",
+                "schema": {
+                  "type": "integer",
+                  "example": 42
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `hash` is not 64 hex characters. `network_unsupported`: a dev (testnet) key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "validation_failed": {
+                    "summary": "validation_failed: The body, query or headers failed validation",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "validation_failed",
+                      "error": "Bad Request",
+                      "message": "hash must be a Stellar transaction hash (64 hex characters)",
+                      "path": "/v1/cctp/transfers/117f0dc0595c61fad32e8c0325f9f39269ab79e23e62b64421f706c854990f4d",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "network_unsupported": {
+                    "summary": "network_unsupported: The USDC bridge leaves from Stellar mainnet only; a dev key cannot use this route",
+                    "value": {
+                      "statusCode": 400,
+                      "code": "network_unsupported",
+                      "error": "Bad Request",
+                      "message": "The USDC bridge leaves from Stellar mainnet only. Use a prod API key.",
+                      "path": "/v1/cctp/transfers/117f0dc0595c61fad32e8c0325f9f39269ab79e23e62b64421f706c854990f4d",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamError"
+          },
+          "503": {
+            "$ref": "#/components/responses/UpstreamUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/UpstreamTimeout"
+          }
+        },
+        "summary": "Where a USDC transfer stands, by its Stellar transaction hash",
+        "tags": [
+          "cctp"
+        ],
+        "x-cosmos-public-key": true,
+        "x-cosmos-rate-limit": [
+          {
+            "name": "cctp:status",
+            "limit": 120,
+            "windowMs": 60000
+          }
+        ],
+        "x-cosmos-scopes": [
+          "swaps:read"
+        ],
+        "x-cosmos-upstream": [
+          "USDC bridge",
+          "Soroban RPC"
+        ]
+      }
+    },
+    "/v1/explorer/account": {
+      "get": {
+        "description": "Called by the explorer's server with `Authorization: Bearer <access token>` from its own sign-in, and no API key: the token must be RS256, signed by the provider's published keys, for the configured issuer and the explorer's client id, and inside its lifetime, or the answer is `401 invalid_token` whatever failed. The account is found by the token's email only when `email_verified` is true; otherwise, or with no account, both lists are empty. Activity is the latest 50 records the account's own API keys wrote, across products, newest first.",
+        "operationId": "ExplorerController_account_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "headers": {
+              "ratelimit-limit": {
+                "description": "Requests allowed in the current window.",
+                "schema": {
+                  "type": "integer",
+                  "example": 30
+                }
+              },
+              "ratelimit-remaining": {
+                "description": "Requests left in the current window.",
+                "schema": {
+                  "type": "integer",
+                  "example": 0
+                }
+              },
+              "ratelimit-reset": {
+                "description": "Seconds until the window resets.",
+                "schema": {
+                  "type": "integer",
+                  "example": 42
+                }
+              },
+              "Cache-Control": {
+                "description": "Always `no-store`: one person’s data, read live.",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorerAccountEntity"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_token`: the bearer token is missing, malformed, not RS256, not signed by the provider's keys, for another issuer or audience, or expired. Sign in again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "invalid_token": {
+                    "summary": "invalid_token: The bearer token is missing, invalid or expired",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "invalid_token",
+                      "error": "Unauthorized",
+                      "message": "The access token is missing, invalid or expired. Sign in again.",
+                      "path": "/v1/explorer/account",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "description": "`explorer_link_disabled`: this deployment has no explorer sign-in configured. `provider_unavailable`: the sign-in provider's keys could not be read; retry shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBodyEntity"
+                },
+                "examples": {
+                  "explorer_link_disabled": {
+                    "summary": "explorer_link_disabled: This deployment does not serve the explorer account read",
+                    "value": {
+                      "statusCode": 503,
+                      "code": "explorer_link_disabled",
+                      "error": "Service Unavailable",
+                      "message": "The explorer account link is not enabled on this deployment.",
+                      "path": "/v1/explorer/account",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  },
+                  "provider_unavailable": {
+                    "summary": "provider_unavailable: The sign-in provider's keys could not be read",
+                    "value": {
+                      "statusCode": 503,
+                      "code": "provider_unavailable",
+                      "error": "Service Unavailable",
+                      "message": "The sign-in provider could not be reached. Retry shortly.",
+                      "path": "/v1/explorer/account",
+                      "timestamp": "2026-09-01T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "explorer-token": []
+          }
+        ],
+        "summary": "The signed-in explorer user's Cosmos Wallet wallets and latest activity",
+        "tags": [
+          "explorer"
+        ],
+        "x-cosmos-public": true,
+        "x-cosmos-rate-limit": [
+          {
+            "name": "explorer:account",
+            "limit": 300,
+            "windowMs": 60000
+          }
+        ]
+      }
     }
   },
   "info": {
@@ -27930,6 +28753,10 @@
     {
       "name": "usdt0",
       "description": "USDT0 out of Stellar over the USDT0 bridge: quote, build the Soroban transaction the holder signs, submit it and follow the message to its destination. Native USDT on Ethereum, USDT0 elsewhere; mainnet only."
+    },
+    {
+      "name": "cctp",
+      "description": "USDC out of Stellar over the USDC bridge: quote, build the Soroban transaction the holder signs, submit it and follow the transfer until native USDC is minted on the destination. Mainnet only."
     },
     {
       "name": "zk-payments",
@@ -28026,6 +28853,10 @@
     {
       "name": "wallet-easy-recovery",
       "description": "Move a wallet between two devices through a five-minute mailbox this service cannot open."
+    },
+    {
+      "name": "explorer",
+      "description": "Read by the Cosmos Explorer’s server for the person signed in to it: their Cosmos Pay Wallet wallets and latest activity, with the explorer’s own access token instead of an API key."
     },
     {
       "name": "webhooks",
@@ -33106,6 +33937,11 @@
                 "$ref": "#/components/schemas/MerchantFeeDto"
               }
             ]
+          },
+          "routeLeg": {
+            "type": "boolean",
+            "example": true,
+            "description": "Price this as a later leg of a chained route, whose commission an earlier leg pays: no commission. Only a price: the leg itself charges none only when created with `routeAfter` naming that leg."
           }
         },
         "description": "A cross-chain swap quote request: sell `amount` of `originAsset` on `originChain` for `destinationAsset` on `destinationChain`, paid to `recipient`. The cross-chain route prices it; a failed swap refunds `refundTo`.",
@@ -33355,6 +34191,35 @@
           "timeEstimateSeconds"
         ]
       },
+      "RouteAfterDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "swap",
+              "cross-chain-swap"
+            ],
+            "example": "swap",
+            "description": "`swap`: a Stellar swap (`POST /v1/swaps`). `cross-chain-swap`: a cross-chain swap (`POST /v1/cross-chain-swaps`) whose deposit address this USDT0 transfer pays."
+          },
+          "id": {
+            "type": "string",
+            "example": "cmd8x2k4p0001s60k9f3q7w2z",
+            "description": "Its id, as its create answered it."
+          },
+          "recordToken": {
+            "type": "string",
+            "example": "q6qkN3vV8m0X0eYJcZ5rVnq1M3j4WlA2f9yWkJ7T0bU",
+            "description": "With the shared public key: its `publicToken`, which the create answered. Other keys never send it."
+          }
+        },
+        "description": "The earlier leg of the same route, which paid the plan commission: a Stellar swap, or the cross-chain swap the USDT0 bridge pays.",
+        "required": [
+          "kind",
+          "id"
+        ]
+      },
       "CreateCrossChainSwapDto": {
         "type": "object",
         "properties": {
@@ -33484,6 +34349,14 @@
             "type": "string",
             "description": "Idempotency key. The Idempotency-Key header takes precedence over this field.",
             "example": "xswap-2026-10-02-001"
+          },
+          "routeAfter": {
+            "description": "The earlier leg of the same route, which paid the plan commission: this one then charges none. A `swap` into USDT0 on Stellar, finished within the last 30 minutes, continued by this swap of the USDT0 the bridge brings to one of its networks (`originChain`), for at most what that swap delivered. Anything else is `route_leg_refused`, never charged instead, and each leg is continued once.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RouteAfterDto"
+              }
+            ]
           }
         },
         "description": "A cross-chain swap request: the quote fields plus an optional idempotency key. The answer carries a cross-chain deposit address to pay.",
@@ -47014,6 +47887,11 @@
             "type": "string",
             "example": "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ",
             "description": "The account that would send it: the quote is simulated as that account. Omitted, a fixed mainnet account is used; the price is the same."
+          },
+          "routeLeg": {
+            "type": "boolean",
+            "example": true,
+            "description": "Price this as a later leg of a chained route, whose commission an earlier leg pays: no commission. Only a price: the leg itself charges none only when created with `routeAfter` naming that leg."
           }
         },
         "description": "A USDT0 quote request: how much USDT0 to send from Stellar, and to which network. The bridge contract is asked by simulation; nothing is persisted.",
@@ -47191,6 +48069,14 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/MerchantFeeDto"
+              }
+            ]
+          },
+          "routeAfter": {
+            "description": "The earlier leg of the same route, which paid the plan commission: this one then charges none. A `swap` into USDT0 that credited `source`, finished within the last 30 minutes, for at least `amount`; or a `cross-chain-swap` opened within the last 30 minutes, still waiting for its deposit, whose deposit address on `to` is `recipient` and which takes at least what arrives. Anything else is `route_leg_refused`, never charged instead, and each leg is continued once.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RouteAfterDto"
               }
             ]
           }
@@ -49346,6 +50232,894 @@
           "skip"
         ]
       },
+      "CctpTokenEntity": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "USDC",
+            "description": "The Stellar asset code."
+          },
+          "issuer": {
+            "type": "string",
+            "example": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+            "description": "The asset's issuer account."
+          },
+          "contract": {
+            "type": "string",
+            "example": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+            "description": "The asset's Stellar Asset Contract (SAC)."
+          }
+        },
+        "description": "USDC on Stellar: the classic asset (code and issuer) and its Stellar Asset Contract.",
+        "required": [
+          "code",
+          "issuer",
+          "contract"
+        ]
+      },
+      "CctpRouteEntity": {
+        "type": "object",
+        "properties": {
+          "chain": {
+            "type": "string",
+            "enum": [
+              "eth",
+              "arb",
+              "avax",
+              "base",
+              "monad",
+              "op",
+              "pol",
+              "solana"
+            ],
+            "example": "base",
+            "description": "The id requests name this network with (`to`)."
+          },
+          "name": {
+            "type": "string",
+            "example": "Base",
+            "description": "The network's display name."
+          },
+          "domain": {
+            "type": "number",
+            "example": 6,
+            "description": "The network's domain in the USDC bridge."
+          },
+          "token": {
+            "type": "string",
+            "example": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "description": "Native USDC on that network: what is minted."
+          },
+          "recipient": {
+            "type": "string",
+            "enum": [
+              "evm",
+              "solana"
+            ],
+            "example": "evm",
+            "description": "The recipient it takes: an EVM address, or a Solana wallet address (its USDC token account receives it)."
+          }
+        },
+        "description": "One destination network USDC can be sent to from Stellar.",
+        "required": [
+          "chain",
+          "name",
+          "domain",
+          "token",
+          "recipient"
+        ]
+      },
+      "CctpRoutesEntity": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "type": "string",
+            "example": "public",
+            "description": "Always `public`: transfers leave Stellar mainnet only."
+          },
+          "available": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether this API key can send USDC this way: true for a prod (mainnet) key. A dev (testnet) key gets `false` and no routes."
+          },
+          "token": {
+            "description": "USDC on Stellar: its classic asset and Stellar Asset Contract.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CctpTokenEntity"
+              }
+            ]
+          },
+          "domain": {
+            "type": "number",
+            "example": 27,
+            "description": "Stellar's domain in the USDC bridge."
+          },
+          "router": {
+            "type": "string",
+            "example": "CBZV3HBP672BV7FF3ZILVT4CNPW3N5V2WTJ2LAGOAYW5R7L2D5SLUDFZ",
+            "description": "The router contract the transaction calls (`exec`): it makes the commission payment, the approval and the burn under one authorization."
+          },
+          "tokenMessengerMinter": {
+            "type": "string",
+            "example": "CAE2G5Z77UP7GYPYGFOWFGW7C7J6I4YP2AFGSADRKQY62SYUFLPNFTXL",
+            "description": "The bridge contract that burns the USDC (`deposit_for_burn_with_hook`)."
+          },
+          "routes": {
+            "description": "The destination networks, Ethereum first and then by name. Empty for a dev (testnet) key.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CctpRouteEntity"
+            }
+          }
+        },
+        "description": "The networks USDC can be sent to from Stellar, with the contracts a transfer goes through.",
+        "required": [
+          "network",
+          "available",
+          "token",
+          "domain",
+          "router",
+          "tokenMessengerMinter",
+          "routes"
+        ]
+      },
+      "QuoteCctpDto": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": [
+              "eth",
+              "arb",
+              "avax",
+              "base",
+              "monad",
+              "op",
+              "pol",
+              "solana"
+            ],
+            "example": "base",
+            "description": "The destination network (`GET /v1/cctp/routes`). Native USDC arrives there."
+          },
+          "amount": {
+            "type": "string",
+            "example": "25",
+            "description": "USDC the holder pays, decimal with up to 7 places, commission included. The bridge carries 6: a 7th decimal is dust that stays in the account."
+          },
+          "recipient": {
+            "type": "string",
+            "example": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+            "description": "The address credited on the destination. Only Solana prices it: when its USDC token account does not exist yet, the relayer opens it and the fee includes that (`recipientSetup`). Omitted, the account is assumed to exist."
+          },
+          "source": {
+            "type": "string",
+            "example": "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ",
+            "description": "The account that would send it. Only the commission depends on it: the account the commission is paid to pays none."
+          },
+          "routeLeg": {
+            "type": "boolean",
+            "example": true,
+            "description": "Price this as a later leg of a chained route, whose commission an earlier leg pays: no commission. Only a price: the leg itself charges none only when created with `routeAfter` naming that leg."
+          }
+        },
+        "description": "A USDC transfer quote: how much USDC to send from Stellar, and to which network. The USDC bridge prices it; nothing is persisted.",
+        "required": [
+          "to",
+          "amount"
+        ]
+      },
+      "CctpQuoteEntity": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": [
+              "eth",
+              "arb",
+              "avax",
+              "base",
+              "monad",
+              "op",
+              "pol",
+              "solana"
+            ],
+            "example": "base"
+          },
+          "domain": {
+            "type": "number",
+            "example": 6,
+            "description": "The destination's domain: what the transaction names it by."
+          },
+          "amount": {
+            "type": "string",
+            "example": "25",
+            "description": "USDC the holder pays, commission included."
+          },
+          "feeBps": {
+            "type": "number",
+            "example": 50,
+            "description": "The plan's commission rate in basis points; 0 when none is charged."
+          },
+          "feeAmount": {
+            "type": "string",
+            "example": "0.125",
+            "description": "The commission in USDC, taken out of `amount`."
+          },
+          "amountBurned": {
+            "type": "string",
+            "example": "24.875",
+            "description": "USDC burned on Stellar: `amount` less the commission, without a 7th decimal."
+          },
+          "dust": {
+            "type": "string",
+            "example": "0",
+            "description": "The 7th decimal the bridge cannot carry: it stays in the account."
+          },
+          "maxFee": {
+            "type": "string",
+            "example": "0.065144",
+            "description": "The bridge fee ceiling (the relayer's mint and the protocol fee), taken out of the burn on the destination. The bridge may charge all of it."
+          },
+          "amountReceived": {
+            "type": "string",
+            "example": "24.809856",
+            "description": "USDC minted on the destination at worst: `amountBurned` less `maxFee`."
+          },
+          "finality": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "standard"
+            ],
+            "example": "fast",
+            "description": "The finality the burn asks for."
+          },
+          "minFinalityThreshold": {
+            "type": "number",
+            "example": 1000,
+            "description": "The same, as the burn spells it (1000 fast, 2000 standard)."
+          },
+          "recipientSetup": {
+            "type": "boolean",
+            "example": false,
+            "description": "Solana only: the relayer also opens the recipient's USDC token account, and `maxFee` includes that."
+          },
+          "timeEstimateSeconds": {
+            "type": "number",
+            "example": 60,
+            "description": "About how long the transfer takes, burn to mint. An estimate."
+          },
+          "minAmount": {
+            "type": "string",
+            "example": "1",
+            "description": "The smallest `amount` a transfer takes."
+          },
+          "maxAmount": {
+            "type": "string",
+            "example": "10000000",
+            "description": "The most one transfer can burn."
+          }
+        },
+        "description": "The price of a USDC transfer from Stellar: the commission, what is burned, the bridge fee ceiling and what arrives at worst. Nothing is persisted.",
+        "required": [
+          "to",
+          "domain",
+          "amount",
+          "feeBps",
+          "feeAmount",
+          "amountBurned",
+          "dust",
+          "maxFee",
+          "amountReceived",
+          "finality",
+          "minFinalityThreshold",
+          "recipientSetup",
+          "timeEstimateSeconds",
+          "minAmount",
+          "maxAmount"
+        ]
+      },
+      "CreateCctpTransferDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "example": "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ",
+            "description": "The Stellar account that holds the USDC, signs the transaction and pays its network fee in XLM."
+          },
+          "to": {
+            "type": "string",
+            "enum": [
+              "eth",
+              "arb",
+              "avax",
+              "base",
+              "monad",
+              "op",
+              "pol",
+              "solana"
+            ],
+            "example": "base",
+            "description": "The destination network (`GET /v1/cctp/routes`). Native USDC arrives there."
+          },
+          "recipient": {
+            "type": "string",
+            "example": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+            "description": "The address credited on the destination: an EVM address (0x + 40 hex; a mixed-case one must carry a valid EIP-55 checksum), or a Solana wallet address, whose USDC token account receives it."
+          },
+          "amount": {
+            "type": "string",
+            "example": "25",
+            "description": "USDC the holder pays, decimal with up to 7 places, commission included. The bridge carries 6: a 7th decimal is dust that stays in the account."
+          },
+          "maxFee": {
+            "type": "string",
+            "example": "0.07",
+            "description": "The highest bridge fee (`maxFee` of a quote) the caller accepts. When the price has risen above it, nothing is built: `quote_expired`, quote again."
+          },
+          "routeAfter": {
+            "description": "The earlier leg of the same route, which paid the plan commission: this one then charges none. A `swap` into USDC that credited `source`, finished within the last 30 minutes, for at least `amount`. Anything else is `route_leg_refused`, never charged instead, and each leg is continued once.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RouteAfterDto"
+              }
+            ]
+          }
+        },
+        "description": "A USDC transfer from Stellar: the holder, the destination network, the recipient there and the amount. The service builds the one Soroban transaction the holder signs and never holds a key.",
+        "required": [
+          "source",
+          "to",
+          "recipient",
+          "amount"
+        ]
+      },
+      "CctpTransferEntity": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": [
+              "eth",
+              "arb",
+              "avax",
+              "base",
+              "monad",
+              "op",
+              "pol",
+              "solana"
+            ],
+            "example": "base"
+          },
+          "domain": {
+            "type": "number",
+            "example": 6,
+            "description": "The destination's domain: what the transaction names it by."
+          },
+          "amount": {
+            "type": "string",
+            "example": "25",
+            "description": "USDC the holder pays, commission included."
+          },
+          "feeBps": {
+            "type": "number",
+            "example": 50,
+            "description": "The plan's commission rate in basis points; 0 when none is charged."
+          },
+          "feeAmount": {
+            "type": "string",
+            "example": "0.125",
+            "description": "The commission in USDC, taken out of `amount`."
+          },
+          "amountBurned": {
+            "type": "string",
+            "example": "24.875",
+            "description": "USDC burned on Stellar: `amount` less the commission, without a 7th decimal."
+          },
+          "dust": {
+            "type": "string",
+            "example": "0",
+            "description": "The 7th decimal the bridge cannot carry: it stays in the account."
+          },
+          "maxFee": {
+            "type": "string",
+            "example": "0.065144",
+            "description": "The bridge fee ceiling (the relayer's mint and the protocol fee), taken out of the burn on the destination. The bridge may charge all of it."
+          },
+          "amountReceived": {
+            "type": "string",
+            "example": "24.809856",
+            "description": "USDC minted on the destination at worst: `amountBurned` less `maxFee`."
+          },
+          "finality": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "standard"
+            ],
+            "example": "fast",
+            "description": "The finality the burn asks for."
+          },
+          "minFinalityThreshold": {
+            "type": "number",
+            "example": 1000,
+            "description": "The same, as the burn spells it (1000 fast, 2000 standard)."
+          },
+          "recipientSetup": {
+            "type": "boolean",
+            "example": false,
+            "description": "Solana only: the relayer also opens the recipient's USDC token account, and `maxFee` includes that."
+          },
+          "timeEstimateSeconds": {
+            "type": "number",
+            "example": 60,
+            "description": "About how long the transfer takes, burn to mint. An estimate."
+          },
+          "minAmount": {
+            "type": "string",
+            "example": "1",
+            "description": "The smallest `amount` a transfer takes."
+          },
+          "maxAmount": {
+            "type": "string",
+            "example": "10000000",
+            "description": "The most one transfer can burn."
+          },
+          "source": {
+            "type": "string",
+            "example": "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ",
+            "description": "The holder: the transaction source and the account that signs."
+          },
+          "recipient": {
+            "type": "string",
+            "example": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+            "description": "The recipient on the destination, as requested (EVM in EIP-55)."
+          },
+          "mintRecipient": {
+            "type": "string",
+            "example": "0000000000000000000000005aaeb6053f3e94c9b9a09f33669435e7ef1beaed",
+            "description": "The `mint_recipient` the burn names (32 bytes, hex): the EVM address left padded, or the recipient's USDC token account on Solana."
+          },
+          "hookData": {
+            "type": "string",
+            "example": "636374702d666f72776172640000000000000000000000000000000000000000",
+            "description": "The hook data the burn carries (hex): the forwarding request, with the token account setup on Solana when `recipientSetup`."
+          },
+          "feeWallet": {
+            "type": "string",
+            "nullable": true,
+            "example": "GALSKFBPXLG34WYJ7RFT3HQ26HKNLB3WOOTJAOGQBD3JLEEJKJWLQLUM",
+            "description": "Where the commission is paid; null when there is none."
+          },
+          "networkFee": {
+            "type": "string",
+            "example": "0.0417170",
+            "description": "The transaction's network fee in XLM (inclusion plus resources)."
+          },
+          "xdr": {
+            "type": "string",
+            "example": "AAAAAgAAAABx…(base64 XDR)…AAAAAAAAAAA=",
+            "description": "The unsigned transaction (base64 XDR): one router `exec`."
+          },
+          "txHash": {
+            "type": "string",
+            "example": "117f0dc0595c61fad32e8c0325f9f39269ab79e23e62b64421f706c854990f4d",
+            "description": "The transaction's hash (64 hex): what the status route reads it by."
+          },
+          "submitToken": {
+            "type": "string",
+            "example": "q9V3vYb1oV8m8b7J0uY0p8u9Z2nq3o2b2kD1V4m3pQw",
+            "description": "Send it back with the signed transaction to `POST /v1/cctp/transfers/submit`."
+          },
+          "expirationLedger": {
+            "type": "number",
+            "example": 65769933,
+            "description": "The ledger the approval of the burn lapses at."
+          },
+          "expiresAt": {
+            "type": "string",
+            "example": "2026-12-07T18:05:00.000Z",
+            "description": "When the transaction stops being valid (its time bounds)."
+          }
+        },
+        "description": "A USDC transfer built for its holder: the quote it was priced at and the unsigned Soroban transaction, with the token that submits it.",
+        "required": [
+          "to",
+          "domain",
+          "amount",
+          "feeBps",
+          "feeAmount",
+          "amountBurned",
+          "dust",
+          "maxFee",
+          "amountReceived",
+          "finality",
+          "minFinalityThreshold",
+          "recipientSetup",
+          "timeEstimateSeconds",
+          "minAmount",
+          "maxAmount",
+          "source",
+          "recipient",
+          "mintRecipient",
+          "hookData",
+          "feeWallet",
+          "networkFee",
+          "xdr",
+          "txHash",
+          "submitToken",
+          "expirationLedger",
+          "expiresAt"
+        ]
+      },
+      "SubmitCctpTransferDto": {
+        "type": "object",
+        "properties": {
+          "xdr": {
+            "type": "string",
+            "description": "The signed transaction envelope (base64 XDR).",
+            "example": "AAAAAgAAAABx…(signed base64 XDR)…AAAAAAAAAAA="
+          },
+          "submitToken": {
+            "type": "string",
+            "description": "The `submitToken` of the create response that built this transaction.",
+            "example": "q9V3vYb1oV8m8b7J0uY0p8u9Z2nq3o2b2kD1V4m3pQw"
+          }
+        },
+        "description": "A USDC transfer's transaction, signed, to relay to Stellar mainnet, with the `submitToken` the create response carried for it.",
+        "required": [
+          "xdr",
+          "submitToken"
+        ]
+      },
+      "CctpSubmitResultEntity": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string",
+            "example": "117f0dc0595c61fad32e8c0325f9f39269ab79e23e62b64421f706c854990f4d",
+            "description": "The transaction's hash."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "FAILED",
+              "PENDING",
+              "ERROR"
+            ],
+            "example": "SUCCESS",
+            "description": "`SUCCESS`: applied, the USDC is burned. `FAILED`: applied and failed (the network fee was charged, no USDC moved). `PENDING`: accepted but not on a ledger within 30 seconds; follow the status route. `ERROR`: the network refused it; nothing was charged."
+          },
+          "ledger": {
+            "type": "number",
+            "nullable": true,
+            "example": 65768937,
+            "description": "The ledger that applied it; null until one did."
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "Why it failed or was refused (result codes); null otherwise."
+          }
+        },
+        "description": "Where the relayed transaction stands on the Stellar ledger.",
+        "required": [
+          "hash",
+          "status",
+          "ledger",
+          "error"
+        ]
+      },
+      "CctpTransferStatusEntity": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string",
+            "example": "117f0dc0595c61fad32e8c0325f9f39269ab79e23e62b64421f706c854990f4d",
+            "description": "The transaction's hash."
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "Why it failed or was refused (result codes); null otherwise."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "attesting",
+              "forwarding",
+              "complete",
+              "failed"
+            ],
+            "example": "complete",
+            "description": "`pending`: not on the Stellar ledger. `attesting`: burned, the bridge has not attested it yet. `forwarding`: attested, the relayer is minting. `complete`: minted on the destination. `failed`: the burn failed on Stellar, or the relayer could not mint."
+          },
+          "to": {
+            "type": "string",
+            "enum": [
+              "eth",
+              "arb",
+              "avax",
+              "base",
+              "monad",
+              "op",
+              "pol",
+              "solana"
+            ],
+            "nullable": true,
+            "example": "base",
+            "description": "The destination, once the bridge reports the message."
+          },
+          "domain": {
+            "type": "number",
+            "nullable": true,
+            "example": 6,
+            "description": "The destination's domain, once the bridge reports the message."
+          },
+          "amountBurned": {
+            "type": "string",
+            "nullable": true,
+            "example": "68.080712",
+            "description": "USDC burned, once the bridge reports the message."
+          },
+          "fee": {
+            "type": "string",
+            "nullable": true,
+            "example": "0.080712",
+            "description": "The bridge fee charged; null until the mint."
+          },
+          "amountReceived": {
+            "type": "string",
+            "nullable": true,
+            "example": "68",
+            "description": "USDC minted on the destination; null until the mint."
+          },
+          "forwardTxHash": {
+            "type": "string",
+            "nullable": true,
+            "example": "0x5abe672c27abd18c4b9c489fe5650293ca5bfedba7dbc4637a6acbff6e7dab2f",
+            "description": "The relayer's transaction on the destination, once sent."
+          },
+          "destinationTxHash": {
+            "type": "string",
+            "nullable": true,
+            "example": "0x5abe672c27abd18c4b9c489fe5650293ca5bfedba7dbc4637a6acbff6e7dab2f",
+            "description": "The destination transaction that minted, once complete."
+          },
+          "delayReason": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "Why the attestation is delayed, as the bridge says it."
+          }
+        },
+        "description": "Where a USDC transfer stands, burn to mint.",
+        "required": [
+          "hash",
+          "error",
+          "status",
+          "to",
+          "domain",
+          "amountBurned",
+          "fee",
+          "amountReceived",
+          "forwardTxHash",
+          "destinationTxHash",
+          "delayReason"
+        ]
+      },
+      "ExplorerWalletEntity": {
+        "type": "object",
+        "properties": {
+          "chain": {
+            "type": "string",
+            "example": "stellar",
+            "description": "The chain the wallet is on: `stellar`, `solana`, `monad` or `arc`."
+          },
+          "network": {
+            "type": "string",
+            "enum": [
+              "stellar",
+              "stellar-testnet",
+              "solana",
+              "solana-devnet",
+              "monad",
+              "monad-testnet",
+              "arc",
+              "arc-testnet",
+              "ethereum",
+              "ethereum-sepolia",
+              "base",
+              "base-sepolia",
+              "arbitrum",
+              "arbitrum-sepolia",
+              "polygon",
+              "polygon-amoy",
+              "bnb",
+              "bnb-testnet",
+              "optimism",
+              "optimism-sepolia",
+              "avalanche",
+              "avalanche-fuji",
+              "plasma",
+              "plasma-testnet",
+              "gnosis",
+              "gnosis-chiado",
+              "scroll",
+              "scroll-sepolia",
+              "berachain",
+              "berachain-bepolia",
+              "abstract",
+              "abstract-testnet",
+              "xlayer",
+              "xlayer-testnet",
+              "robinhood",
+              "robinhood-testnet"
+            ],
+            "nullable": true,
+            "example": "stellar",
+            "description": "The chain's mainnet explorer id. A wallet records no network tier, and the same key is the same account on the chain's test network."
+          },
+          "address": {
+            "type": "string",
+            "example": "GCALNQQBXAPZ2WIRSDDBMSTAKCUH5SG6U76YBFLQLIXJTF7FE5AX7AOO"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "Always null today: no label is stored for a wallet."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "cosmos-wallet"
+            ],
+            "example": "cosmos-wallet"
+          }
+        },
+        "description": "One wallet of the signed-in person's Cosmos Wallet account: the address it signed up with, or a wallet it backed up.",
+        "required": [
+          "chain",
+          "network",
+          "address",
+          "label",
+          "source"
+        ]
+      },
+      "ExplorerActivityEntity": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "cmh4x2k9a0001l70g8v5q3z2w",
+            "description": "The record's id in its own product."
+          },
+          "product": {
+            "type": "string",
+            "example": "swaps",
+            "description": "The product: `swaps`, `pay`, `bridge`, `liquidity`, `ramps` or `protected-payments` (the last two where this deployment runs them)."
+          },
+          "kind": {
+            "type": "string",
+            "example": "swap",
+            "description": "What happened: `swap`, `cross_chain_swap`, `usdt0_transfer`, `payment_link`, `payment_request`, `pool_deposit`, `pool_withdraw`, `p2p_buy`, `p2p_sell` or `protected_payment`."
+          },
+          "network": {
+            "type": "string",
+            "enum": [
+              "stellar",
+              "stellar-testnet",
+              "solana",
+              "solana-devnet",
+              "monad",
+              "monad-testnet",
+              "arc",
+              "arc-testnet",
+              "ethereum",
+              "ethereum-sepolia",
+              "base",
+              "base-sepolia",
+              "arbitrum",
+              "arbitrum-sepolia",
+              "polygon",
+              "polygon-amoy",
+              "bnb",
+              "bnb-testnet",
+              "optimism",
+              "optimism-sepolia",
+              "avalanche",
+              "avalanche-fuji",
+              "plasma",
+              "plasma-testnet",
+              "gnosis",
+              "gnosis-chiado",
+              "scroll",
+              "scroll-sepolia",
+              "berachain",
+              "berachain-bepolia",
+              "abstract",
+              "abstract-testnet",
+              "xlayer",
+              "xlayer-testnet",
+              "robinhood",
+              "robinhood-testnet"
+            ],
+            "nullable": true,
+            "example": "stellar",
+            "description": "Where it happened, as an explorer network id; null when unknown."
+          },
+          "txHash": {
+            "type": "string",
+            "nullable": true,
+            "example": "a3f1c9e2b4d5a6c7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1",
+            "description": "The transaction, once it reached its network. Null before that: a transaction built and never sent is not shown."
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "example": "25.5",
+            "description": "A decimal string in the asset's own units."
+          },
+          "asset": {
+            "type": "string",
+            "nullable": true,
+            "example": "XLM",
+            "description": "The asset's code; null where only a contract address is known."
+          },
+          "status": {
+            "type": "string",
+            "example": "succeeded",
+            "description": "The record's own status, lower-case."
+          },
+          "createdAt": {
+            "type": "string",
+            "example": "2026-12-03T14:05:00.000Z"
+          }
+        },
+        "description": "One thing the signed-in person did through a Cosmos product, from the records this service keeps under the account's own API keys.",
+        "required": [
+          "id",
+          "product",
+          "kind",
+          "network",
+          "txHash",
+          "amount",
+          "asset",
+          "status",
+          "createdAt"
+        ]
+      },
+      "ExplorerAccountEntity": {
+        "type": "object",
+        "properties": {
+          "wallets": {
+            "description": "One per network and address.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplorerWalletEntity"
+            }
+          },
+          "activity": {
+            "description": "The latest 50 events across products, newest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplorerActivityEntity"
+            }
+          }
+        },
+        "description": "The signed-in person's Cosmos Wallet wallets and their latest activity. Both empty when the sign-in has no verified email, or no account uses it.",
+        "required": [
+          "wallets",
+          "activity"
+        ]
+      },
       "ApiErrorBodyEntity": {
         "type": "object",
         "properties": {
@@ -49387,6 +51161,7 @@
               "network_unsupported",
               "asset_unsupported",
               "merchant_fee_unsupported",
+              "route_leg_refused",
               "provider_error",
               "provider_unavailable",
               "quote_not_found",
@@ -49464,6 +51239,8 @@
               "no_sellers",
               "order_not_payable",
               "order_not_cancellable",
+              "invalid_token",
+              "explorer_link_disabled",
               "misconfigured",
               "internal_error"
             ],
