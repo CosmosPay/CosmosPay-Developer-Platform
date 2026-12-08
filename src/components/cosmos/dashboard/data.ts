@@ -107,6 +107,8 @@ export const SIDE: { sec: "main" | "preferences" | "Admin"; entries: SideEntry[]
       // local money shown as a QR (QrChargesView). BlindPay's view stays in it, off with
       // DISABLED_VIEWS; give it its own label before turning it back on.
       { group: "fiat", views: ["onramp", "offramp", "charges", "blindpay"] },
+      // Auth: the apps that sign the organization's own users in with a wallet (wallet apps).
+      { view: "walletApps" },
       { group: "developers", views: ["developers", "webhook", "logs", "weblogs", "activityLog"] },
     ],
   },
@@ -120,7 +122,7 @@ export const SIDE: { sec: "main" | "preferences" | "Admin"; entries: SideEntry[]
   },
   {
     sec: "Admin",
-    entries: [{ group: "admin", views: ["adminOverview", "adminPayments", "adminSwaps", "adminFiat", "adminCustomers", "adminProducts", "adminConsumers", "users"] }],
+    entries: [{ group: "admin", views: ["adminOverview", "adminPayments", "adminSwaps", "adminFiat", "adminCustomers", "adminProducts", "adminWalletApps", "adminConsumers", "users"] }],
   },
 ];
 /* Views switched off for now (product owner, 2026-10-25: Fiat is disabled temporarily). They leave
@@ -131,10 +133,10 @@ export const DISABLED_VIEWS = ["blindpay", "adminFiat"];
 
 /* Records shown on a view of their own (`?view=<record>&id=<id>`), with the list each belongs to:
    the sidebar marks that list, and the record's "all" link returns to it. */
-export const RECORD_VIEWS: Record<string, string> = { payment: "payments" };
+export const RECORD_VIEWS: Record<string, string> = { payment: "payments", walletApp: "walletApps" };
 export const STAFF_ROLES = ["owner", "admin", "support"];
 export const MANAGER_ROLES = ["owner", "admin"];
 export const STAFF_ONLY = ["inbox"];   // visible to owner/admin/support
 export const MANAGER_ONLY = [];        // (user management moved to the Admin section / OWNER_ONLY)
 // Platform-admin (cross-organization) views + user management: owner/admin account role only.
-export const OWNER_ONLY = ["adminOverview", "adminPayments", "adminSwaps", "adminFiat", "adminCustomers", "adminProducts", "adminConsumers", "users"];
+export const OWNER_ONLY = ["adminOverview", "adminPayments", "adminSwaps", "adminFiat", "adminCustomers", "adminProducts", "adminWalletApps", "adminConsumers", "users"];

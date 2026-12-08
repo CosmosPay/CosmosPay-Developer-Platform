@@ -109,7 +109,7 @@ Browser ──▶ Cloudflare ──▶ nginx ──▶ Astro SSR app (this repo,
   `host:port` replicas, balanced round-robin.
 
 **Stack:** Astro 6 (SSR, `@astrojs/node` standalone) · React 19 islands · Better Auth ·
-Prisma + PostgreSQL · APISIX · Resend/SMTP (email) · Zod + zod-to-openapi · GSAP.
+Prisma + PostgreSQL · APISIX · SMTP (email, self-hosted Postfix) · Zod + zod-to-openapi · GSAP.
 
 ---
 
@@ -158,7 +158,7 @@ COMMON_ISSUES.md          # production troubleshooting runbook
 - **Authentik** OAuth2 application (the login provider)
 - **APISIX** gateway with admin API access
 - The **Cosmos Pay Payments API** (NestJS community server) reachable from this app
-- An email sender: **Resend** API key (preferred) or any SMTP server
+- An SMTP server to send email (in production, Cosmos's own send-only Postfix on the same host)
 
 ---
 
@@ -214,8 +214,7 @@ All variables are validated via Astro's typed env (`astro.config.mjs`). See
 | `COSMOS_API_ENTRY` / `COSMOS_API_REWRITE` | Public route path + rewrite (`/cosmos-api/* → /$1`) |
 | `COSMOS_API_CORS_ORIGINS` | Browser origins the gateway's key-auth and callback routes allow (the wallet's origins). Not used by the public payment-link read, whose route answers any origin; applied when the app syncs the routes at boot |
 | `COSMOS_GATEWAY_SECRET` | `X-Gateway-Secret` for direct server-to-server calls, and the key of the `X-Cosmos-Internal` marker. **Must equal the community server's `APISIX_GATEWAY_SECRET`** |
-| `RESEND_API_KEY` | Resend HTTP email (preferred). Falls back to `SMTP_*` if unset |
-| `SMTP_HOST/PORT/USER/PASS/SECURE` / `SMTP_FROM` | SMTP transport + verified sender |
+| `SMTP_HOST/PORT/USER/PASS/SECURE` / `SMTP_FROM` | The only mail transport (`RESEND_API_KEY` is no longer read). In production `127.0.0.1:587`, `SMTP_SECURE=false`, a SASL user of the local Postfix; `SMTP_FROM` on the domain it signs with DKIM |
 | `ONBOARDING_ENABLED` / `PLANS_ENABLED` / `ALLOW_USER_PLAN_CHANGES` / `ENABLED_PLANS` | Feature flags |
 | `INDEXNOW_KEY` | Optional: the IndexNow key every domain serves at `/<key>.txt` (public by design, read at runtime). Unset: that file is a 404 and `npm run indexnow` refuses to run |
 | `EXPLORER_OIDC_ISSUER` / `EXPLORER_OIDC_CLIENT_ID` | Optional: the Cosmos Explorer's Authentik provider (issuer exactly as its tokens' `iss`) and client id (their `aud`), which `GET /api/explorer/account` checks the explorer's bearer tokens against. Unset: that route answers 503 `explorer_link_disabled` |
@@ -229,7 +228,7 @@ All variables are validated via Astro's typed env (`astro.config.mjs`). See
   (better-auth 1.7 rebuilt generic OAuth as a social provider and moved the callback off
   `/api/auth/oauth2/callback/:id`; an instance upgraded from 1.6 must register the new URI
   before the deploy. Authentik accepts both, so keep the old one until the cutover lands.)
-- **Email:** verify your `SMTP_FROM` domain in Resend (SPF/DKIM).
+- **Email:** `SMTP_FROM` must be on the domain your mail server signs: its SPF, DKIM and DMARC records published (the production mail server's records and install script live outside this repo).
 - **APISIX:** point `APISIX_URL` at the **local/internal** admin API (never expose it publicly).
 
 ---

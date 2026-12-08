@@ -22,12 +22,21 @@ import {
   paymentLinksRouteUris,
   TRANSFER_WEBHOOK_METHODS,
   transferWebhookRouteUris,
+  WALLET_CORS,
+  walletRouteUris,
   ZK_CHECKOUT_CORS,
   ZK_CHECKOUT_METHODS,
   zkCheckoutRouteUris,
 } from "@/lib/apisix-keyless";
 
-export { callbackRouteUris, p2pWebhookRouteUris, paymentLinksRouteUris, transferWebhookRouteUris, zkCheckoutRouteUris } from "@/lib/apisix-keyless";
+export {
+  callbackRouteUris,
+  p2pWebhookRouteUris,
+  paymentLinksRouteUris,
+  transferWebhookRouteUris,
+  walletRouteUris,
+  zkCheckoutRouteUris,
+} from "@/lib/apisix-keyless";
 
 export const keyPrefix = 'cosmos_';
 
@@ -168,6 +177,10 @@ export function paymentLinksRouteId(routeId: string): string {
   return `${routeId}-payment-links`;
 }
 
+export function walletRouteId(routeId: string): string {
+  return `${routeId}-wallet`;
+}
+
 export function zkCheckoutRouteId(routeId: string): string {
   return `${routeId}-zk-checkout`;
 }
@@ -232,9 +245,10 @@ interface RoutePluginOptions {
   keyAuth: boolean;
   /* APISIX's cors plugin: `listed` answers the origins in COSMOS_API_CORS_ORIGINS (with
      credentials), `any` answers `*` without credentials (the public payment-link read,
-     PAYMENT_LINKS_CORS), `false` leaves it off where the upstream answers CORS itself (the SEP
-     routes): two Access-Control-Allow-Origin headers on one response make a browser refuse it. */
-  cors: 'listed' | 'any' | 'zkCheckout' | false;
+     PAYMENT_LINKS_CORS), `wallet` answers `*` without credentials with the wallet's headers (the
+     wallet route, WALLET_CORS), `false` leaves it off where the upstream answers CORS itself (the
+     SEP routes): two Access-Control-Allow-Origin headers on one response make a browser refuse it. */
+  cors: 'listed' | 'any' | 'zkCheckout' | 'wallet' | false;
   /* Leave `Authorization` for the upstream instead of stripping it. Only for routes whose
      upstream authenticates the caller by a bearer token of its own (SEP-10 / SEP-30) --
      on the key-auth route that header may BE the API key, and it must never travel on. */
@@ -251,6 +265,7 @@ function cosmosRoutePlugins(opts: RoutePluginOptions) {
   return {
     ...(opts.cors === 'any' ? { cors: { ...PAYMENT_LINKS_CORS } } : {}),
     ...(opts.cors === 'zkCheckout' ? { cors: { ...ZK_CHECKOUT_CORS } } : {}),
+    ...(opts.cors === 'wallet' ? { cors: { ...WALLET_CORS } } : {}),
 
     ...(opts.cors === 'listed'
       ? {
@@ -280,8 +295,13 @@ function cosmosRoutePlugins(opts: RoutePluginOptions) {
             // key creates a swap or a USDT0 transfer; the public swap pages send it to read, submit
             // or report that one record (src/lib/swap-api.ts). Missing here, they could create a
             // swap and never follow it.
+            //
+            // X-Cosmos-App names the wallet app a sign-in belongs to (the dashboard's Auth): an
+            // app's pages send it on every /v1/wallet/auth call, and the community server checks
+            // it against the app's allowed origins. Missing here, an app's sign-in never leaves
+            // the browser.
             allow_headers:
-              'Content-Type,Authorization,apikey,Idempotency-Key,X-Cosmos-Trace-Id,X-Wallet-Session,X-Trace-Id,X-Record-Token',
+              'Content-Type,Authorization,apikey,Idempotency-Key,X-Cosmos-Trace-Id,X-Wallet-Session,X-Trace-Id,X-Record-Token,X-Cosmos-App',
             // A browser hides every response header that is not safelisted, so without this
             // the throttling headers the API already sends are invisible to a web client: it
             // sees a 429 with no idea when to come back, and has to guess an interval against
@@ -484,6 +504,24 @@ export async function createRoute(
     // overlapping URIs by priority, highest first.
     priority: 0,
     plugins: cosmosRoutePlugins({ keyAuth: true, cors: 'listed', forwardAuthorization: false }),
+    upstream: roundRobin(upstreamHost),
+  });
+}
+
+/* The wallet route (`/v1/wallet/*`): the main route's key-auth and plugins, with CORS for any
+   origin and no credentials (WALLET_CORS says why that is safe there), so a wallet app's pages on
+   its developer's own site can sign their users in. Priority 5: above the main route it narrows
+   and below the callback route (10), whose `/v1/wallet/auth/oauth/callback/*` stays keyless.
+   Every method, as on the main route. */
+export async function createWalletRoute(
+  routeId: string,
+  entry: string,
+  upstreamHost: string,
+) {
+  return putRoute(walletRouteId(routeId), {
+    uris: walletRouteUris(entry),
+    priority: 5,
+    plugins: cosmosRoutePlugins({ keyAuth: true, cors: 'wallet', forwardAuthorization: false }),
     upstream: roundRobin(upstreamHost),
   });
 }

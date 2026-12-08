@@ -5,8 +5,10 @@
    "member" collaborators get exactly the actions granted to them, per resource and per
    action (create / edit / delete), e.g. "webhooks:create" or "apiKeysLive:delete".
    "wallets" are the organization's receiving wallets (Settings): create connects one, edit
-   renames it, delete removes it. */
-export const ORG_RESOURCES = ["apiKeysTest", "apiKeysLive", "webhooks", "products", "customers", "payments", "wallets"] as const;
+   renames it, delete removes it. "walletApps" are the apps that sign the organization's own
+   users in (Auth): create registers one, edit changes or disables it, delete removes it with its
+   users. */
+export const ORG_RESOURCES = ["apiKeysTest", "apiKeysLive", "webhooks", "products", "customers", "payments", "wallets", "walletApps"] as const;
 export const ORG_ACTIONS = ["create", "edit", "delete"] as const;
 
 export type OrgResource = (typeof ORG_RESOURCES)[number];

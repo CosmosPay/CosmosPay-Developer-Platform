@@ -1,0 +1,193 @@
+---
+title: "Wallet Apps"
+metaDescription: "Register apps that sign your own users in with Google, GitHub, X, Discord or an emailed code, each ending in a wallet only the user holds."
+description: 'Apps that sign your own users in with the wallet sign-in: register
+  one, choose its domains and sign-in methods, list its users, and verify the
+  identity tokens it issues against the key set.'
+full: true
+_openapi:
+  preload:
+    - ./openapi.json
+  toc:
+    - depth: 2
+      title: The keys that sign one app’s identity tokens
+      url: '#the-keys-that-sign-one-apps-identity-tokens'
+    - depth: 2
+      title: List the organization’s wallet apps
+      url: '#list-the-organizations-wallet-apps'
+    - depth: 2
+      title: Register a wallet app
+      url: '#register-a-wallet-app'
+    - depth: 2
+      title: Get a wallet app
+      url: '#get-a-wallet-app'
+    - depth: 2
+      title: Change a wallet app
+      url: '#change-a-wallet-app'
+    - depth: 2
+      title: Delete a wallet app
+      url: '#delete-a-wallet-app'
+    - depth: 2
+      title: Ask Cosmos to review a shared app again
+      url: '#ask-cosmos-to-review-a-shared-app-again'
+    - depth: 2
+      title: List an app’s signing keys
+      url: '#list-an-apps-signing-keys'
+    - depth: 2
+      title: Rotate an app’s signing key
+      url: '#rotate-an-apps-signing-key'
+    - depth: 2
+      title: Remove an app’s own OAuth client
+      url: '#remove-an-apps-own-oauth-client'
+    - depth: 2
+      title: Save an app’s own OAuth client
+      url: '#save-an-apps-own-oauth-client'
+    - depth: 2
+      title: List the people who signed in to a wallet app
+      url: '#list-the-people-who-signed-in-to-a-wallet-app'
+  structuredData:
+    headings:
+      - content: The keys that sign one app’s identity tokens
+        id: the-keys-that-sign-one-apps-identity-tokens
+      - content: List the organization’s wallet apps
+        id: list-the-organizations-wallet-apps
+      - content: Register a wallet app
+        id: register-a-wallet-app
+      - content: Get a wallet app
+        id: get-a-wallet-app
+      - content: Change a wallet app
+        id: change-a-wallet-app
+      - content: Delete a wallet app
+        id: delete-a-wallet-app
+      - content: Ask Cosmos to review a shared app again
+        id: ask-cosmos-to-review-a-shared-app-again
+      - content: List an app’s signing keys
+        id: list-an-apps-signing-keys
+      - content: Rotate an app’s signing key
+        id: rotate-an-apps-signing-key
+      - content: Remove an app’s own OAuth client
+        id: remove-an-apps-own-oauth-client
+      - content: Save an app’s own OAuth client
+        id: save-an-apps-own-oauth-client
+      - content: List the people who signed in to a wallet app
+        id: list-the-people-who-signed-in-to-a-wallet-app
+    contents:
+      - content: 'Called without an API key, by the developer’s backend, to verify the
+          `identityToken` a signed-in user sends it: an EdDSA (Ed25519) JWT
+          whose `aud` is the app id, `iss` is this deployment’s public base URL
+          and `sub` is the user’s id in that app. Every app has keys of its own,
+          so a token only verifies against its own app’s key set. Cache it, and
+          fetch it again when a token names a `kid` it does not list.'
+        heading: the-keys-that-sign-one-apps-identity-tokens
+      - content: >-
+          Every app of the key’s organization, newest first, disabled ones
+          included.
+
+
+          Requires the `wallet-apps:read` scope.
+        heading: list-the-organizations-wallet-apps
+      - content: >-
+          Creates an app under the key’s organization and answers its public
+          `id`, which the app’s pages send as `X-Cosmos-App` to the wallet
+          sign-in routes. `isolated` apps get a wallet per app; `shared` apps
+          use the person’s own Cosmos Pay Wallet and need Cosmos’s approval
+          first: they are created with a `reviewRequest` and sign nobody in
+          while `review.status` is `pending` or `rejected`. At most 20 apps per
+          organization.
+
+
+          Requires the `wallet-apps:write` scope.
+        heading: register-a-wallet-app
+      - content: >-
+          One of the organization’s apps, with how many users ever signed in and
+          how many did in the last 30 days. Another organization’s app answers
+          404.
+
+
+          Requires the `wallet-apps:read` scope.
+        heading: get-a-wallet-app
+      - content: >-
+          Name, logo, origins, return URLs, methods, or `status`: `disabled`
+          stops every sign-in and token renewal for the app and keeps its users
+          and their backups, so enabling it again brings everything back. `mode`
+          is fixed at creation. Changing an approved shared app’s name, logo or
+          origins sends it back to Cosmos’s review.
+
+
+          Requires the `wallet-apps:write` scope.
+        heading: change-a-wallet-app
+      - content: >-
+          Deletes the app for good. Its sign-in stops at once and its id is
+          never issued again. In an `isolated` app every user account goes with
+          it, with the cloud backups of their wallets: the wallets stay on the
+          users’ devices, but nobody can restore one from a backup any more. In
+          a `shared` app only the users’ link to the app goes; their Cosmos Pay
+          Wallets stay. To keep everything, set `status: disabled` with `PATCH`
+          instead.
+
+
+          Requires the `wallet-apps:write` scope.
+        heading: delete-a-wallet-app
+      - content: >-
+          For a shared app that was rejected, or that is waiting and needs a
+          better reason. Its review goes back to `pending`, and Cosmos’s
+          previous note is cleared.
+
+
+          Requires the `wallet-apps:write` scope.
+        heading: ask-cosmos-to-review-a-shared-app-again
+      - content: >-
+          The key that signs the app’s identity tokens now, and the ones a
+          rotation retired that are still published. Public keys only appear in
+          the key set.
+
+
+          Requires the `wallet-apps:read` scope.
+        heading: list-an-apps-signing-keys
+      - content: >-
+          Makes a new key that signs every identity token from now on. The
+          previous key stays in the app’s key set until the tokens it signed
+          expire (about an hour), unless `revokePrevious` drops it at once. Only
+          this app’s tokens are affected.
+
+
+          Requires the `wallet-apps:write` scope.
+        heading: rotate-an-apps-signing-key
+      - content: >-
+          The provider stops being offered to the app’s users until a client is
+          saved again. Its users keep their accounts.
+
+
+          Requires the `wallet-apps:write` scope.
+        heading: remove-an-apps-own-oauth-client
+      - content: >-
+          Google and GitHub sign an app’s users in only with the app’s own OAuth
+          client, created in the provider’s console with `redirectUri` (from the
+          app’s read) as its redirect URI. The secret is handed to the sign-in
+          provider and never stored here or answered back; send both again to
+          change them.
+
+
+          Requires the `wallet-apps:write` scope.
+        heading: save-an-apps-own-oauth-client
+      - content: >-
+          Most recently seen first, as `{ data, total, take, skip }` with `take`
+          up to 100. Each user’s `id` is the `sub` of their identity tokens in
+          this app, with their email, name, sign-in method and wallet addresses.
+
+
+          Requires the `wallet-apps:read` scope.
+        heading: list-the-people-who-signed-in-to-a-wallet-app
+---
+
+{/* This file was generated by Fumadocs. Do not edit this file directly. Any changes should be made by running the generation command again. */}
+
+export default function Layout(props) {
+  const { OpenAPIPage } = props.components ?? {};
+  return (
+    <>
+      {props.children}
+      <OpenAPIPage document="./openapi.json" webhooks={[]} operations={[{"path":"/v1/wallet-apps/jwks/{id}","method":"get"},{"path":"/v1/wallet-apps","method":"get"},{"path":"/v1/wallet-apps","method":"post"},{"path":"/v1/wallet-apps/{id}","method":"get"},{"path":"/v1/wallet-apps/{id}","method":"patch"},{"path":"/v1/wallet-apps/{id}","method":"delete"},{"path":"/v1/wallet-apps/{id}/review","method":"post"},{"path":"/v1/wallet-apps/{id}/keys","method":"get"},{"path":"/v1/wallet-apps/{id}/keys/rotate","method":"post"},{"path":"/v1/wallet-apps/{id}/oauth/{method}","method":"delete"},{"path":"/v1/wallet-apps/{id}/oauth/{method}","method":"put"},{"path":"/v1/wallet-apps/{id}/users","method":"get"}]} showTitle />
+    </>
+  );
+}

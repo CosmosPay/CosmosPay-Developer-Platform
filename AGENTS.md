@@ -1845,6 +1845,13 @@ What this app still does for them:
 - **The keys it provisioned before that** (`src/lib/wallet-provisioning.ts`): accounts this
   platform provisioned for the wallet still hold dashboard keys, and `src/pages/api/api-keys`
   rotates them with `WALLET_KEY_SCOPES` instead of minting more.
+- **The wallet route, `<route>-wallet`** (`/v1/wallet/*`, priority 5): the main route's key-auth
+  and plugins, with CORS `*` without credentials (`WALLET_CORS` in `src/lib/apisix-keyless.ts`),
+  because wallet apps (the dashboard's Auth) sign their users in from their developers' own sites,
+  which no origin list here can know; the community server checks each app call's `Origin` against
+  that app's allowed origins itself. Its preflight allows `X-Cosmos-App` and `X-Wallet-Session`.
+  `/v1/wallet-apps` (the registry) is not under it and keeps the listed CORS. Nothing under
+  `/v1/wallet` may ever authenticate by cookie while this route admits every origin.
 - **The keyless APISIX routes** (`src/utils/apisix.ts`, synced at boot by
   `src/lib/apisix-route.ts`, upstreams re-pointed by `npm run sync:route`):
   - `<route>-oauth-callbacks`: the wallet sign-in's OAuth callback
