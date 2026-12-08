@@ -2,6 +2,12 @@
 
 All notable changes to the Cosmos Pay Developer Platform are documented here.
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by [git-cliff](https://git-cliff.org).
+## [0.40.1] - 2026-12-08
+
+### Miscellaneous
+- Bump jose from 6.2.18 to 6.2.19 in the minor-and-patch group (6809bb5)
+- Bump the minor-and-patch group in /docs with 11 updates (cc9f4f3)
+
 ## [0.40.0] - 2026-12-08
 
 ### Features
