@@ -1211,6 +1211,43 @@ One build, one process, one Better Auth. `src/middleware.ts` applies `routeReque
   unlink, deleting the organization and removing the wallet a link pays into all use it; the wallet
   removal needs the key's delete permission too (409 without it).
 
+### The Cosmos Explorer link (GET /api/explorer/account)
+
+- **The Cosmos Explorer (explorer.cosmospay.lat, a separate app) reads a signed-in person's
+  organizations, their wallets and their latest 50 charges here**, server to server: its server
+  calls `GET /api/explorer/account` on the VPS's loopback with the person's Authentik access token
+  (`Authorization: Bearer`), issued to the explorer's own OAuth2/OIDC client. No cookie, and **no
+  CORS from any origin** (`src/lib/server-only-routes.ts`, checked in the middleware before the
+  allowlist and localhost); it may also answer on the platform's public host, where the token is the
+  only thing that admits a call. Route `src/pages/api/explorer/account.ts`, the rules in
+  `src/lib/explorer/` (pure, tested in `tests/unit/explorerToken.test.ts` and
+  `explorerAccount.test.ts`), the mock in `src/lib/mock/handlers/explorer.ts`.
+- **The token is checked here** (`token.ts`, jose): RS256 only, signature against the issuer's JWKS
+  found through its discovery document (cached; an unknown key id refetches it, which picks up a
+  rotation), exact `iss` (`EXPLORER_OIDC_ISSUER`), `aud` exactly `EXPLORER_OIDC_CLIENT_ID`, `exp`
+  required and `nbf` honoured with 30 s of leeway, `sub` an Authentik user UUID. Any token problem
+  is 401 `invalid_token`, never which check failed; an issuer that cannot be reached is 503
+  `explorer_auth_unavailable`; either variable unset is 503 `explorer_link_disabled`.
+- **The caller is found by `sub` only, never by email** (`account.ts`): both Authentik providers use
+  `sub_mode=user_uuid`, so the explorer's `sub` is the `accountId` of this platform's
+  `account` row with `providerId = "ak"`. No row, or rows of two users, is nobody (200 with empty
+  lists). A non-UUID `sub` is refused before the lookup, so an `ak` row keyed by an email (from before
+  2026-10-31) can never be reached.
+- **It answers what the dashboard shows that member, no more**: every organization they own or
+  belong to (`listForUser`), those organizations' wallets (mainnet network ids: a wallet records no
+  test network), and the charges of their own Payments API consumer, mainnet and sandbox, newest
+  first (`cosmos.list`, the list the Payments view reads; payments belong to the account that made
+  them, not to the organization). A charge's `organizationId` is the organization whose wallet
+  receives it (null for one paying elsewhere, made with an API key); its `product` is the one
+  product whose name is the link's message (what "sell" writes), else null. A Payments API source
+  that fails or takes over 5 s leaves its rows out and adds `"partial": true`. The JSON is the
+  explorer's contract, not the API's envelope (errors are `{ "error": "<code>" }`), with
+  `Cache-Control: no-store`. Rate limits (`src/lib/rate-limit.ts`): 300 a minute per address and
+  600 for everyone before the token is checked, 30 a minute per person after.
+- **The explorer's network ids** (`networks.ts`: `stellar`, `stellar-testnet`, `solana-devnet`,
+  `ethereum-sepolia`...) map from `NetworkId` and the tier; a network the explorer does not index
+  (Bitcoin, NEAR, Tron...) is `network: null`.
+
 ### Public swaps (no account)
 
 - **Product owner: Cosmos Pay offers public swaps and a public swap API without an account.**
