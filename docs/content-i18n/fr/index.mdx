@@ -13,6 +13,10 @@ réseaux, et de gérer les webhooks, les produits, les clients et les analyses. 
   <Card title="SDK · Démarrage rapide" href="/sdk/server/quickstart" description="Le flux de bout en bout le plus simple : créer une intention, la compléter dans le portefeuille, la valider." />
   <Card title="Référence de l'API" href="/api" description="L'API REST Payments (OpenAPI) : intentions de paiement, webhooks, produits, clients, analyses." />
   <Card title="Webhooks" href="/sdk/server/webhooks" description="Enregistrez des points de terminaison, recevez des événements et vérifiez les signatures." />
+  <Card title="Accepter un paiement" href="/guides/payment-links" description="Les liens de paiement et le checkout hébergé sur tous les réseaux, les statuts, les frais du marchand et les webhooks." />
+  <Card title="Connectez vos utilisateurs" href="/auth/overview" description="Google, GitHub, X, Discord ou un code par e-mail, avec un portefeuille par utilisateur et un jeton pour votre backend." />
+  <Card title="Événements webhook" href="/basics/webhooks" description="Chaque événement, ce qu'il contient, les nouvelles tentatives et la vérification de la signature." />
+  <Card title="Requêtes, erreurs et limites" href="/basics/requests" description="URL de base, authentification, le format d'erreur, l'idempotence et les limites de débit." />
 </Cards>
 
 ## Le flux de paiement
@@ -29,8 +33,9 @@ Sur Solana et Monad, indiquez `chain`, avec le SDK (`createPay({ chain: 'solana'
 vous obtenez un lien Solana Pay ou EIP-681, le payeur le règle depuis n'importe quel portefeuille de ce réseau,
 et l'API Payments détecte le paiement sur la chaîne et déclenche les mêmes webhooks.
 Sur tout autre réseau que liste l'API Payments (Ethereum, Base, Tron, Bitcoin, TON et les autres), indiquez sa
-`chain` avec une clé `prod_` et un `amount` : l'`uri` du lien est le checkout hébergé, où le payeur choisit le
-réseau et le jeton avec lesquels il paie et reçoit une adresse de dépôt créée pour ce paiement. Vous recevez
-exactement l'`amount` sur le réseau du lien, et les mêmes webhooks sont déclenchés. Tout lien sur le mainnet avec
-un montant et sans frais du marchand peut aussi être payé ainsi depuis un autre réseau.
+`chain` : l'`uri` du lien est le checkout hébergé, où le payeur choisit le réseau et le jeton avec lesquels il
+paie et reçoit une adresse de dépôt créée pour ce paiement. Vous recevez exactement l'`amount` sur le réseau du
+lien (omettez-le et le payeur le saisit), et les mêmes webhooks sont déclenchés. Avec une clé `dv_`, ces liens
+sont réglés dans le sandbox, dans le stablecoin de test de chaque réseau. Un lien sur le mainnet de Stellar,
+Solana ou Monad sans frais du marchand peut aussi être payé ainsi depuis un autre réseau ([Accepter un paiement](/guides/payment-links)).
 

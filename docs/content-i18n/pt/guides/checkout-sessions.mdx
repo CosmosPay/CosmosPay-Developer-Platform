@@ -1,0 +1,205 @@
+---
+title: Sessões de checkout
+description: Venda uma compra com a sua própria referência de pedido, URLs de retorno e expiração, e saiba que ela foi paga por um único webhook, seja qual for a forma de pagamento do comprador
+metaDescription: "Venda com sua própria referência de pedido, URLs de retorno e expiração, e saiba que foi paga por um único webhook, seja qual for a forma de pagamento."
+---
+
+Uma **sessão de checkout** é uma compra a ser paga na sua carteira. Você a cria com o valor, o seu id
+de pedido e para onde o comprador vai depois; o Cosmos Pay cria o pagamento por trás dela e dá a você
+uma página para enviar o comprador. Quando o comprador paga, você recebe um único webhook,
+`CHECKOUT_SESSION_COMPLETED`, seja qual for a forma de pagamento.
+
+Use uma sessão em uma loja online ou em qualquer fluxo de pedidos: ela leva a sua `reference` até o
+webhook, aceita uma `Idempotency-Key` e expira quando você determinar. Um [link de pagamento](/guides/payment-links)
+simples é a peça de nível mais baixo sobre a qual uma sessão é construída: use-o diretamente quando
+precisar de opções que uma sessão não aceita, como um valor livre, uma taxa do comerciante ou um
+design de checkout.
+
+## Como uma sessão se relaciona com um link de pagamento [#how-a-session-relates-to-a-payment-link]
+
+| | Sessão de checkout | Link de pagamento |
+| :--- | :--- | :--- |
+| Criada com | `POST /v1/checkout/sessions` | `POST /v1/payment-intents/pay` |
+| Seu id de pedido | `reference`, definida na criação, em todo webhook | `reference`, definida depois com `PATCH` |
+| URLs de retorno | `successUrl` e `cancelUrl` | Nenhuma |
+| Expiração | `expiresInMinutes`, de 5 a 1440, limitada pelo link de pagamento dela | Definida pela API |
+| Novas tentativas | Cabeçalho `Idempotency-Key` | `memo` |
+| Webhooks | `CHECKOUT_SESSION_COMPLETED`, `CHECKOUT_SESSION_EXPIRED` | `PAYMENT_INTENT_*` |
+
+Uma sessão tem um valor em um ativo: não há itens de linha. Cada sessão tem formas de pagá-la
+(`methods`). Hoje a única é `crypto`: a intenção de pagamento da sessão, que pode ser paga a partir de
+qualquer carteira na rede dela ou de outra rede por um endereço de depósito, como o link de pagamento
+permite. Novos métodos aparecem em `methods` sem mudança na sua integração.
+
+## Crie uma sessão [#create-a-session]
+
+Você precisa de uma [chave de API](/api-keys) com `payments:write`. A chave pública compartilhada não
+pode criar sessões.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/checkout/sessions \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: ord_1001" \
+  -d '{
+    "chain": "base",
+    "destination": "0x...",
+    "amount": "25.50",
+    "assetCode": "USDC",
+    "description": "Order 1001",
+    "reference": "ord_1001",
+    "successUrl": "https://shop.example.com/orders/1001/paid",
+    "cancelUrl": "https://shop.example.com/cart",
+    "expiresInMinutes": 30
+  }'
+```
+
+```ts
+const session = await client.checkoutSessions.create({
+  chain: 'base',
+  destination: '0x...',
+  amount: '25.50',
+  assetCode: 'USDC',
+  description: 'Order 1001',
+  reference: order.id,
+  successUrl: 'https://shop.example.com/orders/1001/paid',
+  cancelUrl: 'https://shop.example.com/cart',
+  expiresInMinutes: 30,
+  idempotencyKey: order.id, // sent as the Idempotency-Key header
+});
+```
+
+| Campo | Obrigatório | Observações |
+| :--- | :--- | :--- |
+| `chain` | Não | Qualquer rede de `GET /v1/payment-intents/networks`. O padrão é `stellar` |
+| `destination` | Sim | Sua carteira nessa rede, no formato próprio dela |
+| `amount` | Sim | O que você recebe. No máximo 7 casas decimais na Stellar, as casas decimais do próprio ativo nas demais |
+| `assetCode`, `assetIssuer` | Não | O token que você recebe, como em `POST /v1/payment-intents/pay`. Omita os dois para a moeda da rede |
+| `description` | Não | Uma linha para o comprador, até 100 caracteres. É a mensagem da carteira na Stellar e na Solana, e a leitura pública da sessão a retorna |
+| `reference` | Não | Seu id de pedido, uma linha, até 128 caracteres. Na sessão e nos webhooks dela, nunca exibido ao comprador |
+| `successUrl` | Não | Página `https` para o comprador depois do pagamento, até 2048 caracteres |
+| `cancelUrl` | Não | Página `https` para um comprador que desiste, até 2048 caracteres |
+| `expiresInMinutes` | Não | De 5 a 1440. A sessão nunca vive mais que seu link de pagamento, cuja duração própria também é o padrão |
+
+**Idempotência.** O cabeçalho opcional `Idempotency-Key` (até 128 caracteres) torna uma repetição
+segura: a mesma chave com os mesmos termos responde a mesma sessão; a mesma chave com outros termos
+resulta em `409 idempotency_conflict`. Use o id do seu pedido.
+
+A resposta é a sessão:
+
+```json
+{
+  "id": "0b6f3c2e-8a41-4d7e-9c55-2f1e7a9d4b10",
+  "status": "open",
+  "amount": "25.50",
+  "asset": "USDC",
+  "assetIssuer": "0x...",
+  "chain": "base",
+  "destination": "0x...",
+  "description": "Order 1001",
+  "reference": "ord_1001",
+  "url": "https://payments.cosmospay.lat/cmh4x2k9a0001l70g8v5q3z2w",
+  "methods": [
+    { "method": "crypto", "url": "https://payments.cosmospay.lat/cmh4x2k9a0001l70g8v5q3z2w", "paymentIntentId": "cmh4x2k9a0001l70g8v5q3z2w" }
+  ],
+  "successUrl": "https://shop.example.com/orders/1001/paid",
+  "cancelUrl": "https://shop.example.com/cart",
+  "completedMethod": null,
+  "completedAt": null,
+  "expiresAt": "2026-12-03T15:30:00.000Z",
+  "createdAt": "2026-12-03T15:00:00.000Z",
+  "updatedAt": "2026-12-03T15:00:00.000Z"
+}
+```
+
+Leia `expiresAt` na resposta: é o menor entre o que você pediu e a expiração própria do link de
+pagamento.
+
+## Envie o comprador para pagar [#send-the-buyer-to-pay]
+
+- **Redirecione** o comprador para `url`, o checkout hospedado do primeiro método da sessão.
+- **Construa sua própria página** a partir de `methods`: busque a intenção de pagamento indicada por
+  `paymentIntentId` (`GET /v1/payment-intents/{id}`, ou `client.paymentIntents.fetch(id)`) e mostre
+  `uri` e `qr`, ou use o [botão de pagamento ou checkout incorporado](/embed) com esse id.
+
+Uma página sem chave de API lê a sessão em `GET /v1/payment-links/checkout-sessions/{id}`: o valor, o
+ativo, a rede, `description`, `methods`, `successUrl`, `cancelUrl`, `expiresAt` e o `status` atual. O
+id da sessão é a capacidade de acesso; nada sobre a sua conta, carteira ou `reference` é retornado. A
+resposta vem com `Cache-Control: no-store` e é limitada a 60 leituras por minuto por endereço de
+cliente.
+
+## Status [#statuses]
+
+| Status | Significado |
+| :--- | :--- |
+| `open` | Aguardando o pagamento, até `expiresAt` |
+| `completed` | Paga. `completedMethod` diz como e `completedAt` quando |
+| `expired` | Passou de `expiresAt` sem pagamento, ou foi expirada por você |
+
+`expired` não é final. Um pagamento que ainda chega à intenção de pagamento da sessão a conclui, e
+`CHECKOUT_SESSION_COMPLETED` vem depois do `CHECKOUT_SESSION_EXPIRED` anterior. Seu handler deve
+aceitar uma conclusão depois de uma expiração e cumprir o pedido.
+
+Ler uma sessão (`GET /v1/checkout/sessions/{id}`, `client.checkoutSessions.fetch(id)`) a conclui
+primeiro se o pagamento dela chegou. A lista (`GET /v1/checkout/sessions`, `take` e `skip`, da mais
+recente para a mais antiga, somente a rede da chave) responde as sessões como armazenadas: leia uma
+para ver um pagamento que chegou nesse meio-tempo.
+
+## Expire uma sessão [#expire-a-session]
+
+Quando o pedido é cancelado, encerre a sessão antes do prazo:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/checkout/sessions/$SESSION_ID/expire \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```ts
+await client.checkoutSessions.expire(sessionId); // or session.expire()
+```
+
+Isso cancela a intenção de pagamento da sessão, de modo que ela não pode mais ser paga, depois marca a
+sessão como `expired` e envia `CHECKOUT_SESSION_EXPIRED`. Uma sessão já paga responde `completed`, e
+uma já expirada responde como está.
+
+<Callout type="warn" title="Uma sessão que expira sozinha não é cancelada">
+Quando `expiresAt` passa, a sessão aparece como `expired`, mas a intenção de pagamento dela não é
+cancelada por você. Se o comprador ainda a pagar, a sessão é concluída. Chame `expire` quando precisar
+impedir um pagamento.
+</Callout>
+
+## Webhooks [#webhooks]
+
+| Evento | Quando |
+| :--- | :--- |
+| `CHECKOUT_SESSION_COMPLETED` | A sessão foi paga, inclusive depois de expirar |
+| `CHECKOUT_SESSION_EXPIRED` | A sessão expirou, sozinha ou por meio de `expire` |
+
+`data` é a sessão, com a sua `reference`. No SDK, eles são `WebhookEventType.CheckoutSessionCompleted`
+e `WebhookEventType.CheckoutSessionExpired`. A intenção de pagamento da sessão também dispara seus
+próprios eventos `PAYMENT_INTENT_*`; assine apenas os eventos da sessão se você só cumpre pedidos.
+Veja [Webhooks](/sdk/server/webhooks) para registrar um endpoint e verificar assinaturas.
+
+Para confirmar um pedido, aja sobre `CHECKOUT_SESSION_COMPLETED` depois de verificar a assinatura
+dele, associe `data.reference` ao seu pedido e confira `data.amount` e `data.asset`. Se você perdeu o
+webhook, leia a sessão com a sua chave.
+
+## Erros [#errors]
+
+| Código | Status | Causa |
+| :--- | :--- | :--- |
+| `validation_failed` | 400 | Um campo inválido: um endereço de outra rede, uma URL `http`, uma descrição com mais de uma linha, uma `Idempotency-Key` com mais de 128 caracteres |
+| `invalid_amount` | 400 | Mais casas decimais do que o ativo tem, ou não maior que zero |
+| `network_unsupported`, `asset_unsupported` | 400 | Como `POST /v1/payment-intents/pay` os responde para a mesma rede e o mesmo ativo |
+| `not_found` | 404 | Nenhuma sessão com este id para a sua conta e rede |
+| `idempotency_conflict` | 409 | A `Idempotency-Key` foi usada para uma sessão com outros termos |
+| `provider_unavailable` | 503 | Um nó da rede ou a rota entre redes está fora do ar; tente de novo com a mesma `Idempotency-Key` |
+
+## Próximos passos [#next-steps]
+
+<Cards>
+  <Card title="Sessões de checkout no SDK" href="/sdk/server/checkout-sessions" description="client.checkoutSessions: criar, listar, buscar e expirar." />
+  <Card title="Aceite um pagamento" href="/guides/payment-links" description="O link de pagamento por trás de cada sessão e seus status." />
+  <Card title="Incorpore um botão de pagamento ou checkout" href="/embed" description="Receba o pagamento na sua própria página com a intenção de pagamento da sessão." />
+  <Card title="API de sessões de checkout" href="/api/checkout-sessions" description="Todas as rotas e schemas, com um playground de requisições." />
+</Cards>

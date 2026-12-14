@@ -1,0 +1,238 @@
+---
+title: Requêtes, erreurs et limites
+description: Comment authentifier et formater les requêtes, lire l'enveloppe d'erreur, gérer les limites de débit, réessayer en toute sécurité avec des clés d'idempotence et parcourir les listes.
+metaDescription: "Authentifier et formater les requêtes, lire l'enveloppe d'erreur, gérer les limites de débit, réessayer via des clés d'idempotence et parcourir les listes."
+---
+
+L'API Cosmos Pay est une API JSON sur HTTPS. Chaque requête va à
+`https://api.cosmospay.lat/cosmos-api`, porte votre clé API, et chaque échec répond avec la même enveloppe d'erreur
+avec un `code` stable sur lequel vous pouvez vous appuyer. Cette page couvre les conventions que partagent toutes les routes.
+La page de chaque opération dans la [référence de l'API](/api/payment-intents) ajoute ses propres champs, portées,
+limites et codes d'erreur.
+
+## S'authentifier [#authenticate]
+
+Envoyez votre clé API secrète dans l'en-tête `Authorization` comme jeton Bearer :
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/payment-intents \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+La passerelle accepte aussi la clé dans un en-tête `apikey`, mais utilisez `Authorization: Bearer` partout.
+La clé détermine l'environnement (les clés `dv_` s'exécutent sur les réseaux de test, les clés `prod_` sur le mainnet), donc aucune
+requête ne nomme jamais un niveau de réseau. Voir [Environnements et réseaux](/basics/environments).
+
+Une requête sans clé ou avec une clé inconnue est refusée par la passerelle avec `401` avant d'atteindre
+l'API. Dans ce cas, appuyez-vous sur le statut, pas sur le corps. Avec le SDK, la clé se renseigne une seule fois :
+
+```ts
+import { Client } from '@cosmosapp/pay_sdk';
+
+const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
+```
+
+Chaque route exige une portée, indiquée à la fin de sa description dans la référence de l'API. Une clé qui ne la détient pas
+reçoit `403 insufficient_scope`, et le message nomme la portée manquante. Voir les [portées](/api-keys#scopes).
+
+## Envoyer du JSON [#send-json]
+
+- Envoyez les corps de requête en JSON avec `Content-Type: application/json`. Les rares routes d'envoi de fichiers (pièces
+  d'identité pour le KYC) acceptent `multipart/form-data` et l'indiquent dans la référence.
+- **Les montants sont des chaînes décimales** dans les unités de l'actif, comme `"25.5"`, aussi bien dans les requêtes que dans les
+  réponses. Envoyez-les sous forme de chaînes pour conserver toutes les décimales. Quelques routes acceptent à la place des unités mineures
+  entières (cotations du partenaire fiat et dépôts dans les vaults de rendement) ; leurs champs le précisent.
+- **Les horodatages sont des chaînes ISO 8601 en UTC**, comme `"2026-06-21T12:34:56.000Z"`. Les filtres de requête
+  qui acceptent une date (`createdFrom`) utilisent le même format.
+- **Les identifiants sont des chaînes opaques.** Stockez-les tels quels et ne les analysez jamais.
+
+## Erreurs [#errors]
+
+Chaque échec répond avec la même enveloppe :
+
+```json
+{
+  "statusCode": 400,
+  "code": "validation_failed",
+  "error": "Bad Request",
+  "message": [
+    "amount must be a positive decimal string",
+    "destination must be a valid Stellar public key"
+  ],
+  "path": "/v1/swaps",
+  "timestamp": "2026-06-21T12:34:56.000Z"
+}
+```
+
+| Champ | Signification |
+| :--- | :--- |
+| `statusCode` | Le statut HTTP de la réponse |
+| `code` | Un code stable, lisible par une machine. **Appuyez-vous sur lui.** Les codes ne sont jamais renommés une fois publiés |
+| `error` | La phrase de motif HTTP |
+| `message` | Une explication lisible par un humain. Une chaîne, ou un tableau de chaînes pour `validation_failed`. Elle peut être reformulée, ne vous appuyez donc jamais dessus |
+| `details` | Présent uniquement pour quelques codes, avec des données structurées que décrit la référence |
+| `path` | Le chemin que vous avez appelé |
+| `timestamp` | Le moment où l'erreur a été produite |
+
+### Codes d'erreur courants [#common-error-codes]
+
+| Statut | `code` | Ce que cela signifie | Que faire |
+| :--- | :--- | :--- | :--- |
+| 400 | `validation_failed` | Le corps, la requête ou les en-têtes ont échoué à la validation | Corrigez les champs listés dans `message` |
+| 400 | `invalid_state_transition` | L'enregistrement ne peut pas passer à cet état depuis son état actuel | Lisez l'enregistrement et agissez selon son statut |
+| 400 | `network_unsupported` | L'opération n'existe pas sur le niveau de votre clé, comme un swap inter-chaînes avec une clé de test | Utilisez une clé de production |
+| 400 | `trustline_missing` | Un compte Stellar ne fait pas confiance à l'actif, et cette requête ne peut pas ajouter la trustline | Le compte ajoute la trustline, puis réessayez |
+| 400 | `insufficient_balance` | Le compte source ne peut pas couvrir le montant ni sa réserve | Approvisionnez le compte ou réduisez le montant |
+| 401 | `no_authenticated_consumer` | La route exige une clé API et n'en a reçu aucune | Envoyez votre clé |
+| 403 | `insufficient_scope` | La clé n'a pas une portée qu'exige la route | Créez une clé avec cette portée |
+| 404 | `not_found` | Aucun enregistrement de ce type, ou il appartient à un autre compte | Vérifiez l'identifiant et la clé |
+| 409 | `idempotency_conflict` | La clé d'idempotence (ou le memo du paiement) a déjà été utilisée pour une requête différente | Utilisez une nouvelle clé pour une nouvelle opération |
+| 409 | `operation_in_flight` | Une opération en conflit sur le même enregistrement est encore en cours de règlement | Attendez qu'elle soit réglée, puis réessayez |
+| 413 | `payload_too_large` | Le fichier envoyé dépasse ce que la route accepte | Envoyez un fichier plus petit |
+| 429 | `rate_limited` | Le budget de cette route pour vous est épuisé | Attendez `Retry-After`, puis réessayez |
+| 400, 502 | `provider_error` | Un réseau ou un partenaire derrière la route a refusé la requête | Sur `400`, modifiez la requête ; sur `502`, réessayez plus tard |
+| 502, 503, 504 | `provider_unavailable` | Un réseau ou un partenaire derrière la route n'a pas pu être joint | Réessayez avec un backoff |
+| 503 | `misconfigured` | Un problème de configuration côté serveur | Ne réessayez pas ; contactez l'assistance |
+| 500 | `internal_error` | Une erreur serveur inattendue | Réessayez avec un backoff ; contactez l'assistance si elle persiste |
+
+Ce n'est pas la liste complète. La page de chaque opération dans la référence de l'API liste exactement les statuts et
+les codes qu'elle peut renvoyer, et le document OpenAPI publie l'énumération complète des valeurs de `code`.
+
+Avec le SDK, une réponse d'erreur lève `CosmosPayAPIError` (`status`, `code`, `body`), et une requête
+qui n'a jamais obtenu de réponse lève `CosmosPayRequestError`. Voir
+[Erreurs et observabilité](/sdk/server/errors-observability).
+
+## Limites de débit [#rate-limits]
+
+De nombreuses routes, surtout les cotations, créations, soumissions et appels aux partenaires, ont un budget de requêtes par fenêtre
+fixe. Sauf indication contraire d'une route, le budget compte **par compte API et par adresse
+client** : vos serveurs derrière des adresses différentes n'en partagent donc pas un seul. Certaines routes ajoutent un plafond par
+compte, quelle que soit l'adresse.
+
+Chaque réponse d'une route limitée porte le budget le plus proche d'être épuisé :
+
+| En-tête | Signification |
+| :--- | :--- |
+| `RateLimit-Limit` | Requêtes autorisées dans la fenêtre |
+| `RateLimit-Remaining` | Requêtes restantes dans la fenêtre |
+| `RateLimit-Reset` | Secondes avant la réinitialisation de la fenêtre |
+| `Retry-After` | Uniquement sur `429` : secondes à attendre avant de réessayer |
+
+Lorsqu'un budget est épuisé, l'API répond `429 rate_limited` :
+
+```json
+{
+  "statusCode": 429,
+  "code": "rate_limited",
+  "error": "Too Many Requests",
+  "message": "Too many requests. Retry in 42s.",
+  "path": "/v1/swaps",
+  "timestamp": "2026-06-21T12:34:56.000Z"
+}
+```
+
+Attendez le nombre de secondes indiqué dans `Retry-After`, puis réessayez. Le SDK le fait de lui-même : il réessaie les réponses
+`408`, `429`, `500`, `502`, `503` et `504` deux fois par défaut et respecte `Retry-After`.
+
+Les budgets de chaque route sont publiés dans le [document OpenAPI](https://dev.cosmospay.lat/docs/openapi.json)
+sous `x-cosmos-rate-limit`, une liste de `{ name, limit, windowMs, per }` (`per: "consumer"` marque un plafond
+par compte). Quelques exemples :
+
+| Route | Budget |
+| :--- | :--- |
+| `POST /v1/payment-intents/pay` et `POST /v1/payment-intents/tx` | 30 par minute, partagés |
+| `POST /v1/swaps/quote` | 60 par minute |
+| `POST /v1/swaps` | 20 par minute |
+| `POST /v1/onramp/quotes` | 30 par minute, et 60 par minute par compte |
+| `POST /v1/webhooks/{id}/ping` | 20 par 10 minutes |
+| `POST /v1/webhooks/{id}/deliveries/{deliveryId}/redeliver` | 30 par 10 minutes |
+
+## Réessayer en toute sécurité avec des clés d'idempotence [#retry-safely-with-idempotency-keys]
+
+Une erreur réseau peut vous laisser dans l'incertitude quant à l'aboutissement d'une création. Envoyez un en-tête `Idempotency-Key`
+sur les créations et réessayez avec la même clé : vous obtenez l'enregistrement déjà créé au lieu d'un second.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/swaps \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 6f1c2b8e-4a7d-4d0e-9a51-2c3f8e7b1d40" \
+  -d '{
+    "source": "G...",
+    "amount": "100",
+    "destAssetCode": "USDC",
+    "destAssetIssuer": "G..."
+  }'
+```
+
+- **Même clé, même requête :** l'API répond avec l'enregistrement stocké (même identifiant), et aucun second webhook
+  `CREATED` n'est envoyé.
+- **Même clé, requête différente :** `409 idempotency_conflict`.
+- Les clés appartiennent à votre compte Cosmos Pay, pas à une clé API, et sur la plupart des routes pas non plus à un
+  environnement. Utilisez une valeur neuve pour chaque nouvelle opération, comme un UUID, et n'en réutilisez jamais une
+  entre test et production.
+- La plupart de ces routes acceptent aussi `idempotencyKey` dans le corps. Lorsque les deux sont présents, l'en-tête l'emporte.
+
+Ces créations acceptent un `Idempotency-Key` :
+
+| Route | Crée |
+| :--- | :--- |
+| `POST /v1/swaps` | Un swap |
+| `POST /v1/cross-chain-swaps` | Un swap inter-chaînes |
+| `POST /v1/liquidity-pools/deposit`, `POST /v1/liquidity-pools/withdraw` | Une opération de liquidité |
+| `POST /v1/usdt0/transfers` | Un transfert USDT0 |
+| `POST /v1/zk-payments` | Un paiement privé |
+| `POST /v1/protected-payments` | Un paiement protégé |
+| `POST /v1/checkout/sessions` | Une session de checkout |
+| `POST /v1/local-payments/ramps` | Un ramp de paiements locaux |
+
+Les intentions de paiement utilisent leur `memo` de la même façon : une nouvelle tentative avec le même `memo` et les mêmes conditions
+renvoie l'intention stockée, et d'autres conditions répondent `409 idempotency_conflict`. Lorsque vous omettez `memo`,
+l'API en génère un : définissez donc le vôtre si vous voulez que les nouvelles tentatives soient sûres.
+
+## Pagination [#pagination]
+
+Les routes de liste acceptent `take` (taille de page) et `skip` (nombre d'éléments à ignorer) et répondent avec une seule enveloppe :
+
+```json
+{
+  "data": [],
+  "total": 134,
+  "take": 20,
+  "skip": 40
+}
+```
+
+`total` est le nombre d'enregistrements correspondants, pas la taille de la page. Continuez à interroger en augmentant `skip`
+de `take` jusqu'à ce que `skip` atteigne `total`. Les tailles de page par défaut et maximales dépendent de la route (la plupart
+ont 20 ou 100 par défaut et acceptent 100 au plus) ; la référence donne les bornes de chaque route.
+
+```bash
+curl "https://api.cosmospay.lat/cosmos-api/v1/payment-intents?status=SUCCEEDED&take=100&skip=0" \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+Quelques routes paginent autrement et le précisent : `GET /v1/liquidity-pools` accepte `limit` et le `cursor`
+renvoyé par sa réponse précédente.
+
+## Navigateurs et CORS [#browsers-and-cors]
+
+Appelez l'API depuis votre serveur. Les routes qui acceptent une clé API ne répondent pas aux requêtes cross-origin provenant
+de vos pages web, et votre clé secrète ne doit de toute façon jamais atteindre un navigateur. Les routes dont le navigateur d'un payeur
+a besoin (liens de paiement, intégration) n'acceptent aucune clé et acceptent n'importe quelle origine. Voir
+[les routes sans clé](/basics/environments#routes-that-take-no-key).
+
+## Tracer une requête [#tracing-a-request]
+
+L'API ne renvoie pas d'identifiant de requête. Journalisez de votre côté la méthode, le chemin, le statut et l'heure de chaque appel
+en échec, avec le `path` et le `timestamp` de l'enveloppe d'erreur. Le tableau de bord liste vos
+requêtes récentes sous **Développeurs > Journaux**.
+
+## Étapes suivantes [#next-steps]
+
+<Cards>
+  <Card title="Environnements et réseaux" href="/basics/environments" description="Ce que les clés de test et de production atteignent sur chaque réseau." />
+  <Card title="Événements webhook" href="/basics/webhooks" description="Soyez notifié plutôt que d'interroger, et vérifiez chaque livraison." />
+  <Card title="Erreurs et observabilité (SDK)" href="/sdk/server/errors-observability" description="Classes d'erreur, nouvelles tentatives automatiques et événements de requête dans le SDK." />
+  <Card title="Référence de l'API" href="/api/payment-intents" description="Chaque route avec ses portées, ses limites et ses codes d'erreur." />
+</Cards>

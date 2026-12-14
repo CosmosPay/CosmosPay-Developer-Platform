@@ -1,31 +1,56 @@
 ---
 title: Obtén tu clave de API
-description: Inicia sesión en la plataforma de desarrolladores de Cosmos Pay, elige un entorno y genera una clave de API con los alcances que tu integración necesita.
+description: Inicia sesión en la plataforma de desarrolladores de Cosmos Pay, elige un entorno y genera una clave de API con los alcances que necesita tu integración.
 ---
 
 Cada solicitud a Cosmos Pay se autentica con una **clave de API**. Creas y administras las claves
 en el panel de desarrolladores. Una clave lleva dos cosas que importan: el **entorno** al que
 pertenece (que elige testnet o mainnet, en todas las redes) y los **alcances** que tiene permitido usar.
 
-## Crear una clave
+## Crear una clave [#create-a-key]
 
 1. **Inicia sesión** en la plataforma de desarrolladores en [dev.cosmospay.lat](https://dev.cosmospay.lat) y abre el **Panel**.
-2. **Elige el entorno** con el interruptor **Test / Production** del panel:
-   - **Test** emite claves `dv_…` que corren en **testnet**; úsalas mientras desarrollas.
-   - **Production** emite claves `prod_…` que corren en **mainnet**; úsalas para salir a producción.
-3. Ve a **API Keys → Create**.
+2. **Elige el entorno** con el interruptor **Sandbox / Producción** del panel:
+   - **Sandbox** emite claves `dv_…` que corren en **testnet**; úsalas mientras desarrollas.
+   - **Producción** emite claves `prod_…` que corren en **mainnet**; úsalas para salir a producción.
+3. Ve a **Desarrolladores → Claves de API → Crear clave secreta**.
 4. Dale a la clave un **nombre** (y una descripción opcional) para que puedas reconocerla más tarde.
 5. Elige un **rol**:
-   - **User**: con alcances. Elige exactamente los permisos que necesita en la matriz (por recurso: **read** o **write**, o ambos, para pagos, webhooks, productos, clientes y analíticas).
-   - **Admin**: acceso completo; omite la matriz de alcances. Úsalo con moderación.
+   - **Usuario**: con alcances. Elige exactamente los permisos que necesita en la matriz: **lectura** y/o **escritura** para cada recurso que usa (consulta [Alcances](#scopes)).
+   - **Administrador**: acceso completo, con todos los alcances de todos los recursos. Úsalo con moderación.
 6. **Crea** la clave y luego **cópiala de inmediato**.
 
 <Callout type="warn" title="Se muestra solo una vez">
-La clave completa se muestra **una vez**, al crearla (y de nuevo solo si la rotas). Guárdala en
-un gestor de secretos o en las variables de entorno de tu servidor de inmediato, porque no podrás volver a verla.
+La clave completa se muestra **una vez**, al crearla. Guárdala en un gestor de secretos o en las
+variables de entorno de tu servidor de inmediato, porque no podrás volver a verla.
 </Callout>
 
-## Usar la clave
+## Alcances [#scopes]
+
+Una clave de **Usuario** tiene solo los alcances que marques. Cada recurso tiene dos: `<resource>:read` para las
+rutas que leen, y `<resource>:write` para las rutas que crean o cambian algo. Son
+independientes, así que una clave que crea y lee pagos necesita tanto `payments:write` como `payments:read`.
+
+Cada ruta de la [referencia de la API](/api/payment-intents) nombra el alcance que requiere al final de
+su descripción. Una clave sin él recibe `403 insufficient_scope`, y el mensaje nombra el alcance
+que falta. Unas pocas rutas aceptan cualquiera de dos alcances, y lo indican.
+
+| Recurso (etiqueta del panel) | Alcances | Qué abarca |
+| :--- | :--- | :--- |
+| `payments` (Pagos) | `payments:read`, `payments:write` | Intenciones de pago y enlaces de pago, sesiones de checkout, pagos protegidos, pagos privados, analíticas (resúmenes, saldos y registros de solicitudes), alias e inicio de sesión con billetera |
+| `swaps` (Swaps) | `swaps:read`, `swaps:write` | Swaps en una red, swaps entre redes, los puentes USDT0 y USDC; también se aceptan para los pools de liquidez y los vaults de rendimiento |
+| `liquidity` (Liquidez) | `liquidity:read`, `liquidity:write` | Pools de liquidez y vaults de rendimiento |
+| `webhooks` (Webhooks) | `webhooks:read`, `webhooks:write` | Endpoints de webhook, sus entregas y el registro de entregas de webhooks |
+| `products` (Productos) | `products:read`, `products:write` | El catálogo de productos |
+| `customers` (Clientes) | `customers:read`, `customers:write` | Clientes y sus billeteras |
+| `kyc` (KYC) | `kyc:read`, `kyc:write` | Receptores de KYC, sus documentos, billeteras y cuentas bancarias |
+| `onramp` (On-ramp) | `onramp:read`, `onramp:write` | Comprar cripto con dinero local: los payins del socio fiat, el lado de compra del marketplace P2P, cobros por transferencia bancaria y pagos locales |
+| `offramp` (Off-ramp) | `offramp:read`, `offramp:write` | Vender cripto por dinero local: los payouts del socio fiat, el lado de venta del marketplace P2P y pagos locales |
+| `activity` (Actividad) | `activity:read`, `activity:write` | Eventos de actividad que tus apps reportan sobre una sesión |
+| `plugins` (Plugins) | `plugins:read`, `plugins:write` | Plugins: listarlos, instalar uno y ejecutar sus acciones |
+| `wallet-apps` (Apps de Auth) | `wallet-apps:read`, `wallet-apps:write` | Las apps que inician sesión de tus usuarios con una billetera |
+
+## Usar la clave [#use-the-key]
 
 Mantén la clave en tu **servidor** y pásala al SDK (o envíala como token Bearer a la
 API REST):
@@ -33,7 +58,7 @@ API REST):
 ```ts
 import { Client } from '@cosmosapp/pay_sdk';
 
-// Reads e.g. COSMOS_PAY_API_KEY from your server environment; never hard-code it.
+// Reads e.g. COSMOS_PAY_API_KEY from your server environment. Never hard-code it.
 const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
 ```
 
@@ -43,18 +68,18 @@ Authorization: Bearer dv_xxxxxxxxxxxxxxxxxxxxxxxx
 
 <Callout title="Privilegio mínimo">
 Dale a cada clave solo los alcances que necesita. Un servidor que solo crea pagos puede usar una clave con
-`payments:write` y `payments:read` y nada más. Así, una clave filtrada no puede hacer más que su trabajo.
+`payments:write` y `payments:read` y nada más, de modo que una clave filtrada no pueda hacer más que su trabajo.
 </Callout>
 
-## Buenas prácticas
+## Buenas prácticas [#good-practice]
 
-- **Una clave por entorno / servicio.** No reutilices una clave `prod_` en test, y rota las claves por servicio para que puedas revocar una sin afectar al resto.
+- **Una clave por entorno / servicio.** No reutilices una clave `prod_` en test, y usa una clave distinta por servicio para poder revocar una sin afectar al resto.
 - **Nunca envíes una clave al navegador.** El [cliente web](/sdk/web/web-client) firma transacciones con la billetera del usuario y no necesita tu clave.
-- **Rota ante una exposición.** Si una clave se filtra, rótala en el panel: el valor antiguo deja de funcionar de inmediato.
+- **Revoca ante una exposición.** Si una clave se filtra, revócala en el panel y crea una nueva. La clave revocada deja de funcionar de inmediato.
 
-## Próximos pasos
+## Próximos pasos [#next-steps]
 
 <Cards>
-  <Card title="Inicio rápido" href="/sdk/server/quickstart" description="Crea tu primera intención de pago con la clave que acabas de generar." />
+  <Card title="Inicio rápido" href="/sdk/server/quickstart" description="Crea tu primera intención de pago con la clave que creaste." />
   <Card title="Autenticación" href="/sdk/server/authentication" description="Cómo la clave selecciona la red y cómo mantenerla segura." />
 </Cards>

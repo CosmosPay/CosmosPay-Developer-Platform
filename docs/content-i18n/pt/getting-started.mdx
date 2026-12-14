@@ -27,10 +27,11 @@ você recebe um link Solana Pay ou EIP-681 em vez de um SEP-7, o pagador paga de
 dessa rede, e a API de Pagamentos detecta o pagamento on-chain e dispara os mesmos webhooks.
 
 Em qualquer outra rede que a API de Pagamentos lista (Ethereum, Base, Tron, Bitcoin, TON e as demais), informe
-sua `chain` com uma chave `prod_` e um `amount`: o `uri` do link é o checkout hospedado, onde o pagador escolhe
-a rede e o token com que paga e recebe um endereço de depósito criado para esse pagamento. Você recebe exatamente
-o `amount` na rede do link, e os mesmos webhooks são disparados. Qualquer link na mainnet com valor e sem taxa
-do comerciante também pode ser pago assim a partir de outra rede.
+sua `chain`: o `uri` do link é o checkout hospedado, onde o pagador escolhe a rede e o token com que paga e
+recebe um endereço de depósito criado para esse pagamento. Você recebe exatamente o `amount` na rede do link
+(se você o omitir, o pagador o digita), e os mesmos webhooks são disparados. Com uma chave `dv_` esses links são
+liquidados no sandbox, na stablecoin de teste de cada rede. Um link na mainnet de Stellar, Solana ou Monad sem
+taxa do comerciante também pode ser pago assim a partir de outra rede ([Aceitar um pagamento](/guides/payment-links)).
 
 <Callout title="Testnet vs mainnet">
 Você nunca escolhe a rede no código. Ela é decidida pelo **prefixo da sua chave de API**: chaves `dv_` rodam

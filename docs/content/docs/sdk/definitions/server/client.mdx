@@ -24,7 +24,7 @@ constructor(options: ClientOptions)
 Library version.
 
 ```ts
-static readonly version = "2.3.2"
+static readonly version = "2.6.0"
 ```
 
 ### shared
@@ -90,6 +90,16 @@ readonly products: ProductManager
 ```
 
 **Type** [`ProductManager`](/sdk/definitions/server/product-manager)
+
+### checkoutSessions
+
+Checkout sessions: one purchase, every way to pay it, one webhook.
+
+```ts
+readonly checkoutSessions: CheckoutSessionManager
+```
+
+**Type** [`CheckoutSessionManager`](/sdk/definitions/server/checkout-session-manager)
 
 ### swaps
 
@@ -297,6 +307,7 @@ setWebhookSecret(secret: string): this
 - [PaymentIntentManager](/sdk/definitions/server/payment-intent-manager)
 - [WebhookManager](/sdk/definitions/server/webhook-manager)
 - [ProductManager](/sdk/definitions/server/product-manager)
+- [CheckoutSessionManager](/sdk/definitions/server/checkout-session-manager)
 - [SwapManager](/sdk/definitions/server/swap-manager)
 - [CrossChainSwapManager](/sdk/definitions/server/cross-chain-swap-manager)
 - [Usdt0Manager](/sdk/definitions/server/usdt0-manager)

@@ -1,0 +1,227 @@
+---
+title: "Local money: P2P and QR charges"
+description: Charge customers in local money with a QR that settles to your wallet as a token, and let people buy or sell crypto with local money through the P2P market.
+---
+
+Your customers pay in pesos and other local currencies; you receive a token in your own EVM account.
+A **charge** (a payment request) is an amount in local money shown as a QR and a payment page. The
+payer pays it by bank transfer or with a local payment method, and the token is delivered straight
+to the account you named. Cosmos Pay never holds the funds.
+
+The same P2P market also lets a person **buy** a token with local money or **sell** one for it,
+in a hosted window where they verify their identity and trade with P2P sellers and buyers. You open
+the order; the market does the rest.
+
+<Callout title="Your key picks the market">
+A `prod_` key reads and trades on mainnet. A `dv_` key uses the marketplace's sandbox, which offers
+Arbitrum Sepolia (`chainId` 421614) and its test USDT only. Records of one are not found with the other.
+</Callout>
+
+## Before you start
+
+- **Scopes.** Charges and purchases need `onramp:read` and `onramp:write`; sales need
+  `offramp:read` and `offramp:write`.
+- **An EVM account you control** on the chain you choose. Cosmos Pay does not verify it, so check
+  the address before you create a charge.
+- **The shared public key** may read the market, quote, open sessions and create charges. Each
+  record it creates comes back with a `publicToken`; send it as `X-Record-Token` to read or cancel
+  that record. It cannot list records.
+
+## Read the market
+
+The market lists what can be traded right now: each currency with its price (local money per USD
+stablecoin), its minimum and its payment methods, and the chains an order can name.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/onramp/p2p/market \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```json
+{
+  "currencies": [
+    {
+      "id": "ARS",
+      "name": "Argentine Pesos",
+      "price": "1677.89",
+      "minAmount": "8389.45",
+      "paymentMethods": [{ "id": "bank_tx_ar", "name": "Bank Transfer (ARS)" }]
+    }
+  ],
+  "networks": [{ "chainId": 42161, "name": "Arbitrum", "tokenCount": 2768 }],
+  "defaultToken": { "chainId": 42161, "address": "0x...", "symbol": "USDT0", "decimals": 6 }
+}
+```
+
+It is cached for up to a minute. `GET /v1/onramp/p2p/market` describes purchases and charges, and
+`GET /v1/offramp/p2p/market` describes sales (its `minAmount` is in USD). To pick a token, page
+through `GET /v1/onramp/p2p/tokens?chainId=42161` (`q` searches by symbol or exact address, `take`
+up to 200): the chain's main assets come first. The zero address stands for the chain's own coin.
+
+## Charge with a QR
+
+Create the charge with the amount in local money, the token you want and the account it goes to.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/onramp/p2p/payment-requests \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "currency": "ARS",
+    "amount": "15000",
+    "chainId": 42161,
+    "token": "0x...",
+    "address": "0x...",
+    "description": "Table 4",
+    "expiresInMinutes": 1440
+  }'
+```
+
+| Field | Rules |
+| --- | --- |
+| `currency` | An `id` of the market's `currencies`. |
+| `amount` | Local money as a decimal string, at most two decimals, at least the currency's `minAmount`. |
+| `chainId`, `token` | A chain of the market's `networks` and a token contract on it. |
+| `address` | Your EVM account on that chain. Every payment delivers there; the payer never sees it. |
+| `description` | Optional. One line of 1 to 140 characters, shown to the payer. |
+| `expiresInMinutes` | Optional. From 5 to 43200 (30 days); one day by default. |
+
+The charge is created when at least one payment method accepts its terms; otherwise the answer is
+`400 validation_failed` with the reason. The answer includes:
+
+- `url`, the payer's page (`https://payments.cosmospay.lat/fiat/{id}`), and `qr`, a PNG data URL of it.
+  Show either one.
+- `methods`, how it can be paid, in the order the page offers them: `transfer` (a bank transfer)
+  and `p2p` (other local methods).
+- `estimatedAmountOut`, about how much of the token the amount buys at the market price. The payer is
+  quoted the firm figure, fees included, before paying.
+
+### Charge statuses
+
+| `status` | Meaning |
+| --- | --- |
+| `open` | Waiting for a payment. |
+| `processing` | A payment arrived and the token is on its way. It does not expire and cannot be canceled. |
+| `paid` | Delivered. `paidAt`, `paidAmount`, `paidTxHash` and `paidMethod` say when, how much, the transaction and how. |
+| `expired` | Past `expiresAt` with no payment. |
+| `cancelled` | You canceled it. |
+
+Follow a charge by reading it with `GET /v1/onramp/p2p/payment-requests/{id}` until it is `paid`;
+`GET /v1/onramp/p2p/payment-requests` lists them, newest first. A charge turns `paid` only when the
+marketplace's signed confirmation, or Cosmos Pay's own reading of the order, shows a purchase that
+delivered at least the amount, in the charge's currency, to its address, chain and token. The first
+payment that does so wins. A payment already under way still completes after the charge expires or
+is canceled, and the charge then reads `paid`.
+
+To stop new payments, call `POST /v1/onramp/p2p/payment-requests/{id}/cancel`. A charge that is not
+`open` answers `409 request_closed`.
+
+## How the payer pays
+
+The payer opens the page, picks how to pay, and never needs an account with you.
+
+- **Bank transfer** (`transfer`, ARS). The payer types their CUIT/CUIL or DNI and gets an alias, a
+  CVU and the exact amount to send from an account in their own name. Details below.
+- **Another local method** (`p2p`). The page opens the marketplace's hosted window in a new tab, where
+  the payer verifies their identity and pays a P2P seller, who delivers the token to your address.
+- **A transfer to a verified person, inside the page.** When the charge's `p2pDirect` is `true` (ARS
+  charges), the `p2p` choice stays on your page: the payer verifies their email, phone and ID once,
+  picks the bank account they pay from, and transfers the exact amount to a verified seller. The
+  charge reads `processing` once the payer says they transferred and `paid` when the seller delivers.
+  If the order is canceled, the charge opens again; if it is disputed, it stays `processing`; if
+  nobody answers within a day of its due time, it opens again. A payer has at most two payments in
+  progress.
+
+## Accept bank transfers
+
+Bank transfers pay into an account in your own name. Open it once per environment:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/onramp/transfer/account \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "person",
+    "name": "Juan Pérez",
+    "taxId": "20-12345678-6",
+    "email": "juan@example.com",
+    "address": "Av. Corrientes 1234",
+    "dateOfBirth": "1990-01-15"
+  }'
+```
+
+`taxId` is the CUIT/CUIL (11 digits with a valid check digit); a company gives its CUIT, which starts
+with 30, 33 or 34. A person also sends `dateOfBirth`. `phone`, `city` and `postalCode` are optional.
+Only the name, the type and the last three digits of the tax id are kept.
+
+| `status` | Meaning |
+| --- | --- |
+| `none` | No account yet. |
+| `pending` | Finish the verification at `verificationUrl`. |
+| `in_review` | The bank transfer partner is reviewing it. |
+| `approved` | Charges can be paid by transfer to its `alias` and `cvu`. |
+| `rejected` | See `reason`; open it again with corrected details. |
+
+Read it with `GET /v1/onramp/transfer/account`. Once it is approved, a charge offers `transfer` when
+it is in ARS, its amount is within the bank transfer limits and its token is one the rail delivers:
+on mainnet, USDC or USDT on Ethereum, Polygon or Base, or USDT on BNB Chain.
+
+**How a transfer is matched.** The payer's document identifies the transfer. A deposit pays the open
+transfer of the same payer, at the same merchant, that asks for exactly its amount. When the same
+payer has two open charges for the same amount with you, the second transfer asks for a few cents
+more, so tell payers to send the exact amount shown. A transfer still matches up to 24 hours after
+it expires. A larger deposit pays a transfer only when that payer has a single open transfer with you,
+and all of it is converted. A deposit that matches nothing (another document, a short amount) is not
+converted, and Cosmos Pay returns it. The charge reads `processing` from the deposit until the token
+is delivered, then `paid` with `paidMethod: "transfer"`.
+
+## Buy and sell with P2P sessions
+
+A **session** is one purchase or sale in the marketplace's hosted window. Both sides take the same
+order: `currency`, `paymentMethod` (from the market), `chainId`, `token`, `amount` and `address`.
+
+| Side | `amount` | `address` |
+| --- | --- | --- |
+| Buy (`/v1/onramp/p2p`) | Local money paid, at most two decimals. | Where the token is delivered. Fixed in the window. |
+| Sell (`/v1/offramp/p2p`) | Token sold, up to its decimals, worth at least `minAmount` USD. | The account it is sent from. The seller connects that wallet. |
+
+1. `POST .../p2p/quotes` returns a firm price: `amountIn`, `amountOut`, `minAmountOut`,
+   `exchangeRate`, the `fee` and `expiresAt`. Nothing is stored.
+2. `POST .../p2p/sessions` records the order and returns `widgetUrl`. Open it in a new tab or window,
+   not an iframe.
+3. `GET .../p2p/sessions/{id}` returns the session with the marketplace's last `status` (`REQUESTED`,
+   `ACCEPTED`, `FIAT_PAID`, `FIAT_RECEIVED`, `COMPLETED`, `CANCELLED`, `DISPUTED` and others); it is
+   `null` until the marketplace reports one.
+
+## Errors
+
+| Status and `code` | When |
+| --- | --- |
+| `400 validation_failed` | The order or charge does not fit the market (currency, method, chain, token, decimals or minimum), with the reason. |
+| `400 invalid_tax_id` | The CUIT/CUIL does not verify, or does not fit the account type. |
+| `403 account_required` | The shared public key cannot hold a bank transfer account. |
+| `404 not_found` | The record is not yours, is on the other network, or is the other side. |
+| `409 request_closed` | The charge is not `open`. |
+| `409 account_exists` | A bank transfer account exists and is not rejected. |
+| `429 rate_limited` | A budget below was exceeded; wait for `Retry-After`. |
+| `503 misconfigured` | Firm quotes are not available on this deployment. The market and sessions still work. |
+| `503 transfer_unavailable` | Bank transfer accounts cannot be opened right now. |
+
+## Limits
+
+| What | Limit |
+| --- | --- |
+| Charges created | 20 a minute |
+| Quotes | 30 a minute per side |
+| Sessions | 20 a minute per side |
+| Bank transfer account | 5 requests a minute |
+| Token pages | `take` up to 200; record lists up to 100 |
+
+## Next steps
+
+<Cards>
+  <Card title="P2P on-ramp API reference" href="/api/p2p-onramp" description="Market, tokens, quotes, sessions and charges." />
+  <Card title="Bank transfers API reference" href="/api/bank-transfers" description="Open and read your bank transfer account." />
+  <Card title="Payer routes" href="/api/fiat-charges" description="The keyless routes the payer page calls." />
+  <Card title="Local payments" href="/guides/local-payments" description="Ramps, QR payments and local accounts for one verified person." />
+</Cards>

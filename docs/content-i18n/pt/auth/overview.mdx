@@ -1,0 +1,88 @@
+---
+title: Faça o login dos seus usuários
+description: Dê aos seus usuários uma carteira e um login com Google, GitHub, X, Discord ou um código por e-mail, e receba um token de identidade verificado no seu backend.
+---
+
+O **Auth** permite que seu app faça o login dos próprios usuários com uma conta social ou um código
+enviado por e-mail e dá uma carteira a cada um deles, sem que você precise operar um provedor de
+identidade nem guardar as chaves de ninguém. Seu backend recebe um **token de identidade** assinado
+que informa quem é a pessoa (e-mail verificado, nome e foto) e quais carteiras ela possui no seu app.
+
+Você registra seu app uma única vez no painel (**Auth → Novo app**). Suas páginas então chamam as
+rotas de login da API de Pagamentos com a chave pública compartilhada e o seu **App ID**, e seu
+backend verifica os tokens com o conjunto de chaves do próprio app.
+
+## O que você recebe [#what-you-get]
+
+- **Login federado, pronto para usar.** Seu app ativa os métodos que quiser entre Google, GitHub,
+  X, Discord e um código de seis dígitos enviado por e-mail. Os métodos sociais passam pelo login
+  do Cosmos Pay, sem nada para configurar, e sua página mostra exatamente os que a API lista para o
+  seu app, de modo que nenhum botão leva a um método que não é oferecido. Para mostrar o nome do
+  seu próprio app na tela de consentimento do Google ou do GitHub, adicione
+  [seu próprio cliente OAuth](/auth/oauth-clients).
+- **Uma carteira por usuário, criada no dispositivo dele.** A chave é criada na sua página, no
+  navegador do usuário, e nunca chega ao Cosmos Pay. Você escolhe as redes em que seus usuários
+  têm carteiras: Arc, Monad, Solana e Stellar.
+- **Backup na nuvem sem custódia.** A carteira pode ser guardada como uma caixa criptografada que
+  só a senha ou a passkey do usuário abre. O Cosmos Pay guarda a caixa e não consegue abri-la.
+  Veja [Backups de carteira](/auth/wallet-backups).
+- **Um token de identidade para o seu backend.** Um JWT EdDSA (Ed25519), assinado com chaves que
+  pertencem somente ao seu app, válido por uma hora e renovado pela carteira do usuário, sem um
+  novo e-mail. Veja [Tokens de identidade](/auth/identity-tokens).
+- **Uma lista de usuários.** Todas as pessoas que fizeram login, com e-mail, método de login,
+  carteiras e última atividade, no painel e pela API.
+
+## Dois tipos de carteira [#two-kinds-of-wallet]
+
+Você escolhe um ao criar o app. Não é possível mudar depois.
+
+| Carteira | `mode` | O que seus usuários recebem |
+| :--- | :--- | :--- |
+| **Uma carteira por app** | `isolated` | Uma carteira nova que existe somente no seu app. Outros apps nunca a veem. O login roda nas suas próprias páginas. |
+| **Cosmos Pay Wallet** | `shared` | A Cosmos Pay Wallet que eles já têm, a mesma em todos os apps. O Cosmos Pay aprova cada app compartilhado antes que alguém possa fazer login nele. |
+
+Construa com **Uma carteira por app**: é o que estes guias descrevem. Um app compartilhado é
+criado com uma solicitação que o Cosmos Pay analisa, e seus usuários fazem login dentro da Cosmos
+Pay Wallet, nunca a partir da sua página; o painel marca essa opção como **Em breve** até que ela
+seja aberta.
+
+## Como funciona um login [#how-a-sign-in-works]
+
+| Etapa | Quem | O que acontece |
+| :--- | :--- | :--- |
+| 1 | Sua página | Lê quais métodos de login e redes seu app oferece (`GET /v1/wallet/auth/providers`). |
+| 2 | O usuário | Escolhe uma conta social (um popup para o provedor) ou digita o e-mail e o código que recebe. |
+| 3 | Sua página | Resgata o login e recebe um token de sessão de curta duração, junto com os backups de carteira que o usuário já tenha no seu app. |
+| 4 | Sua página | Cria a carteira no dispositivo (ou abre o backup do usuário), assina com ela uma mensagem fixa e chama `finish`. |
+| 5 | Cosmos Pay | Responde com o id do usuário no seu app e um token de identidade. |
+| 6 | Seu backend | Verifica o token com o conjunto de chaves do seu app e inicia a própria sessão. |
+
+Uma pessoa que faz login no seu app com Google e depois com um código por e-mail é o mesmo
+usuário: uma conta é um e-mail por app. Uma pessoa que já tem uma conta e faz login por um
+provedor também comprova sua caixa de entrada com um código enviado por e-mail, porque um
+provedor comprova quem deu o consentimento, não quem abriu o login.
+
+<Callout title="O Cosmos Pay nunca guarda uma chave">
+A chave da carteira é criada e mantida no dispositivo do usuário. Toda requisição que cria uma
+conta, vincula uma carteira, guarda um backup ou renova um token é assinada por essa chave. O
+Cosmos Pay armazena o e-mail comprovado, os endereços das carteiras e, se você o enviar, um
+backup criptografado que ele não consegue abrir.
+</Callout>
+
+## Onde fica cada peça [#where-each-piece-lives]
+
+| Peça | Onde |
+| :--- | :--- |
+| App ID (`app_…`) | Painel, a visualização do app, **Integração**. Público: suas páginas o enviam como `X-Cosmos-App`. É também o `aud` dos seus tokens. |
+| Chave pública compartilhada | `GET /v1/public-key?env=prod` (ou `env=dev`). Pública: o navegador a envia como chave de API. Nunca coloque sua chave secreta em uma página. |
+| Conjunto de chaves (JWKS) | Painel, **Integração**, ou `jwksUrl` no app. Seu backend o lê. |
+| Domínios permitidos | As origens a partir das quais suas páginas chamam o login. Uma requisição de qualquer outra origem é recusada. |
+
+## Próximos passos [#next-steps]
+
+<Cards>
+  <Card title="Crie um app" href="/auth/create-app" description="Registre o app e escolha sua carteira, redes, métodos de login e domínios." />
+  <Card title="Construa o login" href="/auth/sign-in" description="O fluxo no navegador, passo a passo, com código completo." />
+  <Card title="Verifique tokens de identidade" href="/auth/identity-tokens" description="Confira o token no seu backend e renove-o." />
+  <Card title="Backups de carteira" href="/auth/wallet-backups" description="Guarde a carteira selada e restaure-a em um novo dispositivo." />
+</Cards>

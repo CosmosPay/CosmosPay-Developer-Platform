@@ -1,0 +1,240 @@
+---
+title: Aliases
+description: Dê aos seus usuários um identificador curto que resolve para os endereços deles, reivindicado e alterado somente com assinaturas das próprias carteiras.
+---
+
+Um **alias** é um identificador legível, como `maria_store`, que resolve para um ou mais endereços. Um pagador
+digita o identificador e o seu app paga o endereço para o qual ele resolve, em vez de copiar uma longa
+sequência de conta. Um alias pode ter endereços na Stellar, Solana, Monad e Arc, na mainnet e em redes de teste,
+com um endereço principal por rede e ambiente.
+
+Todo endereço de um alias comprovou o controle sobre si mesmo: a carteira assinou um desafio de uso único. Ninguém
+pode adicionar um endereço pelo qual não consiga assinar, e o Cosmos Pay nunca vê uma chave. Uma caixa de e-mail de recuperação permite que o
+proprietário retome o alias com uma nova carteira se as chaves antigas forem perdidas.
+
+## Antes de começar [#before-you-start]
+
+- Uma [chave de API](/api-keys) com `payments:read` (resolver, consultar, listar) e `payments:write` (reivindicar,
+  alterar, liberar, recuperar).
+- A [chave pública compartilhada](/api/public-key) pode resolver, verificar disponibilidade, consultar por endereço e
+  iniciar uma recuperação. Reivindicar e alterar um alias exigem a sua própria chave: o alias pertence à
+  conta da chave que o reivindica.
+
+## Regras de nome [#name-rules]
+
+Um identificador é aparado e convertido para minúsculas antes de tudo, então `Maria_Store` e `maria_store` são o
+mesmo alias.
+
+| Regra | `reason` da recusa |
+| :--- | :--- |
+| De 3 a 32 caracteres | `too_short`, `too_long` |
+| Somente `a-z`, `0-9` e `_`, começando e terminando com uma letra ou dígito | `bad_characters` |
+| Não ser uma palavra reservada: `admin`, `administrator`, `cosmos`, `cosmospay`, `cosmos_pay`, `help`, `info`, `moderator`, `null`, `undefined`, `official`, `operator`, `owner`, `root`, `security`, `stellar`, `support`, `system`, `team`, `wallet`, `xlm` | `reserved` |
+| Não pode parecer um endereço Stellar | `address_like` |
+| Não reivindicado por outra pessoa | `taken` |
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/aliases/availability/maria_store \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+A resposta é `{ name, available, reason }`. Ela não reserva nada: a primeira reivindicação vence, e uma
+posterior recebe `409 alias_taken`.
+
+## Reivindique um alias [#claim-an-alias]
+
+Uma reivindicação exige duas chamadas: peça um desafio e depois envie-o de volta assinado pelo endereço que será o proprietário
+do alias.
+
+### 1. Peça um desafio [#1-ask-for-a-challenge]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/aliases/challenges \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "maria_store",
+    "address": "G...",
+    "network": "public",
+    "purpose": "CLAIM"
+  }'
+```
+
+Envie `chain` (`solana`, `monad` ou `arc`) para um endereço que não está na Stellar. `network` é
+`public`, `testnet` ou um id de rede personalizada. A resposta traz o `nonce`, a `message` exata a assinar,
+o `domain`, o `purpose` e `expiresAt`: um desafio é de uso único e dura 5 minutos.
+
+### 2. Assine a mensagem [#2-sign-the-message]
+
+Assine a `message` exatamente como retornada; nunca a reconstrua a partir dos seus campos. A assinatura nunca é
+uma transação, então ela não pode mover fundos.
+
+| Rede | O que a carteira assina | Formato de `signature` |
+| :--- | :--- | :--- |
+| Stellar | SHA-256 de `domain`, um byte `0x00`, o tamanho em bytes da mensagem como um inteiro big-endian de 4 bytes e depois a mensagem (ed25519) | base64 |
+| Solana | O texto da mensagem (ed25519, `signMessage`) | base64 ou base58 |
+| Monad, Arc | O texto da mensagem com `personal_sign` EIP-191 | hexadecimal `0x` |
+
+```ts
+import { createHash } from 'node:crypto';
+
+// Stellar: the digest a wallet signs for an alias challenge.
+function aliasDigest(domain: string, message: string): Buffer {
+  const body = Buffer.from(message, 'utf8');
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(body.length, 0);
+  return createHash('sha256')
+    .update(Buffer.concat([Buffer.from(domain, 'utf8'), Buffer.from([0x00]), length, body]))
+    .digest();
+}
+```
+
+### 3. Reivindique [#3-claim]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/aliases \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "maria_store",
+    "email": "maria@example.com",
+    "nonce": "...",
+    "signature": "...",
+    "label": "phone"
+  }'
+```
+
+```ts
+import { Client } from '@cosmosapp/pay_sdk';
+
+const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
+
+const challenge = await client.aliases.createChallenge({
+  name: 'maria_store',
+  address: 'G...',
+  network: 'public',
+});
+// The wallet signs challenge.message (on Stellar, its digest).
+const alias = await client.aliases.claim({
+  name: 'maria_store',
+  email: 'maria@example.com',
+  nonce: challenge.nonce,
+  signature,
+});
+```
+
+O endereço, a rede e o ambiente vêm do desafio, nunca do corpo da reivindicação, e esse endereço
+passa a ser o principal do alias. `email` é a caixa de recuperação e é obrigatório: um alias sem ela
+nunca poderia ser recuperado. Os métodos de alias do SDK aceitam endereços Stellar (eles não têm a opção
+`chain`); use as rotas REST para as outras redes.
+
+A resposta é o alias: `id`, `name` (normalizado), `displayName` (como digitado), `status`, `addresses`,
+`email`, `emailVerifiedAt` e `createdAt`.
+
+## Resolva um alias [#resolve-an-alias]
+
+```bash
+curl "https://api.cosmospay.lat/cosmos-api/v1/aliases/resolve/maria_store?chain=solana&network=public" \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```ts
+const { primaryAddress, addresses } = await client.aliases.resolve('maria_store', { network: 'public' });
+```
+
+A resposta lista os endereços do alias em uma rede (`chain` tem padrão `stellar`), restritos a um
+`network` quando você o informa, com o principal primeiro. Pague `primaryAddress`, que é `null` quando o alias não tem
+endereço ali. Um alias desconhecido ou suspenso resulta em 404 e não diz nada sobre o seu proprietário.
+
+Para o caminho inverso, `GET /v1/aliases/by-address/{address}` responde `{ data }` com todos os aliases ativos
+que têm esse endereço: `name`, `displayName`, `chain`, `network` e `isPrimary`. Sem `chain`, a
+rede é deduzida do endereço (um endereço `0x` é lido como Monad; informe `chain=arc` para Arc), os endereços
+EVM correspondem em qualquer combinação de maiúsculas e minúsculas, e um endereço que nenhuma rede aceita responde uma lista vazia.
+
+## Gerencie endereços [#manage-addresses]
+
+Adicionar um endereço exige duas provas: a sua chave é dona do alias e o novo endereço assina por si mesmo.
+Peça um desafio com `"purpose": "ADD_ADDRESS"` e o novo endereço, assine-o e depois:
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/aliases/maria_store/addresses \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "chain": "monad",
+    "address": "0x...",
+    "network": "public",
+    "nonce": "...",
+    "signature": "0x...",
+    "label": "cold wallet",
+    "primary": true
+  }'
+```
+
+`primary: true` o torna o padrão para a sua rede e ambiente. Remova um endereço com
+`DELETE /v1/aliases/{name}/addresses/{addressId}`; quando ele era o principal, o endereço restante mais antigo
+nessa rede e ambiente toma o seu lugar. O último endereço não pode ser removido
+(`400 alias_address_conflict`): libere o alias.
+
+`GET /v1/aliases` lista os aliases que a sua conta tem com todos os endereços (`take` até 50, `skip`).
+`DELETE /v1/aliases/{name}` libera um: ele e os seus endereços são excluídos e qualquer pessoa pode reivindicar
+o nome de novo.
+
+## Recupere um alias [#recover-an-alias]
+
+Quando o proprietário perde as chaves, a caixa de recuperação recupera o alias.
+
+1. **Inicie.** `POST /v1/aliases/{name}/recovery` com `{ "email": "maria@example.com" }`. A resposta é
+   sempre `{ "accepted": true }`, quer o nome e a caixa de e-mail correspondam ou não, de modo que a caixa por trás de um
+   identificador permanece privada. Quando correspondem, um token é enviado por e-mail à caixa registrada (no máximo uma vez por
+   minuto por alias). O token nunca é retornado pela API.
+2. **Comprove a nova carteira.** Peça um desafio com `"purpose": "RECOVER"` para o novo endereço e
+   assine-o.
+3. **Conclua.** `POST /v1/aliases/{name}/recovery/complete` com o `token` recebido por e-mail, o novo
+   `address`, a sua `chain` e `network`, o `nonce` e a `signature`.
+
+```ts
+await client.aliases.startRecovery('maria_store', 'maria@example.com');
+const recovered = await client.aliases.completeRecovery('maria_store', {
+  token,
+  address: 'G...',
+  network: 'public',
+  nonce,
+  signature,
+});
+```
+
+O token dura 30 minutos e conclui uma recuperação. Após 5 tentativas com ele (uma assinatura inválida
+conta), a recuperação é anulada e o proprietário inicia outra. Na conclusão, o alias
+passa para a conta da chave que a concluiu, mantém o nome e o e-mail, e **todos os endereços anteriores
+são removidos**, de modo que as chaves perdidas deixam de receber pagamentos enviados ao identificador. Um alias suspenso
+não pode ser recuperado.
+
+## Erros que importam [#errors-that-matter]
+
+| Código | Significado |
+| :--- | :--- |
+| `alias_name_invalid` | Reservado, malformado ou com o tamanho errado |
+| `alias_taken` (409) | Outra pessoa reivindicou o identificador primeiro; escolha outro |
+| `alias_challenge_invalid` | Sem desafio, expirado, já usado ou emitido para outros dados |
+| `alias_signature_invalid` | A assinatura não é verificada em relação ao endereço |
+| `alias_address_conflict` | O endereço já está no alias, um limite foi atingido ou você tentou remover o último endereço |
+| `alias_recovery_invalid` | O token de recuperação é desconhecido, expirou ou foi esgotado |
+
+## Limites [#limits]
+
+| Limite | Valor |
+| :--- | :--- |
+| Aliases por conta | 25 |
+| Endereços por alias | 20 |
+| Desafios | 30 a cada 10 minutos, por conta e endereço do cliente |
+| Inícios de recuperação | 5 a cada 10 minutos, por conta e endereço do cliente |
+| Conclusões de recuperação | 10 a cada 10 minutos, por conta e endereço do cliente |
+
+## Próximos passos [#next-steps]
+
+<Cards>
+  <Card title="API de aliases" href="/api/aliases" description="Todos os campos e erros das rotas de alias." />
+  <Card title="Aceitar um pagamento" href="/guides/payment-links" description="Crie um link de pagamento para o endereço para o qual um alias resolve." />
+  <Card title="Chave pública compartilhada" href="/api/public-key" description="Resolva aliases a partir de um navegador sem a sua chave secreta." />
+</Cards>

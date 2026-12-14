@@ -1,0 +1,135 @@
+---
+title: Organisationen, Team und Rollen
+description: Arbeiten Sie im Cosmos Pay Dashboard im Team mit Organisationen, Einladungen, den Rollen Inhaber, Administrator und Mitglied, Berechtigungen pro Aktion und Tariflimits.
+metaDescription: "Arbeiten Sie im Cosmos Pay Dashboard im Team: Organisationen, Einladungen, Rollen Inhaber, Administrator und Mitglied, Berechtigungen und Tariflimits."
+---
+
+Eine **Organisation** ist Ihr Unternehmen oder Projekt im Cosmos Pay Dashboard unter
+[dev.cosmospay.lat](https://dev.cosmospay.lat). Sie umfasst die Personen, die daran arbeiten, was jede von ihnen
+tun darf, die API-Schlüssel, die sie dafür erstellen, und die Wallets, die ihre Zahlungen empfangen. Sie können mehreren
+Organisationen angehören und jederzeit zwischen ihnen wechseln.
+
+Verwenden Sie Organisationen, um Teamkollegen Zugriff zu geben, ohne eine Anmeldung zu teilen. Jede Organisation hat eigene
+Mitglieder, API-Schlüssel, Empfangs-Wallets und Tariflimits.
+
+## Organisationen [#organizations]
+
+Ihre erste Organisation wird beim ersten Öffnen des Dashboards eingerichtet. Der Seitenkopf zeigt ihren Namen
+nach dem Namen der Ansicht: Öffnen Sie dieses Menü, um zu einer anderen Organisation zu wechseln, der Sie angehören. Um eine zu erstellen,
+verwenden Sie **Organisation erstellen** im Seitenkopf. Wie viele Sie besitzen können, hängt von Ihrem Tarif ab (siehe
+[Tarife und Limits](#plans-and-limits)).
+
+Was zu einer Organisation gehört:
+
+| Gehört zur Organisation | Wo Sie es verwalten |
+| :--- | :--- |
+| Mitglieder, ihre Rollen und Berechtigungen | **Einstellungen > Organisation**, unter **Mitglieder** |
+| Dafür erstellte API-Schlüssel, in beiden Umgebungen | **Entwickler > API-Schlüssel** |
+| Ihre Empfangs-Wallets, jede mit einer Signatur nachgewiesen | **Einstellungen > Organisation**, unter den Wallets |
+| Die Apps, die ihre Nutzer mit einer Wallet anmelden | **Auth** |
+| Ihre Tariflimits und die Swap-Provision, beide vom Tarif des Inhabers bestimmt | **Einstellungen > Organisation** |
+
+<Callout title="Datensätze gehören der Person, die sie erstellt">
+In der Payments API gehören Zahlungsabsichten, Kunden, Produkte und Webhook-Endpunkte zum Konto
+der Person, deren Schlüssel sie erstellt hat, nicht zur Organisation. Alle Schlüssel einer Person, in jeder
+Organisation, der sie angehört, teilen diese Datensätze: Zahlungsabsichten pro Umgebung, und Kunden,
+Produkte und Webhook-Endpunkte in beiden. Zwei Mitglieder derselben Organisation sehen jeweils die Datensätze,
+die ihre eigenen Schlüssel erstellt haben. Im Dashboard erstellte Zahlungslinks
+müssen in eine der Wallets der Organisation einzahlen; Anfragen mit einem API-Schlüssel werden nicht
+gegen diese Liste geprüft.
+</Callout>
+
+Der Schalter **Sandbox / Produktion** im Seitenkopf wählt die Umgebung, die das Dashboard zeigt, und die
+Umgebung der Schlüssel, die Sie erstellen. Siehe [Umgebungen und Netzwerke](/basics/environments).
+
+## Rollen [#roles]
+
+Jedes Mitglied hat in jeder Organisation eine Rolle.
+
+| Rolle | Wer | Darf |
+| :--- | :--- | :--- |
+| **Inhaber** | Die Person, die die Organisation erstellt hat | Alles, einschließlich die Organisation zu löschen. Ihr Tarif bestimmt die Limits der Organisation. Der Inhaber kann weder bearbeitet noch entfernt werden |
+| **Administrator** | Jeder, den der Inhaber oder ein Administrator dazu macht | Alles in der Organisation außer sie zu löschen: API-Schlüssel erstellen, die Organisation umbenennen, Mitglieder einladen, bearbeiten und entfernen |
+| **Mitglied** | Ein Mitarbeiter | Das Dashboard ansehen und nur die Aktionen, die Sie ihm unten gewähren |
+
+Nur der Inhaber kann eine Organisation löschen, und nur solange er einer anderen angehört: Sie behalten immer
+mindestens eine. Das Löschen einer Organisation entfernt auch ihre Mitglieder.
+
+## Berechtigungen [#permissions]
+
+Inhaber und Administratoren haben jede Berechtigung. Ein Mitglied hat genau die, die Sie ankreuzen: Pro Ressource werden
+**Erstellen**, **Bearbeiten** und **Löschen** getrennt gewährt. Ein Mitglied ohne eine ist **Nur lesen**.
+
+| Ressource | Umfasst |
+| :--- | :--- |
+| Test-API-Schlüssel | `dv_`-Schlüssel |
+| Produktions-API-Schlüssel | `prod_`-Schlüssel |
+| Webhooks | Webhook-Endpunkte |
+| Produkte | Produkte |
+| Kunden | Kunden, ihre Wallets und ihre privaten Konten |
+| Zahlungslinks | Zahlungslinks. **Erstellen** umfasst auch die anderen Geldaktionen des Dashboards: Swaps, Liquidität, private Zahlungen, On-Ramp, Off-Ramp und QR-Anforderungen |
+| Wallets | Die Empfangs-Wallets der Organisation |
+| Auth-Apps | Die Apps, die Ihre Nutzer mit einer Wallet anmelden |
+
+Wenn Sie Test- und Produktionsschlüssel trennen, können Sie einem Entwickler nur Testschlüssel geben. Das Bearbeiten oder Widerrufen eines Schlüssels
+braucht die Berechtigung zum Bearbeiten oder Löschen einer der beiden Schlüsselressourcen. Das Dashboard blendet die Bedienelemente aus, die eine Person
+nicht verwenden darf.
+
+<Callout title="Dashboard-Berechtigungen sind keine API-Scopes">
+Diese Berechtigungen bestimmen, was eine Person im Dashboard tun kann. Was ein API-Schlüssel in der API kann, wird
+von der Rolle und den Scopes des Schlüssels selbst bestimmt, egal wer ihn erstellt hat. Siehe [API-Schlüssel holen](/api-keys#scopes).
+</Callout>
+
+## Ein Mitglied einladen [#invite-a-member]
+
+Inhaber und Administratoren laden Personen per E-Mail ein.
+
+1. Öffnen Sie **Einstellungen > Organisation** und wählen Sie **Mitglied einladen**.
+2. Geben Sie die E-Mail-Adresse ein und wählen Sie eine Rolle: **Administrator** oder **Mitglied**.
+3. Kreuzen Sie bei einem Mitglied die benötigten Berechtigungen an.
+4. Wählen Sie **Einladung senden**.
+
+Die eingeladene Person erhält eine E-Mail mit einem Link, der nach **3 Tagen** abläuft und nur einmal funktioniert. Sie öffnet ihn und meldet sich
+**mit der eingeladenen E-Mail-Adresse** an: Ein anderes Konto sieht „Falsches Konto“ und kann ihn nicht annehmen.
+Wer bereits mit dieser Adresse angemeldet ist, sieht die Einladung auch im Dashboard und kann dort
+**Beitreten**.
+
+Die Einladung wird abgelehnt, wenn die Person bereits Mitglied ist, wenn eine Einladung an diese E-Mail-Adresse
+noch aussteht oder wenn alle Plätze des Tarifs belegt sind. Ausstehende Einladungen belegen einen Platz, bis sie
+angenommen oder widerrufen werden. Um eine ausstehende Einladung zu ändern, **widerrufen** Sie sie und laden Sie erneut ein.
+
+## Ein Mitglied ändern oder entfernen [#change-or-remove-a-member]
+
+Wählen Sie in der Tabelle **Mitglieder** bei einem Mitglied **Bearbeiten**, um seine Rolle oder Berechtigungen zu ändern, oder
+**Entfernen**, um es aus der Organisation zu nehmen. Ein entferntes Mitglied verliert den Zugriff sofort. Inhaber und
+Administratoren können jeden bearbeiten und entfernen außer dem Inhaber.
+
+Das Entfernen eines Mitglieds widerruft nicht die API-Schlüssel, die es erstellt hat, und jede Person sieht nur ihre eigenen Schlüssel
+unter **Entwickler > API-Schlüssel**. Bitten Sie das Mitglied, seine Schlüssel zu widerrufen, bevor Sie es entfernen.
+
+## Tarife und Limits [#plans-and-limits]
+
+Die Limits einer Organisation stammen vom Tarif ihres **Inhabers**. Nur der Inhaber kann ihn ändern.
+
+| Tarif | Organisationen, die Sie besitzen können | Plätze pro Organisation | API-Schlüssel pro Mitglied und Organisation |
+| :--- | :--- | :--- | :--- |
+| Starter | 1 | 2 | 2 |
+| Essentials | 3 | 10 | Unbegrenzt |
+| Growth | 10 | Unbegrenzt | Unbegrenzt |
+| Enterprise | Individuell | Unbegrenzt | Unbegrenzt |
+
+- **Plätze** zählen den Inhaber, jedes Mitglied und jede ausstehende Einladung.
+- **API-Schlüssel** zählen die Schlüssel, die eine Person in der Organisation hält, Test und Produktion zusammen.
+- Jeder Tarif kann Produktionsschlüssel erstellen.
+- Mit einem Schlüssel erstellte Swaps zahlen die Swap-Provision des Tarifs seiner Organisation. Sätze und Preise stehen auf
+  der [Preisseite](https://cosmospay.lat/pricing).
+
+Wenn Sie ein Limit erreichen, nennt das Dashboard, welches, und bietet dem, der den Tarif ändern kann, den Tarifdialog an.
+
+## Nächste Schritte [#next-steps]
+
+<Cards>
+  <Card title="API-Schlüssel holen" href="/api-keys" description="Erstellen Sie einen Schlüssel für Ihre Organisation mit den Scopes, die er braucht." />
+  <Card title="Umgebungen und Netzwerke" href="/basics/environments" description="Was die Umgebungen Sandbox und Produktion erreichen." />
+  <Card title="Go-live-Checkliste" href="/basics/go-live" description="Was Sie prüfen sollten, bevor Sie Produktionsverkehr annehmen." />
+</Cards>

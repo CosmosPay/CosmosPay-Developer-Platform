@@ -13,6 +13,10 @@ produtos, clientes e análises. Esta documentação cobre as duas formas de inte
   <Card title="SDK · Início rápido" href="/sdk/server/quickstart" description="O menor fluxo de ponta a ponta: criar uma intenção, concluí-la na carteira e validá-la." />
   <Card title="Referência da API" href="/api" description="A API REST de Pagamentos (OpenAPI): intenções de pagamento, webhooks, produtos, clientes, análises." />
   <Card title="Webhooks" href="/sdk/server/webhooks" description="Registre endpoints, receba eventos e verifique assinaturas." />
+  <Card title="Aceitar um pagamento" href="/guides/payment-links" description="Links de pagamento e o checkout hospedado em todas as redes, status, taxas do comerciante e webhooks." />
+  <Card title="Faça o login dos seus usuários" href="/auth/overview" description="Google, GitHub, X, Discord ou um código por e-mail, com uma carteira para cada usuário e um token para o seu backend." />
+  <Card title="Eventos de webhook" href="/basics/webhooks" description="Cada evento, o que ele traz, as novas tentativas e como verificar a assinatura." />
+  <Card title="Requisições, erros e limites" href="/basics/requests" description="URL base, autenticação, o formato de erro, idempotência e limites de uso." />
 </Cards>
 
 ## O fluxo de pagamento
@@ -29,8 +33,9 @@ Na Solana e na Monad, informe `chain`, com o SDK (`createPay({ chain: 'solana', 
 você recebe um link Solana Pay ou EIP-681, o pagador paga de qualquer carteira dessa rede, e a
 API de Pagamentos detecta o pagamento on-chain e dispara os mesmos webhooks.
 Em qualquer outra rede que a API de Pagamentos lista (Ethereum, Base, Tron, Bitcoin, TON e as demais), informe
-sua `chain` com uma chave `prod_` e um `amount`: o `uri` do link é o checkout hospedado, onde o pagador escolhe
-a rede e o token com que paga e recebe um endereço de depósito criado para esse pagamento. Você recebe exatamente
-o `amount` na rede do link, e os mesmos webhooks são disparados. Qualquer link na mainnet com valor e sem taxa
-do comerciante também pode ser pago assim a partir de outra rede.
+sua `chain`: o `uri` do link é o checkout hospedado, onde o pagador escolhe a rede e o token com que paga e
+recebe um endereço de depósito criado para esse pagamento. Você recebe exatamente o `amount` na rede do link
+(se você o omitir, o pagador o digita), e os mesmos webhooks são disparados. Com uma chave `dv_` esses links são
+liquidados no sandbox, na stablecoin de teste de cada rede. Um link na mainnet de Stellar, Solana ou Monad sem
+taxa do comerciante também pode ser pago assim a partir de outra rede ([Aceitar um pagamento](/guides/payment-links)).
 

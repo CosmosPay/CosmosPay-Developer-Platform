@@ -54,6 +54,8 @@ Wire these into your logger/APM to trace or meter every request.
 ## References
 
 - [Client](/sdk/definitions/server/client): The main entry point of the SDK — a single, atomic client that exposes every resource through its own manager — an atomic, single-client design.
+- [CosmosPayAPIError](/sdk/definitions/web/cosmos-pay-apierror): Error thrown when the Cosmos Pay API responds with a non-2xx status
+- [CosmosPayRequestError](/sdk/definitions/web/cosmos-pay-request-error): Error thrown when a request never reaches the API: network failure, abort or timeout
 - [CosmosPayWebError](/sdk/definitions/web/cosmos-pay-web-error): Base class for every error thrown by `@cosmosapp/pay_sdk/web`.
 - [IntentError](/sdk/definitions/web/intent-error): The intent / SEP-7 request could not be interpreted or is missing data.
 - [REST](/sdk/definitions/server/rest): The HTTP layer

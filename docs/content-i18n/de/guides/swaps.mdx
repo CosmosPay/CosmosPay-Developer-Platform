@@ -1,0 +1,326 @@
+---
+title: Swaps
+description: Tauschen Sie Token innerhalb eines Netzwerks oder zwischen zwei beliebigen Netzwerken, mit denen Cosmos Pay arbeitet, während das eigene Wallet Ihres Nutzers jeden Schritt signiert oder bezahlt.
+metaDescription: "Tauschen Sie Token innerhalb eines Netzwerks oder zwischen Netzwerken, mit denen Cosmos Pay arbeitet; das Wallet Ihres Nutzers signiert jeden Schritt."
+---
+
+Cosmos Pay tauscht Token für Ihre Nutzer, ohne ihre Gelder je zu halten. Ein **Swap** tauscht einen
+Token gegen einen anderen im selben Netzwerk. Ein **Cross-Chain-Swap** nimmt einen Token in einem Netzwerk entgegen und
+liefert einen anderen Token in einem anderen Netzwerk, an eine beliebige von Ihnen genannte Adresse.
+
+Cosmos Pay hält nie einen Schlüssel. Bei einem Swap erstellt es die Transaktion, und das Wallet Ihres Nutzers signiert sie;
+bei einem Cross-Chain-Swap zahlt das Wallet Ihres Nutzers an eine Einzahlungsadresse, die allein für diesen Swap erstellt wurde. Wenn
+Sie eine signierte Transaktion übermitteln, prüft Cosmos Pay, dass sie genau die ist, die es erstellt hat, bevor es
+irgendetwas überträgt.
+
+## Bevor Sie beginnen [#before-you-start]
+
+- Ein [API-Schlüssel](/api-keys) mit `swaps:read` (Angebote, Lesen, Listen) und `swaps:write` (Erstellen,
+  Übermitteln, Einzahlung melden).
+- Der Schlüssel bestimmt die Netzwerkstufe. Ein `dv_`-Schlüssel tauscht im Stellar-Testnet; Same-Chain-Swaps auf Solana
+  und Monad sowie jeder Cross-Chain-Swap laufen nur im Mainnet und brauchen einen `prod_`-Schlüssel. Ein `dv_`-Schlüssel erhält dort
+  `400 network_unsupported` (ein Cross-Chain-Angebot antwortet dennoch, bepreist im Mainnet).
+- Eine Browser-App ohne Backend kann den [gemeinsamen öffentlichen Schlüssel](/api/public-key) nutzen. Sie kann Angebote einholen,
+  Swaps erstellen, übermitteln und lesen. Jeder Datensatz, den sie erstellt, liefert einen `publicToken`: Bewahren Sie ihn auf und senden Sie ihn
+  als Header `X-Record-Token`, um diesen Datensatz zu lesen oder zu übermitteln. Listen sind ihr verschlossen.
+- Ohne Code: Das Dashboard öffnet dieselben Swaps über **Swaps** und die Schaltfläche **Swap**.
+
+## Die Route wählen [#choose-the-route]
+
+| Sie möchten | Aufruf | Wie der Nutzer zahlt |
+| :--- | :--- | :--- |
+| Zwischen zwei Netzwerken tauschen oder zwischen zwei Token eines beliebigen Netzwerks ohne eigenen Markt | `POST /v1/cross-chain-swaps` | Sendet den Token an eine Einzahlungsadresse |
+| Zwei Token auf Stellar, Solana oder Monad tauschen | `POST /v1/swaps` mit `chain` | Signiert die von Cosmos Pay erstellte Transaktion |
+
+Cross-Chain-Swaps erreichen etwa 35 Netzwerke: Lesen Sie die Liste mit `GET /v1/cross-chain-swaps/assets`.
+Ein Paar in einem der drei Netzwerke mit eigenem Markt läuft über `/v1/swaps`; sendet man es an
+`/v1/cross-chain-swaps`, antwortet es mit `400 validation_failed`.
+
+## Same-Chain-Swaps [#same-chain-swaps]
+
+### 1. Angebot [#1-quote]
+
+Ein Angebot bepreist den Swap und speichert nichts.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/swaps/quote \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "sourceAssetCode": "XLM",
+    "amount": "100",
+    "destAssetCode": "USDC",
+    "destAssetIssuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    "slippageBps": 50
+  }'
+```
+
+| Feld | Bedeutung |
+| :--- | :--- |
+| `chain` | `stellar` (Standard), `solana` oder `monad` |
+| `sourceAssetCode`, `sourceAssetIssuer` | Was Sie verkaufen. Auf Stellar ein Code plus Issuer, oder XLM. Auf Solana und Monad `native` oder die Mint-/ERC-20-Adresse |
+| `destAssetCode`, `destAssetIssuer` | Was Sie kaufen, auf dieselbe Weise angegeben |
+| `amount` | Bruttobetrag des Quell-Assets (auf Stellar höchstens 7 Nachkommastellen) |
+| `slippageBps` | Toleranz für das erhaltene Minimum. Standard 50 (0,5 %); über 500 ergibt `400 slippage_exceeded` |
+
+Die Antwort enthält `source`, `fee`, `swap`, `destination` und `path`. `fee` ist die Provision Ihres Tarifs:
+Auf Stellar wird sie vom Quellbetrag abgezogen, auf Solana und Monad von der Ausgabe (`fee.asset` nennt,
+welche). `destination.estimated` ist das, was Sie erhalten sollten, und `destination.minimum` das Mindeste, was die
+Transaktion akzeptiert; darunter schlägt der Swap fehl, statt ausgeführt zu werden.
+
+### 2. Den Swap erstellen [#2-create-the-swap]
+
+Der Create-Aufruf bepreist den Swap erneut, erstellt die Transaktion, die Ihr Nutzer signiert, und speichert ihn als
+`PENDING`. Senden Sie einen `Idempotency-Key`, damit ein erneuter Versuch denselben Swap zurückliefert.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/swaps \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Idempotency-Key: swap-ord_1001" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source": "G...",
+    "sourceAssetCode": "XLM",
+    "amount": "100",
+    "destAssetCode": "USDC",
+    "destAssetIssuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+  }'
+```
+
+```ts
+import { Client } from '@cosmosapp/pay_sdk';
+
+const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
+
+const swap = await client.swaps.create({
+  source: 'G...',
+  amount: '100',
+  destAssetCode: 'USDC',
+  destAssetIssuer: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
+});
+```
+
+Was das Wallet signiert, hängt von der Chain ab:
+
+| Chain | Was Sie erhalten | Gültig für |
+| :--- | :--- | :--- |
+| Stellar | `xdr`, ein SEP-7-Link in `uri` und sein `qr` | Standardmäßig 300 Sekunden (`expiresAt`) |
+| Solana | `transaction` `{ encoding: "base64", data, lastValidBlockHeight }` | Etwa eine Minute |
+| Monad | `transaction` `{ to, data, value, chainId }`, plus `approval`, wenn ein ERC-20-Verkauf zuerst eine Allowance braucht | Zwei Minuten |
+
+Auf Stellar können Sie außerdem `destination` (ein anderes Konto erhält die Ausgabe) und ein numerisches
+`memo` (MEMO_ID) setzen. Auf Solana und Monad geht die Ausgabe an `source`.
+
+<Callout title="Trustlines auf Stellar">
+Zahlt der Swap an sein eigenes Quellkonto und akzeptiert dieses Konto das gekaufte Asset noch nicht (Trustline), fügt die
+Transaktion zuerst die Trustline hinzu, und `trustline` nennt sie. Die neue Trustline sperrt 0,5 XLM an
+Reserve, das Konto braucht also entsprechend mehr (sonst `400 insufficient_balance`). Ein abweichendes
+`destination` muss das Asset bereits akzeptieren: Nur dieses Konto kann seine eigene Trustline hinzufügen
+(`400 trustline_missing`).
+</Callout>
+
+### 3. Signieren und übermitteln [#3-sign-and-submit]
+
+Lassen Sie das Wallet die Transaktion unverändert signieren und übermitteln Sie sie dann mit dem Feld für ihre Chain:
+
+| Chain | Body |
+| :--- | :--- |
+| Stellar | `{ "signedXdr": "AAAA..." }` |
+| Solana | `{ "signedTransaction": "<base64 wire transaction>" }` |
+| Monad | `{ "signedTransaction": "0x..." }` oder `{ "txHash": "0x..." }`, wenn das Wallet sie selbst gesendet hat |
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/swaps/$SWAP_ID/submit \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "signedXdr": "AAAA..." }'
+```
+
+```ts
+const { submitted, status, txHash, resultCodes } = await swap.submit({ signedXdr });
+```
+
+Submit leitet nur die für diesen Swap erstellte, von seiner Quelle signierte Transaktion weiter. Alles andere ergibt
+`400 validation_failed`, und nichts wird übertragen.
+
+- **Stellar** antwortet, sobald das Ledger entscheidet: `SUCCEEDED` oder `submitted: false` mit `status`
+  `FAILED` und den `resultCodes` des Ledgers (zum Beispiel `op_under_dest_min`, wenn sich der Preis über
+  Ihr Minimum hinaus bewegt hat). Ein fehlgeschlagener Swap kann bis zu 3 Mal erneut übermittelt werden, solange seine Transaktion gültig ist.
+  Hat das Netzwerk die Übertragung selbst abgelehnt, lautet die Antwort `submitted: false` mit `status`
+  `SUBMITTED`: Die Transaktion kann dennoch ankommen, und der abschließende Webhook teilt es Ihnen mit.
+- **Solana und Monad** antworten `SUBMITTED`, und der Swap wird im Hintergrund abgeschlossen. Ein Node, der die
+  Übertragung ablehnt, ergibt `400 transaction_rejected`, und der Swap bleibt `PENDING`.
+- **Monad-Wallets** senden die Transaktion in der Regel, statt sie zurückzugeben. Senden Sie zuerst `approval`, wenn es
+  nicht null ist, und warten Sie auf dessen Bestätigung, senden Sie den Swap und übermitteln Sie dann dessen `txHash`. Hat der Node
+  den Hash noch nicht gesehen, erhalten Sie `400 transaction_not_found`: Versuchen Sie es nach einigen Sekunden erneut.
+
+## Cross-Chain-Swaps [#cross-chain-swaps]
+
+### 1. Die Assets wählen [#1-pick-the-assets]
+
+`GET /v1/cross-chain-swaps/assets` listet jeden Token auf, den die Route handelt: `chain`, `chainName`,
+`symbol`, `assetId`, `decimals`, `contract` und einen unverbindlichen `priceUsd`. Nennen Sie ein Asset über `native`,
+seinen Ticker, ein auf seiner Chain einmalig gelistetes Symbol, seinen Contract oder `CODE:ISSUER` auf Stellar.
+
+### 2. Angebot und Erstellung [#2-quote-and-create]
+
+Angebot und Erstellung nehmen denselben Body entgegen. Angebote werden für jeden Schlüssel im Mainnet bepreist; das Erstellen
+braucht einen `prod_`-Schlüssel.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/cross-chain-swaps \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Idempotency-Key: xswap-ord_1001" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "originChain": "base",
+    "originAsset": "USDC",
+    "destinationChain": "tron",
+    "destinationAsset": "USDT",
+    "amount": "250",
+    "recipient": "T...",
+    "refundTo": "0x..."
+  }'
+```
+
+```ts
+const xswap = await client.crossChainSwaps.create({
+  originChain: 'stellar',
+  originAsset: 'XLM',
+  destinationChain: 'solana',
+  destinationAsset: 'USDC',
+  amount: '100',
+  recipient: '...',
+  refundTo: 'G...',
+});
+```
+
+Die Typen `originChain` und `destinationChain` des SDK listen `stellar`, `solana` und `monad`; für die
+anderen Netzwerke rufen Sie die REST-Route auf.
+
+`refundTo` ist eine Adresse im Ursprungsnetzwerk, normalerweise das zahlende Wallet: Eine fehlgeschlagene oder verspätete
+Einzahlung geht dorthin zurück. `slippageBps` hat den Standard 100 (1 %) und ist auf 500 begrenzt; unterhalb des
+resultierenden `amountOutMin` erstattet die Route, statt auszuführen. Ein Stellar-`recipient` muss das Asset, das er erhält,
+bereits akzeptieren (`400 trustline_missing`).
+
+Der Swap kommt als `AWAITING_DEPOSIT` zurück, mit dem, was der Zahler braucht:
+
+| Feld | Bedeutung |
+| :--- | :--- |
+| `amountIn` | Senden Sie genau diesen Betrag, im Ursprungs-Asset |
+| `depositAddress` | Wohin er zu senden ist |
+| `depositMemo` | Falls gesetzt, anhängen, sonst geht die Einzahlung für den Swap verloren. Auf Stellar immer gesetzt (MEMO_TEXT) |
+| `depositUri` | Ein Wallet-Link im Standard des Ursprungsnetzwerks (SEP-7, Solana Pay, EIP-681, Links im BIP-21-Stil, `ton://`, `web+cardano:`) oder `null`, wo das Netzwerk keinen hat |
+| `qr` | PNG-Data-URL von `depositUri` oder der Adresse |
+| `amountOutEstimated`, `amountOutMin` | Erwartete und minimale Ausgabe, abzüglich der Provision |
+| `expiresAt` | Zahlen Sie vorher ein; danach erstattet die Adresse alles, was eintrifft |
+| `quoteSignature` | Die Signatur der Route über Angebot und Adresse. Bewahren Sie sie auf: Sie klärt einen Streitfall |
+
+### 3. Bezahlen und die Einzahlung melden [#3-pay-and-report-the-deposit]
+
+Der Nutzer zahlt von einem beliebigen Wallet des Ursprungsnetzwerks. Sie können die Transaktion melden, damit der Swap
+früher vorankommt; das ist optional, denn Cosmos Pay verfolgt jeden offenen Swap in jedem Fall.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/cross-chain-swaps/$XSWAP_ID/deposit \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "txHash": "0x..." }'
+```
+
+```ts
+await xswap.reportDeposit('0x...');
+```
+
+Gutgeschrieben wird nur, was tatsächlich bei `depositAddress` eingetroffen ist. Liegt eine Einzahlung unter `amountIn`, zeigt der
+Swap `INCOMPLETE_DEPOSIT`. Ein Routenminimum oder ein Betrag, den die Route ablehnt, kommt beim Angebot oder bei der Erstellung
+als Fehler zurück, dessen Nachricht den Grund nennt.
+
+## Status [#statuses]
+
+| Same-Chain-Swap | Bedeutung |
+| :--- | :--- |
+| `PENDING` | Erstellt, wartet auf die signierte Transaktion |
+| `SUBMITTED` | Übertragen, wartet auf das Netzwerk |
+| `SUCCEEDED` | On-Chain abgeschlossen |
+| `FAILED` | Das Netzwerk hat ihn abgelehnt |
+| `EXPIRED` | Seine Transaktion kann nicht mehr übermittelt werden; erstellen Sie einen neuen Swap |
+
+| Cross-Chain-Swap | Bedeutung |
+| :--- | :--- |
+| `AWAITING_DEPOSIT` | Wartet auf den Zahler |
+| `DEPOSIT_DETECTED` | Die Einzahlung wurde gesehen |
+| `INCOMPLETE_DEPOSIT` | Es ist weniger als `amountIn` eingetroffen |
+| `PROCESSING` | Die Route tauscht und liefert |
+| `SUCCEEDED` | An `recipient` geliefert (`amountOut`, `destinationTxHashes`) |
+| `REFUNDED` | An `refundTo` zurückgegeben (`refundedAmount`) |
+| `FAILED` | Die Route konnte ihn nicht abschließen |
+| `EXPIRED` | Die Frist verstrich, ohne dass etwas eingezahlt wurde |
+
+`SUCCEEDED`, `REFUNDED` und `FAILED` sind endgültig. `EXPIRED` nicht: Eine verspätet eintreffende Einzahlung wird
+erstattet, und der Swap geht zu `REFUNDED` über.
+
+## Webhooks [#webhooks]
+
+| Ereignis | Wann |
+| :--- | :--- |
+| `SWAP_CREATED`, `SWAP_SUBMITTED` | Ein Same-Chain-Swap wurde erstellt, dann übertragen |
+| `SWAP_SUCCEEDED`, `SWAP_FAILED` | Sein endgültiges Ergebnis |
+| `CROSS_CHAIN_SWAP_CREATED` | Ein Cross-Chain-Swap wurde eröffnet |
+| `CROSS_CHAIN_SWAP_UPDATED` | Er wechselte zu `DEPOSIT_DETECTED`, `INCOMPLETE_DEPOSIT` oder `PROCESSING` |
+| `CROSS_CHAIN_SWAP_SUCCEEDED`, `_REFUNDED`, `_FAILED`, `_EXPIRED` | Eines pro Status |
+
+Ein Same-Chain-Swap, der abläuft, sendet keinen Webhook: Lesen Sie ihn, um `EXPIRED` zu sehen. Mit dem SDK hören Sie über
+`client.webhooks.on('swapSucceeded', ...)` oder `client.webhooks.on('crossChainSwapRefunded', ...)` zu.
+
+## Provision und Händlergebühren [#commission-and-merchant-fees]
+
+Cosmos Pay berechnet den Swap-Satz Ihres Tarifs (0,65 % bei Starter, 0,26 % bei Essentials, 0,13 % bei Growth,
+0,07 % bei Enterprise). Sie senden ihn nie: Er wird aus Ihrem Konto gesetzt und erscheint in `fee` bei einem Angebot
+und in `feeBps` und `feeAmount` beim Swap. Bei einem Cross-Chain-Swap wird er der Einzahlung entnommen.
+
+Um eine eigene Gebühr zu verdienen, fügen Sie `merchantFee` hinzu: `bps` (bis 1000), einen optionalen festen Anteil `fixed` im Quell-
+Asset, das `wallet`, das sie erhält, und `paidBy` (`recipient` zieht sie ab, `payer` schlägt sie obendrauf).
+Bei einem Cross-Chain-Swap ist `wallet` ein Konto auf NEAR. Ein Monad-Swap kann mit
+`400 merchant_fee_unsupported` antworten.
+
+## Verkettete Routen [#chained-routes]
+
+Manche Routen umfassen mehr als einen Schritt, zum Beispiel ein Stellar-Swap in USDT0, gefolgt von der
+[USDT0-Bridge](/guides/bridges). Die Provision wird einmal berechnet, beim ersten Schritt. Holen Sie Angebote für die späteren
+Schritte mit `routeLeg: true` ein und erstellen Sie sie mit `routeAfter`:
+
+```json
+{ "routeAfter": { "kind": "swap", "id": "cm1x2y3z4a5b6c7d8e9f0g1h2" } }
+```
+
+Ein Cross-Chain-Swap kann auf einen Stellar-`swap` folgen; die USDT0-Bridge kann auf einen `swap` oder einen `cross-chain-swap`
+folgen, dessen Einzahlungsadresse sie bezahlt; die USDC-Bridge kann auf einen `swap` folgen. Der erste Schritt
+muss Ihnen gehören, im Mainnet liegen, weniger als 30 Minuten alt sein und seine Provision berechnet haben. Ein Swap muss
+erfolgreich gewesen sein, das Asset gekauft haben, das der nächste Schritt sendet, das Quellkonto dieses Schritts gutgeschrieben und
+mindestens das geliefert haben, was dieser sendet. Ein Schritt wird von jeder Art des nächsten Schritts nur einmal fortgesetzt. Andernfalls lautet die Antwort
+`route_leg_refused` (400, oder 409, wenn ein anderer Schritt ihn bereits fortgesetzt hat). Mit dem gemeinsamen öffentlichen
+Schlüssel fügen Sie das `recordToken` des ersten Schritts hinzu.
+
+## Fehler, auf die es ankommt [#errors-that-matter]
+
+| Code | Was zu tun ist |
+| :--- | :--- |
+| `network_unsupported` | Verwenden Sie einen `prod_`-Schlüssel für Solana-, Monad- und Cross-Chain-Swaps |
+| `slippage_exceeded` | Fordern Sie 500 Basispunkte oder weniger an |
+| `no_path_found`, `provider_error` | Keine Route für dieses Paar oder diesen Betrag; ändern Sie den Betrag oder das Paar |
+| `trustline_missing`, `insufficient_balance` | Das Stellar-Konto muss das Asset akzeptieren oder mehr XLM halten |
+| `idempotency_conflict` (409) | Der Schlüssel wurde für eine andere Anfrage verwendet; nutzen Sie für neue Bedingungen einen neuen Schlüssel |
+| `invalid_state_transition` | Der Swap ist abgelaufen oder hat seine Versuche aufgebraucht; erstellen Sie einen neuen |
+| `transaction_not_found` | Ein Monad-Hash, den der Node noch nicht gesehen hat; versuchen Sie es in einigen Sekunden erneut |
+
+Erstellen und Übermitteln erlauben je 20 Aufrufe pro Minute und Angebote 60.
+
+## Nächste Schritte [#next-steps]
+
+<Cards>
+  <Card title="USDT0 und USDC an andere Netzwerke senden" href="/guides/bridges" description="Bewegen Sie Stablecoins mit einer signierten Transaktion aus Stellar heraus." />
+  <Card title="SDK: Swaps" href="/sdk/server/swaps" description="Jeder Swap-Aufruf im Server-SDK." />
+  <Card title="Swaps-API" href="/api/swaps" description="Jedes Feld und jeder Fehler der Same-Chain-Swap-Routen." />
+  <Card title="Cross-Chain-Swaps-API" href="/api/cross-chain-swaps" description="Assets, Angebote, Einzahlungen und Status im Detail." />
+</Cards>

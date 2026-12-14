@@ -1,0 +1,304 @@
+---
+title: Eine Zahlung annehmen
+description: Erstellen Sie einen Zahlungslink auf jedem Netzwerk, mit dem Cosmos Pay arbeitet, lassen Sie den Zahler aus einer Wallet oder über den gehosteten Checkout zahlen und bestätigen Sie die Zahlung auf Ihrem Server.
+metaDescription: "Erstellen Sie einen Zahlungslink auf jedem unterstützten Netzwerk, lassen Sie per Wallet oder Checkout zahlen und bestätigen Sie auf Ihrem Server."
+---
+
+Eine **Zahlungsabsicht** (Payment Intent) ist eine Zahlung, die Sie an einer Adresse unter Ihrer Kontrolle erwarten. Die meisten Absichten sind
+**Zahlungslinks**: Sie erstellen einen mit Ihrem API-Schlüssel, senden dem Zahler seinen Link, QR-Code oder die gehostete
+Checkout-Seite, und Cosmos Pay beobachtet das Netzwerk, wickelt die Absicht ab, sobald das Geld eintrifft, und sendet
+Ihnen einen Webhook.
+
+Verwenden Sie einen Zahlungslink für eine Rechnung, eine Bestellung, eine Spende oder jede einmalige Forderung. Wenn Sie einen Kauf
+mit eigener Bestellreferenz und Rücksprung-URLs möchten, verwenden Sie eine [Checkout-Sitzung](/guides/checkout-sessions),
+die einen Zahlungslink für Sie erstellt.
+
+## Bevor Sie beginnen [#before-you-start]
+
+- Ein [API-Schlüssel](/api-keys) mit `payments:write` und `payments:read`. Ein `dv_`-Schlüssel funktioniert auf den Testnetzen und ein `prod_`-Schlüssel auf Mainnet: Sie wählen die Ebene nie in der Anfrage.
+- Eine Adresse, die die Zahlung empfängt, auf dem Netzwerk, auf dem Sie bezahlt werden.
+- Gar kein Code nötig: Das Dashboard erstellt dieselben Links unter **Zahlungslinks → Zahlungslink erstellen**.
+
+## Pay-Links und Transaktionen [#pay-links-and-transactions]
+
+| Art | Erstellen mit | Verwenden, wenn | Was Sie erhalten |
+| :--- | :--- | :--- | :--- |
+| `PAY` | `POST /v1/payment-intents/pay` | Sie nicht wissen, wer zahlt | Einen Zahlungslink (`uri`) und seinen QR-Code (`qr`), die jede Wallet bezahlen kann |
+| `TX` | `POST /v1/payment-intents/tx` | Sie das Stellar-Konto des Zahlers (`source`) kennen | Eine unsignierte Transaktion (`xdr`), ihren `web+stellar:tx`-Link und QR-Code, die dieses Konto signiert |
+
+`TX`-Absichten gibt es nur auf Stellar, wo man einem Zahler eine Transaktion zum Signieren übergeben kann. Der Rest dieser
+Anleitung handelt von `PAY`-Absichten.
+
+## Das Netzwerk wählen [#choose-the-network]
+
+Übergeben Sie `chain`, um anzugeben, wo Sie bezahlt werden; lassen Sie es für Stellar weg. Bevor Sie ein Netzwerk anbieten, lesen Sie den
+Katalog, der jedes Netzwerk nennt, auf dem ein Link für **Ihren** Schlüssel abgewickelt werden kann:
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/payment-intents/networks \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+| Feld | Bedeutung |
+| :--- | :--- |
+| `id` | Der Wert, der als `chain` gesendet wird (`base`, `tron`, `btc`, `solana` und so weiter) |
+| `name` | Der Name des Netzwerks |
+| `network` | `public` (Mainnet) oder `testnet`, die Ebene, die Ihr Schlüssel erreicht |
+| `settlesThroughDeposits` | `true`, wenn der Zahler über eine für jede Zahlung erstellte Einzahlungsadresse zahlt |
+| `available` | Ob Sie dort mit diesem Schlüssel einen Link erstellen können; `reason` nennt, warum nicht |
+| `asset` | Auf den Testnetzen der eine Test-Stablecoin, in dem ein per Einzahlung bezahlter Link lautet; `null`, wo jedes Asset möglich ist |
+
+Wie der Zahler zahlt, hängt vom Netzwerk ab:
+
+- **Wallet-Links.** Auf Stellar, Solana, Monad und Arc ist `uri` ein Link, den die Wallet des Zahlers öffnet: SEP-7
+  (`web+stellar:pay`) auf Stellar, Solana Pay auf Solana und EIP-681 auf Monad und Arc. Monad- und Arc-Links zahlen an eine für diese Absicht erstellte Adresse (`chainReference`), die die Zahlung an Sie weiterleitet,
+  abzüglich der Weiterleitungskosten in `networkFee`. Ein Monad-Link ohne eine solche Adresse braucht einen `amount`,
+  weil die Zahlung am Betrag erkannt wird.
+- **Gehosteter Checkout und Einzahlungsadressen.** Auf jedem anderen Netzwerk ist `uri` der gehostete Checkout
+  `https://payments.cosmospay.lat/{id}`. Der Zahler wählt das Netzwerk und den Token, mit dem er zahlt, erhält eine
+  für diese Zahlung erstellte Einzahlungsadresse, und Sie erhalten genau den Betrag des Links, in dessen Asset, auf
+  dem Netzwerk des Links. Mit einem `dv_`-Schlüssel funktioniert das auf den Netzwerken, die der Katalog als `available` markiert, in
+  ihrem Test-Stablecoin, ohne Provision.
+- **Einen Wallet-Link von einem anderen Netzwerk bezahlen.** Ein Mainnet-Link auf Stellar, Solana oder Monad ohne
+  Händlergebühr kann auch von einem anderen Netzwerk bezahlt werden, mit oder ohne Betrag, über seinen gehosteten
+  Checkout (nicht ein Monad-Link, der am Betrag erkannt wird). Das öffentliche Lesen des Links
+  (`GET /v1/payment-links/{id}`) antwortet mit `crossChainPayment: true`, wenn das möglich ist. Arc-Links werden nur
+  auf Arc bezahlt.
+
+Wenn jemand von einem anderen Netzwerk zahlt, steckt die Provision von Cosmos Pay (`feeBps` und `feeAmount` bei der
+Einzahlung) in dem, was der Zahler sendet. Sie erhalten weiterhin den vollen Betrag.
+
+## Einen Zahlungslink erstellen [#create-a-payment-link]
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/payment-intents/pay \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "chain": "base",
+    "destination": "0x...",
+    "amount": "25",
+    "assetCode": "USDC",
+    "memo": "1001",
+    "msg": "Order #1001",
+    "checkoutTheme": "ticket"
+  }'
+```
+
+```ts
+// The SDK's createPay covers Stellar, Solana, Monad and Arc links.
+const intent = await client.paymentIntents.createPay({
+  chain: 'solana',
+  destination: '7xKX...',
+  amount: '25',
+  assetCode: 'USDC',
+  assetIssuer: 'EPjF...Dt1v',
+  memo: '1001',
+});
+console.log(intent.uri, intent.qr);
+```
+
+| Feld | Erforderlich | Hinweise |
+| :--- | :--- | :--- |
+| `chain` | Nein | Eine Netzwerk-`id` aus dem Katalog. Standard `stellar` |
+| `destination` | Ja | Ihre Adresse auf diesem Netzwerk, in dessen eigenem Format (`G...`, base58, `0x...`, `bc1...`, `T...`) |
+| `amount` | Nein | Was Sie erhalten, in den Einheiten des Assets. Höchstens 7 Dezimalstellen auf Stellar, sonst die eigenen Dezimalstellen des Assets. Lassen Sie es für einen offenen Betrag weg |
+| `assetCode`, `assetIssuer` | Nein | Der Token, den Sie erhalten. Lassen Sie beides für die Coin des Netzwerks weg. `assetIssuer` ist der Stellar-Aussteller, die Solana-Mint, der ERC-20-Contract oder auf anderen Netzwerken der `contract`, den `GET /v1/cross-chain-swaps/assets` listet |
+| `memo` | Nein | Eine numerische MEMO_ID, erzeugt, wenn Sie sie weglassen. Sie ist der Idempotency-Key (siehe unten) |
+| `msg` | Nein | Bis zu 300 Zeichen, angezeigt in der Wallet auf Stellar und Solana und sonst im gehosteten Checkout. Auf Monad oder Arc nicht angezeigt |
+| `callback` | Nein | SEP-7-Callback-URL, nur Stellar |
+| `checkoutTheme` | Nein | Design des gehosteten Checkouts: `classic` (Standard), `split`, `ticket` oder `card` |
+| `merchantFee` | Nein | Ihre eigene Gebühr auf die Zahlung, siehe [Händlergebühr](#merchant-fee) |
+| `depositLimits` | Nein | Limits für Zahlungen von einem anderen Netzwerk, siehe [Limits](#limits) |
+
+Die Antwort ist die Absicht, mit `status: "PENDING"`, der anzuzeigenden `uri`, `qr` (eine PNG-Data-URL von
+`uri`) und `expiresAt`. Sie löst `PAYMENT_INTENT_CREATED` aus.
+
+**Idempotenz.** Das `memo` identifiziert die Absicht. Dasselbe `memo` mit denselben Konditionen zu senden liefert
+die gespeicherte Absicht statt einer neuen, eine Wiederholung ist also sicher. Dasselbe `memo` mit anderen Konditionen ergibt
+`409 idempotency_conflict`. Leiten Sie das Memo von Ihrer Bestellnummer ab, damit Wiederholungen sicher sind.
+
+**Offener Betrag.** Lassen Sie `amount` weg, und der Zahler gibt ein, was er zahlt (Spenden, Trinkgelder). `amount` ist
+dann `null` in der Absicht. Eine Händlergebühr braucht einen Betrag.
+
+**Ablauf.** Jede Absicht erhält beim Erstellen ein `expiresAt`; lesen Sie es aus der Antwort. Eine Absicht,
+die bis dahin niemand bezahlt hat, wechselt zu `EXPIRED`.
+
+## Den Zahler zum Bezahlen schicken [#send-the-payer-to-pay]
+
+- **Gehosteter Checkout.** Jeder Link hat eine Seite unter `https://payments.cosmospay.lat/{id}`, in sieben
+  Sprachen und im von Ihnen gewählten Design. Schicken Sie den Zahler dorthin oder öffnen Sie sie von Ihrer Seite mit dem
+  [Bezahl-Button oder eingebetteten Checkout](/embed).
+- **Ihre eigene Seite.** Zeigen Sie `uri` als Link oder Button und `qr` als Bild. Im Browser bezahlt der
+  [Web-Client](/sdk/web/web-client) einen Stellar-Link aus der Wallet des Zahlers und liefert den
+  Transaktions-Hash zurück.
+- **Den Checkout verfolgen.** Solange der gehostete Checkout geöffnet ist, meldet die Absicht `checkoutSeenAt`,
+  `checkoutWalletAt`, `checkoutWalletClosedAt` und `checkoutSentAt`. Sie sind informativ: Nur
+  das Netzwerk ändert den Status.
+
+## Händlergebühr [#merchant-fee]
+
+`merchantFee` erhebt Ihre eigene Gebühr auf eine Zahlung, die an eine andere Ihrer Wallets geht. Sie braucht einen
+`amount`.
+
+| Feld | Bedeutung |
+| :--- | :--- |
+| `bps` | Der prozentuale Teil in Basispunkten (150 = 1,5 %), höchstens 1000 (10 %) |
+| `fixed` | Ein fester Teil im Asset der Zahlung, zusätzlich zum Prozentsatz |
+| `wallet` | Wohin die Gebühr geht, nie `destination` (siehe unten, welches Konto es sein muss) |
+| `paidBy` | `recipient` (Standard): wird von `amount` abgezogen. `payer`: wird obendrauf addiert |
+
+Mindestens eines von `bps` und `fixed` muss über null liegen. Wie die Gebühr bezahlt wird, hängt vom Netzwerk ab:
+
+- **Stellar:** `wallet` ist ein Stellar-Konto, das das Asset empfangen kann. `uri` wird zum gehosteten
+  Checkout, der das Konto des Zahlers abfragt und eine Transaktion mit beiden Zahlungen baut.
+- **Solana:** `wallet` ist ein Solana-Konto. `uri` ist eine Solana-Pay-Transaktionsanfrage.
+- **Monad und Arc:** `wallet` ist eine `0x...`-Adresse. Die eigene Adresse der Absicht zahlt die Gebühr; ein Monad-Link ohne eine solche antwortet mit `merchant_fee_unsupported`.
+- **Die über Einzahlungsadressen bezahlten Netzwerke:** `wallet` ist eine EVM-Adresse (`0x...`) oder ein NEAR-Konto, und jede Einzahlung zahlt die Gebühr als Teil der Zahlung vom anderen Netzwerk. Testschlüssel
+  lehnen sie ab (`merchant_fee_unsupported`).
+
+Ein Stellar-, Solana- oder Monad-Link mit Händlergebühr kann nicht von einem anderen Netzwerk bezahlt werden.
+
+## Status [#statuses]
+
+| Status | Bedeutung | Endgültig |
+| :--- | :--- | :--- |
+| `PENDING` | Erstellt, wartet auf die Zahlung | Nein |
+| `SUBMITTED` | Per `PATCH` als gesendet gemeldet, wartet auf das Netzwerk | Nein |
+| `SUCCEEDED` | Die Zahlung wurde on-chain verifiziert | Ja |
+| `FAILED` | Eine fehlgeschlagene Transaktion mit dem Memo oder der Referenz der Absicht wurde geprüft (Stellar, Solana), oder Sie haben es per `PATCH` gesetzt | Ja |
+| `CANCELLED` | Sie haben sie storniert | Ja |
+| `EXPIRED` | Niemand hat sie bis `expiresAt` bezahlt | Nein, siehe unten |
+
+`PENDING` kann in jeden anderen Status wechseln und `SUBMITTED` in jeden außer `PENDING`. **`EXPIRED` ist nicht
+endgültig:** Eine nach dem Ablauf verifizierte Zahlung, durch den Netzwerk-Watcher, durch `validate` oder über eine
+Einzahlungsadresse, setzt sie weiterhin auf `SUCCEEDED` und löst `PAYMENT_INTENT_SUCCEEDED` aus. Behandeln Sie immer
+einen Erfolg, der nach einem Ablauf eintrifft.
+
+`GET /v1/payment-intents/{id}/transitions` listet jede Statusänderung auf, die älteste zuerst, mit
+`fromStatus`, `toStatus`, `txHash`, `reason` und dem `actor` (`api`, `validate`, `observer` oder `system`).
+
+## Validieren, aktualisieren und stornieren [#validate-update-and-cancel]
+
+Sie müssen Zahlungen nicht melden: Cosmos Pay findet sie im Netzwerk. Wenn Ihre Seite die Transaktion bereits hat (zum Beispiel
+vom Web-Client), wickelt `validate` die Absicht sofort ab:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/payment-intents/$ID/validate \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "txHash": "3389e9f0d6b3e3f1c2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9" }'
+```
+
+Es prüft, ob die Transaktion erfolgreich war und diese Absicht bezahlt (Ziel, Asset, Betrag, Memo oder
+Referenz, Alter), und antwortet `{ valid, status, reason, paymentIntent }`. Eine Abweichung antwortet mit
+`valid: false` und einem `reason` und lässt den Status, wie er war. Eine Transaktion wickelt höchstens eine
+Absicht ab. Auf den über Einzahlungsadressen bezahlten Netzwerken gibt es nichts zu validieren: Die Einzahlung wickelt den Link ab.
+Mit dem SDK: `await intent.validate(txHash)`.
+
+`PATCH /v1/payment-intents/{id}` ändert `reference` (Ihre eigene ID, bis zu 255 Zeichen, nie dem Zahler
+angezeigt), `checkoutTheme` und `depositLimits` in jedem Status. Es setzt auch `status`: `CANCELLED`,
+um eine unbezahlte Absicht zu stornieren (`intent.cancel()` im SDK), oder `SUCCEEDED` mit einem `txHash`, der
+on-chain wie bei `validate` geprüft wird. `DELETE /v1/payment-intents/{id}` entfernt eine Absicht in jedem Status
+außer `SUCCEEDED`.
+
+## Zahlungen von einem anderen Netzwerk [#payments-from-another-network]
+
+`GET /v1/payment-intents/{id}/deposits` listet, die neueste zuerst und höchstens 50, jede Einzahlungsadresse auf,
+die für einen Zahler des Links erstellt wurde: `originChain`, `originAsset`, `amountIn` (was der Zahler sendet,
+Provision eingeschlossen), `amountOut` (genau der Betrag des Links), `refundTo` und `status`. Wenn eine
+Einzahlung die Absicht abwickelt, nennt `paidFrom` in der Absicht sie, und `txHash` ist die Auszahlung an Sie.
+
+| Einzahlungsstatus | Bedeutung |
+| :--- | :--- |
+| `AWAITING_DEPOSIT` | Es ist noch nichts eingetroffen |
+| `DEPOSIT_DETECTED`, `PROCESSING` | Die Zahlung ist unterwegs |
+| `INCOMPLETE_DEPOSIT` | Weniger als `minAmountIn` ist eingetroffen; der Rest muss vor `expiresAt` folgen |
+| `SUCCEEDED` | Sie wurden bezahlt und der Link abgewickelt |
+| `REFUNDED`, `FAILED` | Die Einzahlung geht zurück an `refundTo`; der Link kann erneut bezahlt werden |
+| `EXPIRED` | Es ist nichts rechtzeitig eingetroffen; eine spätere Einzahlung wird erstattet |
+
+Routen haben eigene Mindestbeträge. `GET /v1/payment-intents/{id}/route-check` führt pro wichtigem Ursprung ein
+Probeangebot aus (USDC und USDT auf den Netzwerken, auf denen die meisten Zahler sie halten, und Bitcoin) und
+antwortet mit `{ chain, asset, available, reason, amount }` für jeden. Nichts blockiert den Link: Der gehostete
+Checkout deaktiviert die Ursprünge, die nicht zahlen können. Die Liste ist leer bei einem offenen Betrag oder einem Link, der
+nicht von einem anderen Netzwerk bezahlt werden kann.
+
+## E-Mails der Zahler und Belege [#payer-emails-and-receipts]
+
+Der gehostete Checkout fragt den Zahler nach einer E-Mail-Adresse, bevor er zeigt, wie man zahlt. Wenn die Zahlung
+erfolgreich ist, sendet Cosmos Pay ihm in der Sprache des Checkouts einen Beleg per E-Mail. Die Absicht zeigt, wohin er ging
+(`receiptTo`, `receiptSentAt`) oder wann entschieden wurde, dass keiner versendet wird (`receiptSkippedAt`: keine
+E-Mail, oder mehrere Zahler haben eine angegeben und keine ließ sich der Zahlung zuordnen).
+
+`GET /v1/payment-intents/{id}/payer-emails` listet, die neueste zuerst und höchstens 50, jede angegebene E-Mail auf
+(`email`, `lang`, `sentAt`, `recordedAt`). Niemand verifiziert diese Adressen: Jeder, der den Link hat, kann
+jede E-Mail-Adresse eintippen, behandeln Sie sie also als Kontakthinweise, nicht als Identität.
+
+## Webhooks [#webhooks]
+
+| Ereignis | Wann |
+| :--- | :--- |
+| `PAYMENT_INTENT_CREATED` | Die Absicht wurde erstellt |
+| `PAYMENT_INTENT_UPDATED` | Ein `PATCH`, der keinen Endstatus gesetzt hat, und die Wechsel zu `SUBMITTED` und `EXPIRED` |
+| `PAYMENT_INTENT_SUCCEEDED` | Die Zahlung wurde abgewickelt, auch eine verspätete Zahlung bei einer `EXPIRED`-Absicht |
+| `PAYMENT_INTENT_FAILED` | Die Absicht ist fehlgeschlagen |
+| `PAYMENT_INTENT_CANCELLED` | Sie haben sie storniert |
+| `PAYMENT_INTENT_DELETED` | Sie haben sie gelöscht |
+
+Jede Zustellung ist `{ id, type, createdAt, data }` mit der Absicht in `data`, signiert mit dem Secret Ihres
+Endpunkts. Siehe [Webhooks](/sdk/server/webhooks), um einen Endpunkt zu registrieren und Signaturen zu verifizieren.
+
+## Eine Zahlung auf Ihrem Server bestätigen [#confirm-a-payment-on-your-server]
+
+1. Markieren Sie die Bestellung als bezahlt anhand des Webhooks `PAYMENT_INTENT_SUCCEEDED`, nachdem Sie seine Signatur verifiziert haben.
+   Nutzen Sie die Ereignis-`id`, um eine wiederholte Zustellung zu ignorieren.
+2. Prüfen Sie, ob `data.amount`, `data.asset` und `data.destination` dem entsprechen, was Sie angefordert haben, und ordnen Sie die
+   `id` der Absicht (oder Ihre `reference`) Ihrer Bestellung zu.
+3. Wenn Sie einen Webhook verpasst haben, lesen Sie `GET /v1/payment-intents/{id}` (`client.paymentIntents.fetch(id)`);
+   `status` ist die maßgebliche Quelle.
+
+<Callout type="warn" title="Vertrauen Sie nie dem Browser">
+Der Bezahl-Button und der eingebettete Checkout lösen Ereignisse in der Seite aus, und ein Zahler kann die Seite ändern. Nutzen Sie
+sie, um zu aktualisieren, was der Zahler sieht, und geben Sie Waren nur frei, wenn Ihr Server es von Cosmos Pay liest.
+</Callout>
+
+## Fehler [#errors]
+
+| Code | Status | Ursache |
+| :--- | :--- | :--- |
+| `validation_failed` | 400 | Ein falsches Feld, ein Feld, das das Netzwerk nicht nimmt (`callback` außerhalb von Stellar), oder ein fehlender erforderlicher `amount` |
+| `invalid_amount` | 400 | Mehr Dezimalstellen, als das Asset hat, oder nicht über null |
+| `invalid_memo` | 400 | `memo` ist keine numerische MEMO_ID |
+| `network_unsupported` | 400 | Das Netzwerk ist für Ihren Schlüssel nicht verfügbar; lesen Sie den Katalog |
+| `asset_unsupported` | 400 | Das Asset wird auf diesem Netzwerk nicht gehandelt (auf einem Testnetz: nicht dessen Test-Stablecoin) |
+| `merchant_fee_unsupported` | 400 | Eine Händlergebühr, wo das Netzwerk keine nimmt |
+| `transaction_rejected` | 400 | `PATCH` auf `SUCCEEDED` mit einer Transaktion, die das Netzwerk nicht bestätigt |
+| `invalid_state_transition` | 400 | Eine Statusänderung, die der Lebenszyklus nicht erlaubt, oder das Löschen einer bezahlten Absicht |
+| `idempotency_conflict` | 409 | Das `memo` gehört zu einer Absicht mit anderen Konditionen, oder der `txHash` steht bei einer anderen Ihrer Absichten |
+| `transaction_already_settled` | 409 | Die Transaktion hat bereits eine andere Absicht abgewickelt |
+| `provider_unavailable` | 503 | Ein Netzwerkknoten oder die Cross-Chain-Route ist nicht verfügbar; erneut versuchen |
+
+## Limits [#limits]
+
+| Was | Limit |
+| :--- | :--- |
+| Absichten erstellen (`/pay` und `/tx` zusammen) | 30 pro Minute pro Schlüssel und Client-Adresse |
+| Öffentliches Lesen eines Links (`GET /v1/payment-links/{id}`) | 60 pro Minute pro Client-Adresse |
+| `route-check` | 30 pro Minute pro Schlüssel und Client-Adresse |
+| Offene Einzahlungsadressen pro Zahler bei einem Link | Standardmäßig 2, bis zu 10 mit `depositLimits.perPayer` (`409 operation_in_flight` darüber) |
+| Neue Einzahlungsadressen pro Link | Standardmäßig 20 alle 5 Minuten, bis zu 200 mit `depositLimits.perWindow` (`429` mit `Retry-After` darüber) |
+| Belege | 10 pro Tag und E-Mail-Adresse und 1.000 pro Tag und Händler; weitere Belege warten und gehen später hinaus |
+| Seitengröße von Listen | `take` bis 100 (Standard 20) |
+
+`depositLimits` kann die Standardwerte nur erhöhen, nie senken. Erhöhen Sie sie bei einem Link, den viele Personen gleichzeitig
+bezahlen, etwa bei einer Veranstaltung oder einem Kiosk.
+
+## Nächste Schritte [#next-steps]
+
+<Cards>
+  <Card title="Einen Bezahl-Button oder Checkout einbetten" href="/embed" description="Nehmen Sie die Zahlung auf Ihrer eigenen Seite mit einem einzigen Script-Tag an." />
+  <Card title="Checkout-Sitzungen" href="/guides/checkout-sessions" description="Ein Kauf mit Ihrer Bestellreferenz, Rücksprung-URLs und einem Webhook." />
+  <Card title="Zahlungsabsichten im SDK" href="/sdk/server/payment-intents" description="client.paymentIntents: erstellen, abrufen, auflisten, validieren und stornieren." />
+  <Card title="Payment-Intents-API" href="/api/payment-intents" description="Jede Route und jedes Schema, mit einem Request-Playground." />
+</Cards>
