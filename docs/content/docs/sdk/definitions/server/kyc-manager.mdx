@@ -1,9 +1,9 @@
 ---
 title: "KycManager"
-description: "KYC / KYB — client.kyc. A receiver is the verified identity both ramps hang off: an on-ramp pays INTO one of its wallets, an off-ramp pays OUT to one…"
+description: "KYC / KYB, client.kyc. A receiver is the verified identity both ramps hang off: an on-ramp pays INTO one of its wallets, an off-ramp pays OUT to one of its bank…"
 ---
 
-KYC / KYB — `client.kyc`. A receiver is the verified identity both ramps hang off: an on-ramp pays INTO one of its wallets, an off-ramp pays OUT to one of its bank accounts, and neither works until verification passes. The order is not obvious and the API will not guess it for you: 1. `termsOfService()` — the acceptance the provider requires up front, which returns a `tos_id`. 2. `upload()` each document, keeping the `file_url` it returns. 3. `createReceiver()` with those URLs and the `tos_id`. 4. `addWallet()` / `addBankAccount()` for where money should land. 5. verification runs; `fetchReceiver()` refreshes `kycStatus` from upstream.
+KYC / KYB, `client.kyc`. A receiver is the verified identity both ramps hang off: an on-ramp pays INTO one of its wallets, an off-ramp pays OUT to one of its bank accounts, and neither works until verification passes. The order is not obvious and the API will not guess it for you: 1. `termsOfService()`, the acceptance the provider requires up front, which returns a `tos_id`. 2. `upload()` each document, keeping the `file_url` it returns. 3. `createReceiver()` with those URLs and the `tos_id`. 4. `addWallet()` / `addBankAccount()` for where money should land. 5. verification runs; `fetchReceiver()` refreshes `kycStatus` from upstream.
 
 ## Properties
 
@@ -73,7 +73,7 @@ fetchReceiverRaw(id: string): Promise<ReceiverData>
 
 ### updateReceiver()
 
-Update a receiver — the same fields as creation, all optional. Once the receiver exists at the provider, identity fields need an elevated key; see &#123;@link UpdateReceiverOptions&#125;.
+Update a receiver, the same fields as creation, all optional. Once the receiver exists at the provider, identity fields need an elevated key; see &#123;@link UpdateReceiverOptions&#125;.
 
 ```ts
 updateReceiver(id: string, options: UpdateReceiverOptions): Promise<Receiver>
@@ -221,7 +221,7 @@ deleteWallet(receiverId: string, id: string): Promise<void>
 
 ### addBankAccount()
 
-Add a fiat bank account for a receiver — where an off-ramp pays out.
+Add a fiat bank account for a receiver, where an off-ramp pays out.
 
 ```ts
 addBankAccount(receiverId: string, options: CreateBankAccountOptions): Promise<BankAccountData>
@@ -266,7 +266,7 @@ deleteBankAccount(receiverId: string, id: string): Promise<void>
 
 ### upload()
 
-Upload a KYC document and get back the `file_url` every `*_file` field expects. Documents are uploaded first and referenced by URL — the receiver payload never carries bytes.
+Upload a KYC document and get back the `file_url` every `*_file` field expects. Documents are uploaded first and referenced by URL: the receiver payload never carries bytes.
 
 ```ts
 upload(file: unknown): Promise<KycUploadData>
@@ -304,7 +304,7 @@ rails(): Promise<KycRailsData>
 
 ### bankDetails()
 
-The field schema a given rail requires. The authority on which of the ~70 rail-specific bank-account fields to send — read it at runtime rather than hard-coding a rail's shape.
+The field schema a given rail requires. The authority on which of the ~70 rail-specific bank-account fields to send: read it at runtime rather than hard-coding a rail's shape.
 
 ```ts
 bankDetails(rail: string): Promise<BankDetailsData>

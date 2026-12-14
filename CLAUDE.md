@@ -145,8 +145,9 @@ The product owner forbids the em dash (U+2014) in every context: UI copy in ever
 code comments, docs, commit messages and pull requests. Use a full stop, comma, colon,
 parentheses or a conjunction; never an en dash or a spaced hyphen in its place (en dashes stay
 only in numeric ranges). An empty table cell shows "-" or a word. Page titles separate with
-" | ". The only em dashes left in the repo come from the SDK's generated reference
-(`docs/content/docs/sdk/`): fix them in the SDK, then regenerate. The API reference
+" | ". The SDK's generated reference (`docs/content/docs/sdk/`) has none in its prose since the
+SDK dropped them from its llms guides and public JSDoc (2026-12-14; its code samples may still
+carry one): fix any that comes back in the SDK, then regenerate. The API reference
 (`docs/openapi.json`, `docs/content/docs/api/`) has none since the community server dropped them
 from every message and spec text (2026-10-25); a regenerated spec that brings one back is a server bug.
 
@@ -203,8 +204,9 @@ These were said more than once; breaking one is a bug, whatever the task was.
   swap. The only exceptions are the terms of service and the privacy text, where the law requires
   the third parties to be named (`src/lib/site/terms.ts`). Code, comments, identifiers and the
   platform admin's views (staff only) keep the real names. The SDK and API reference under
-  `docs/content/docs/{sdk,api}` still name them because they are generated from the SDK and the
-  community server's spec: fix them there. A guide cites no provider's page as its source.
+  `docs/content/docs/{sdk,api}` are generated from the SDK and the community server's spec; their
+  prose names none since 2026-12-14 (only identifiers such as `blindpayId` or `'jupiter'` do):
+  a name that comes back is fixed there, then regenerated. A guide cites no provider's page as its source.
   Data reaches the pages too: an asset preset whose issuer is a provider (USDB, BlindPay's test
   stablecoin) has `issuerName: null` in `src/lib/stellar-assets.ts`, so the network pages and the
   pickers show its code and issuer account only. `tests/unit/noProviderNames.test.ts` checks every

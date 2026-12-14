@@ -21,7 +21,7 @@ const endpoint = await client.webhooks.create({
     WebhookEventType.PaymentIntentFailed,
   ], // omit/empty → receive ALL events
 });
-console.log(endpoint.secret); // whsec_… — returned ONCE, store it now!
+console.log(endpoint.secret); // whsec_…, returned ONCE, store it now!
 
 await endpoint.disable();        // pause
 await endpoint.enable();         // resume
@@ -39,7 +39,7 @@ Manager forms exist too: `client.webhooks.list()`, `.fetch(id)`,
 `.update(id, {...})`, `.delete(id)`, `.rotateSecret(id)`, `.ping(id)`,
 `.fetchDeliveries(id, {...})`, `.redeliver(id, deliveryId)`.
 
-## Receive events — `client.webhooks.on(...)`
+## Receive events: `client.webhooks.on(...)`
 
 Subscribe with the raw type, the camelCase alias, or `event` for all:
 
@@ -102,7 +102,7 @@ Bad signatures throw `WebhookSignatureError`.
 
 ```ts
 interface WebhookEvent {
-  id: string;        // stable — use for idempotency
+  id: string;        // stable: use for idempotency
   type: WebhookEventType;
   createdAt: string;
   data: PaymentIntentData;
@@ -133,6 +133,6 @@ still settle if its transaction lands late: the API then sends `SWAP_SUCCEEDED` 
 
 ## References
 
-- [Client](/sdk/definitions/server/client): The main entry point of the SDK — a single, atomic client that exposes every resource through its own manager — an atomic, single-client design.
+- [Client](/sdk/definitions/server/client): The main entry point of the SDK: a single, atomic client that exposes every resource through its own manager.
 - [WebhookSignatureError](/sdk/definitions/server/webhook-signature-error): Thrown when a webhook signature fails verification.
 

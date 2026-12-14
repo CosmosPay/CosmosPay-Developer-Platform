@@ -1,9 +1,9 @@
 ---
 title: "Client"
-description: "The main entry point of the SDK — a single, atomic client that exposes every resource through its own manager — an atomic, single-client design."
+description: "The main entry point of the SDK: a single, atomic client that exposes every resource through its own manager."
 ---
 
-The main entry point of the SDK — a single, atomic client that exposes every resource through its own manager — an atomic, single-client design.
+The main entry point of the SDK: a single, atomic client that exposes every resource through its own manager.
 
 ## Constructor
 
@@ -63,7 +63,7 @@ readonly rest: REST
 
 ### paymentIntents
 
-Stellar payment intents — create/list/fetch/update/delete/validate.
+Stellar payment intents, create/list/fetch/update/delete/validate.
 
 ```ts
 readonly paymentIntents: PaymentIntentManager
@@ -103,7 +103,7 @@ readonly checkoutSessions: CheckoutSessionManager
 
 ### swaps
 
-Same-chain swaps: the Stellar DEX, Jupiter on Solana, Kuru Flow on Monad.
+Same-chain swaps: the Stellar DEX, Solana's market, Monad's market.
 
 ```ts
 readonly swaps: SwapManager
@@ -113,7 +113,7 @@ readonly swaps: SwapManager
 
 ### crossChainSwaps
 
-Swaps between Stellar, Solana and Monad, settled by NEAR Intents.
+Swaps between any two of about 35 networks, settled through a deposit address made for the swap.
 
 ```ts
 readonly crossChainSwaps: CrossChainSwapManager
@@ -123,7 +123,7 @@ readonly crossChainSwaps: CrossChainSwapManager
 
 ### usdt0
 
-USDT0 from Stellar to EVM networks through LayerZero (mainnet only).
+USDT0 from Stellar to EVM networks through the USDT0 bridge (mainnet only).
 
 ```ts
 readonly usdt0: Usdt0Manager
@@ -253,7 +253,7 @@ readonly plugins: PluginManager
 
 ### defindex
 
-DeFindex vaults (when the deployment enables the native plugin).
+Yield vaults (when the deployment enables the native plugin).
 
 ```ts
 readonly defindex: DefindexManager
