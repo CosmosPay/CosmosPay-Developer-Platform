@@ -1,0 +1,228 @@
+---
+title: "Lokales Geld: P2P und QR-Abrechnungen"
+description: Belasten Sie Kunden in lokalem Geld mit einem QR-Code, der als Token an Ihr Wallet abgewickelt wird, und lassen Sie Menschen über den P2P-Markt Krypto mit lokalem Geld kaufen oder verkaufen.
+metaDescription: "Belasten Sie Kunden in lokalem Geld per QR-Code, abgewickelt als Token an Ihr Wallet, und lassen Sie Menschen über den P2P-Markt Krypto handeln."
+---
+
+Ihre Kunden zahlen in Pesos und anderen lokalen Währungen; Sie erhalten einen Token auf Ihrem eigenen EVM-Konto.
+Eine **Abrechnung** (eine Zahlungsanforderung) ist ein Betrag in lokalem Geld, dargestellt als QR-Code und Zahlungsseite. Der
+Zahler bezahlt sie per Banküberweisung oder mit einer lokalen Zahlungsmethode, und der Token wird direkt an das
+von Ihnen genannte Konto geliefert. Cosmos Pay hält die Gelder nie.
+
+Derselbe P2P-Markt lässt eine Person außerdem einen Token mit lokalem Geld **kaufen** oder gegen lokales Geld **verkaufen**,
+in einem gehosteten Fenster, in dem sie ihre Identität verifiziert und mit P2P-Verkäufern und -Käufern handelt. Sie eröffnen
+den Auftrag; den Rest erledigt der Markt.
+
+<Callout title="Ihr Schlüssel bestimmt den Markt">
+Ein `prod_`-Schlüssel liest und handelt im Mainnet. Ein `dv_`-Schlüssel nutzt die Sandbox des Marktplatzes, die ausschließlich
+Arbitrum Sepolia (`chainId` 421614) und dessen Test-USDT anbietet. Datensätze der einen Umgebung werden mit der anderen nicht gefunden.
+</Callout>
+
+## Bevor Sie beginnen [#before-you-start]
+
+- **Scopes.** Abrechnungen und Käufe brauchen `onramp:read` und `onramp:write`; Verkäufe brauchen
+  `offramp:read` und `offramp:write`.
+- **Ein EVM-Konto unter Ihrer Kontrolle** auf der gewählten Chain. Cosmos Pay verifiziert es nicht, prüfen Sie daher
+  die Adresse, bevor Sie eine Abrechnung erstellen.
+- **Der gemeinsame öffentliche Schlüssel** darf den Markt lesen, Angebote einholen, Sitzungen öffnen und Abrechnungen erstellen. Jeder
+  von ihm erstellte Datensatz kommt mit einem `publicToken` zurück; senden Sie ihn als `X-Record-Token`, um diesen Datensatz zu lesen oder zu stornieren.
+  Er kann keine Datensätze auflisten.
+
+## Den Markt lesen [#read-the-market]
+
+Der Markt listet auf, was jetzt gehandelt werden kann: jede Währung mit ihrem Preis (lokales Geld pro USD-
+Stablecoin), ihrem Minimum und ihren Zahlungsmethoden sowie die Chains, die ein Auftrag nennen kann.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/onramp/p2p/market \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```json
+{
+  "currencies": [
+    {
+      "id": "ARS",
+      "name": "Argentine Pesos",
+      "price": "1677.89",
+      "minAmount": "8389.45",
+      "paymentMethods": [{ "id": "bank_tx_ar", "name": "Bank Transfer (ARS)" }]
+    }
+  ],
+  "networks": [{ "chainId": 42161, "name": "Arbitrum", "tokenCount": 2768 }],
+  "defaultToken": { "chainId": 42161, "address": "0x...", "symbol": "USDT0", "decimals": 6 }
+}
+```
+
+Er wird bis zu eine Minute zwischengespeichert. `GET /v1/onramp/p2p/market` beschreibt Käufe und Abrechnungen, und
+`GET /v1/offramp/p2p/market` beschreibt Verkäufe (sein `minAmount` ist in USD). Um einen Token auszuwählen, blättern Sie
+durch `GET /v1/onramp/p2p/tokens?chainId=42161` (`q` sucht nach Symbol oder exakter Adresse, `take`
+bis 200): Die Hauptassets der Chain stehen zuerst. Die Nulladresse steht für die eigene Münze der Chain.
+
+## Mit einem QR-Code abrechnen [#charge-with-a-qr]
+
+Erstellen Sie die Abrechnung mit dem Betrag in lokalem Geld, dem gewünschten Token und dem Konto, an das er geht.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/onramp/p2p/payment-requests \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "currency": "ARS",
+    "amount": "15000",
+    "chainId": 42161,
+    "token": "0x...",
+    "address": "0x...",
+    "description": "Table 4",
+    "expiresInMinutes": 1440
+  }'
+```
+
+| Feld | Regeln |
+| --- | --- |
+| `currency` | Eine `id` aus den `currencies` des Marktes. |
+| `amount` | Lokales Geld als Dezimal-String, höchstens zwei Nachkommastellen, mindestens das `minAmount` der Währung. |
+| `chainId`, `token` | Eine Chain aus den `networks` des Marktes und ein Token-Vertrag darauf. |
+| `address` | Ihr EVM-Konto auf dieser Chain. Jede Zahlung wird dorthin geliefert; der Zahler sieht es nie. |
+| `description` | Optional. Eine Zeile mit 1 bis 140 Zeichen, die dem Zahler angezeigt wird. |
+| `expiresInMinutes` | Optional. 5 bis 43200 (30 Tage); standardmäßig ein Tag. |
+
+Die Abrechnung wird erstellt, wenn mindestens eine Zahlungsmethode ihre Bedingungen akzeptiert; andernfalls lautet die Antwort
+`400 validation_failed` mit dem Grund. Die Antwort enthält:
+
+- `url`, die Seite des Zahlers (`https://payments.cosmospay.lat/fiat/{id}`), und `qr`, eine PNG-Data-URL davon.
+  Zeigen Sie eines von beiden an.
+- `methods`, wie bezahlt werden kann, in der Reihenfolge, in der die Seite sie anbietet: `transfer` (eine Banküberweisung)
+  und `p2p` (andere lokale Methoden).
+- `estimatedAmountOut`, etwa wie viel vom Token der Betrag zum Marktpreis kauft. Dem Zahler wird vor der Zahlung
+  die verbindliche Zahl genannt, Gebühren inklusive.
+
+### Abrechnungsstatus [#charge-statuses]
+
+| `status` | Bedeutung |
+| --- | --- |
+| `open` | Wartet auf eine Zahlung. |
+| `processing` | Eine Zahlung ist eingetroffen und der Token ist unterwegs. Sie läuft nicht ab und kann nicht storniert werden. |
+| `paid` | Geliefert. `paidAt`, `paidAmount`, `paidTxHash` und `paidMethod` nennen wann, wie viel, die Transaktion und wie. |
+| `expired` | Nach `expiresAt` ohne Zahlung. |
+| `cancelled` | Sie haben sie storniert. |
+
+Verfolgen Sie eine Abrechnung, indem Sie sie mit `GET /v1/onramp/p2p/payment-requests/{id}` lesen, bis sie `paid` ist;
+`GET /v1/onramp/p2p/payment-requests` listet sie auf, neueste zuerst. Eine Abrechnung wird erst `paid`, wenn die
+signierte Bestätigung des Marktplatzes oder die eigene Auslesung des Auftrags durch Cosmos Pay einen Kauf zeigt, der
+mindestens den Betrag, in der Währung der Abrechnung, an ihre Adresse, Chain und ihren Token geliefert hat. Die erste
+Zahlung, die das tut, gewinnt. Eine bereits laufende Zahlung wird auch nach Ablauf oder Stornierung der Abrechnung noch abgeschlossen,
+und die Abrechnung zeigt dann `paid`.
+
+Um neue Zahlungen zu stoppen, rufen Sie `POST /v1/onramp/p2p/payment-requests/{id}/cancel` auf. Eine Abrechnung, die nicht
+`open` ist, antwortet mit `409 request_closed`.
+
+## Wie der Zahler bezahlt [#how-the-payer-pays]
+
+Der Zahler öffnet die Seite, wählt die Zahlungsart und braucht nie ein Konto bei Ihnen.
+
+- **Banküberweisung** (`transfer`, ARS). Der Zahler gibt seine CUIT/CUIL oder DNI ein und erhält einen Alias, eine
+  CVU und den genauen Betrag, den er von einem Konto auf seinen eigenen Namen senden soll. Details unten.
+- **Eine andere lokale Methode** (`p2p`). Die Seite öffnet das gehostete Fenster des Marktplatzes in einem neuen Tab, in dem
+  der Zahler seine Identität verifiziert und einen P2P-Verkäufer bezahlt, der den Token an Ihre Adresse liefert.
+- **Eine Überweisung an eine verifizierte Person, innerhalb der Seite.** Ist `p2pDirect` der Abrechnung `true` (ARS-
+  Abrechnungen), bleibt die Wahl `p2p` auf Ihrer Seite: Der Zahler verifiziert einmal seine E-Mail-Adresse, sein Telefon und seinen Ausweis,
+  wählt das Bankkonto, von dem er zahlt, und überweist den genauen Betrag an einen verifizierten Verkäufer. Die
+  Abrechnung zeigt `processing`, sobald der Zahler sagt, dass er überwiesen hat, und `paid`, wenn der Verkäufer liefert.
+  Wird der Auftrag storniert, öffnet sich die Abrechnung wieder; wird er angefochten, bleibt sie `processing`; antwortet
+  innerhalb eines Tages nach seiner Fälligkeit niemand, öffnet sie sich wieder. Ein Zahler hat höchstens zwei Zahlungen
+  gleichzeitig laufen.
+
+## Banküberweisungen akzeptieren [#accept-bank-transfers]
+
+Banküberweisungen werden auf ein Konto auf Ihren eigenen Namen gezahlt. Eröffnen Sie es einmal pro Umgebung:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/onramp/transfer/account \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "person",
+    "name": "Juan Pérez",
+    "taxId": "20-12345678-6",
+    "email": "juan@example.com",
+    "address": "Av. Corrientes 1234",
+    "dateOfBirth": "1990-01-15"
+  }'
+```
+
+`taxId` ist die CUIT/CUIL (11 Ziffern mit gültiger Prüfziffer); ein Unternehmen gibt seine CUIT an, die mit
+30, 33 oder 34 beginnt. Eine Person sendet außerdem `dateOfBirth`. `phone`, `city` und `postalCode` sind optional.
+Nur der Name, der Typ und die letzten drei Ziffern der Steuernummer werden gespeichert.
+
+| `status` | Bedeutung |
+| --- | --- |
+| `none` | Noch kein Konto. |
+| `pending` | Schließen Sie die Verifizierung unter `verificationUrl` ab. |
+| `in_review` | Der Partner für Banküberweisungen prüft es. |
+| `approved` | Abrechnungen können per Überweisung an seinen `alias` und seine `cvu` bezahlt werden. |
+| `rejected` | Siehe `reason`; eröffnen Sie es mit korrigierten Angaben erneut. |
+
+Lesen Sie es mit `GET /v1/onramp/transfer/account`. Sobald es freigegeben ist, bietet eine Abrechnung `transfer` an, wenn
+sie in ARS ist, ihr Betrag innerhalb der Limits für Banküberweisungen liegt und ihr Token einer ist, den die Schiene liefert:
+im Mainnet USDC oder USDT auf Ethereum, Polygon oder Base oder USDT auf der BNB Chain.
+
+**Wie eine Überweisung zugeordnet wird.** Das Dokument des Zahlers identifiziert die Überweisung. Eine Einzahlung begleicht die offene
+Überweisung desselben Zahlers, beim selben Händler, die genau ihren Betrag verlangt. Hat derselbe
+Zahler bei Ihnen zwei offene Abrechnungen über denselben Betrag, verlangt die zweite Überweisung einige Cent
+mehr, weisen Sie die Zahler daher an, den angezeigten genauen Betrag zu senden. Eine Überweisung wird noch bis zu 24 Stunden nach
+ihrem Ablauf zugeordnet. Eine größere Einzahlung begleicht eine Überweisung nur, wenn dieser Zahler bei Ihnen genau eine offene Überweisung hat,
+und sie wird vollständig umgewandelt. Eine Einzahlung, die nichts zuordnet (ein anderes Dokument, ein zu geringer Betrag), wird nicht
+umgewandelt, und Cosmos Pay erstattet sie zurück. Die Abrechnung zeigt `processing` ab der Einzahlung, bis der Token
+geliefert ist, dann `paid` mit `paidMethod: "transfer"`.
+
+## Mit P2P-Sitzungen kaufen und verkaufen [#buy-and-sell-with-p2p-sessions]
+
+Eine **Sitzung** ist ein Kauf oder Verkauf im gehosteten Fenster des Marktplatzes. Beide Seiten nehmen denselben
+Auftrag entgegen: `currency`, `paymentMethod` (aus dem Markt), `chainId`, `token`, `amount` und `address`.
+
+| Seite | `amount` | `address` |
+| --- | --- | --- |
+| Kauf (`/v1/onramp/p2p`) | Gezahltes lokales Geld, höchstens zwei Nachkommastellen. | Wohin der Token geliefert wird. Im Fenster festgelegt. |
+| Verkauf (`/v1/offramp/p2p`) | Verkaufter Token, bis zu seinen Nachkommastellen, mindestens `minAmount` USD wert. | Das Konto, von dem er gesendet wird. Der Verkäufer verbindet dieses Wallet. |
+
+1. `POST .../p2p/quotes` liefert einen verbindlichen Preis: `amountIn`, `amountOut`, `minAmountOut`,
+   `exchangeRate`, die `fee` und `expiresAt`. Es wird nichts gespeichert.
+2. `POST .../p2p/sessions` erfasst den Auftrag und liefert `widgetUrl`. Öffnen Sie sie in einem neuen Tab oder Fenster,
+   nicht in einem iframe.
+3. `GET .../p2p/sessions/{id}` liefert die Sitzung mit dem letzten `status` des Marktplatzes (`REQUESTED`,
+   `ACCEPTED`, `FIAT_PAID`, `FIAT_RECEIVED`, `COMPLETED`, `CANCELLED`, `DISPUTED` und weitere); er ist
+   `null`, bis der Marktplatz einen meldet.
+
+## Fehler [#errors]
+
+| Status und `code` | Wann |
+| --- | --- |
+| `400 validation_failed` | Der Auftrag oder die Abrechnung passt nicht zum Markt (Währung, Methode, Chain, Token, Nachkommastellen oder Minimum), mit dem Grund. |
+| `400 invalid_tax_id` | Die CUIT/CUIL lässt sich nicht verifizieren oder passt nicht zum Kontotyp. |
+| `403 account_required` | Der gemeinsame öffentliche Schlüssel kann kein Konto für Banküberweisungen halten. |
+| `404 not_found` | Der Datensatz gehört nicht Ihnen, liegt im anderen Netzwerk oder gehört zur anderen Seite. |
+| `409 request_closed` | Die Abrechnung ist nicht `open`. |
+| `409 account_exists` | Ein Konto für Banküberweisungen existiert und ist nicht abgelehnt. |
+| `429 rate_limited` | Ein Budget unten wurde überschritten; warten Sie auf `Retry-After`. |
+| `503 misconfigured` | Verbindliche Angebote sind in dieser Bereitstellung nicht verfügbar. Markt und Sitzungen funktionieren weiterhin. |
+| `503 transfer_unavailable` | Konten für Banküberweisungen können derzeit nicht eröffnet werden. |
+
+## Limits [#limits]
+
+| Was | Limit |
+| --- | --- |
+| Erstellte Abrechnungen | 20 pro Minute |
+| Angebote | 30 pro Minute je Seite |
+| Sitzungen | 20 pro Minute je Seite |
+| Konto für Banküberweisungen | 5 Anfragen pro Minute |
+| Token-Seiten | `take` bis 200; Datensatzlisten bis 100 |
+
+## Nächste Schritte [#next-steps]
+
+<Cards>
+  <Card title="API-Referenz für den P2P-On-Ramp" href="/api/p2p-onramp" description="Markt, Token, Angebote, Sitzungen und Abrechnungen." />
+  <Card title="API-Referenz für Banküberweisungen" href="/api/bank-transfers" description="Eröffnen und lesen Sie Ihr Konto für Banküberweisungen." />
+  <Card title="Routen für den Zahler" href="/api/fiat-charges" description="Die schlüssellosen Routen, die die Seite des Zahlers aufruft." />
+  <Card title="Lokale Zahlungen" href="/guides/local-payments" description="Ramps, QR-Zahlungen und lokale Konten für eine verifizierte Person." />
+</Cards>

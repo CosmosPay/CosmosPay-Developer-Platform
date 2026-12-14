@@ -1,0 +1,307 @@
+---
+title: Accept a payment
+description: Create a payment link on any network Cosmos Pay works with, let the payer pay from a wallet or the hosted checkout, and confirm it on your server.
+---
+
+A **payment intent** is one payment you expect to receive at an address you control. Most intents are
+**payment links**: you create one with your API key, send the payer its link, QR code or hosted
+checkout page, and Cosmos Pay watches the network, settles the intent when the money lands and sends
+you a webhook.
+
+Use a payment link for an invoice, an order, a donation or any one-off charge. If you want a purchase
+with your own order reference and return URLs, use a [checkout session](/guides/checkout-sessions),
+which creates a payment link for you.
+
+## Before you start
+
+- An [API key](/api-keys) with `payments:write` and `payments:read`. A `dv_` key works on the test
+  networks and a `prod_` key on mainnet: you never choose the tier in the request.
+- An address that receives the payment, on the network you will be paid on.
+- No code at all: the dashboard creates the same links under **Payment links → Create payment link**.
+
+## Pay links and transactions
+
+| Kind | Create with | Use it when | What you get |
+| :--- | :--- | :--- | :--- |
+| `PAY` | `POST /v1/payment-intents/pay` | You do not know who pays | A payment link (`uri`) and its QR code (`qr`) any wallet can pay |
+| `TX` | `POST /v1/payment-intents/tx` | You know the payer's Stellar account (`source`) | An unsigned transaction (`xdr`), its `web+stellar:tx` link and QR, for that account to sign |
+
+`TX` intents exist only on Stellar, where a payer can be handed a transaction to sign. The rest of
+this guide is about `PAY` intents.
+
+## Choose the network
+
+Pass `chain` to say where you are paid; leave it out for Stellar. Before you offer a network, read the
+catalog, which answers every network a link can settle on for **your** key:
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/payment-intents/networks \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+| Field | Meaning |
+| :--- | :--- |
+| `id` | The value to send as `chain` (`base`, `tron`, `btc`, `solana`, and so on) |
+| `name` | The network's name |
+| `network` | `public` (mainnet) or `testnet`, the tier your key reaches |
+| `settlesThroughDeposits` | `true` when the payer pays through a deposit address made for each payment |
+| `available` | Whether you can create a link there with this key; `reason` says why not |
+| `asset` | On the test networks, the one test stablecoin a deposit-paid link is in; `null` where any asset goes |
+
+How the payer pays depends on the network:
+
+- **Wallet links.** On Stellar, Solana, Monad and Arc, `uri` is a link the payer's wallet opens: SEP-7
+  (`web+stellar:pay`) on Stellar, Solana Pay on Solana and EIP-681 on Monad and Arc. Monad and Arc
+  links pay an address made for that intent (`chainReference`), which forwards the payment to you
+  less the forwarding cost in `networkFee`. A Monad link without such an address needs an `amount`,
+  because the amount is how the payment is recognized.
+- **Hosted checkout and deposit addresses.** On every other network, `uri` is the hosted checkout
+  `https://payments.cosmospay.lat/{id}`. The payer picks the network and token they pay with, gets a
+  deposit address made for that payment, and you receive exactly the link's amount, in its asset, on
+  the link's network. With a `dv_` key this works on the networks the catalog marks `available`, in
+  their test stablecoin, with no commission.
+- **Paying a wallet link from another network.** A mainnet link on Stellar, Solana or Monad with no
+  merchant fee can be paid from another network too, with or without an amount, through its hosted
+  checkout (not a Monad link recognized by its amount). The link's public read
+  (`GET /v1/payment-links/{id}`) answers `crossChainPayment: true` when it can. Arc links are paid
+  on Arc only.
+
+When someone pays from another network, Cosmos Pay's commission (`feeBps` and `feeAmount` on the
+deposit) is inside what the payer sends. You still receive the full amount.
+
+## Create a payment link
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/payment-intents/pay \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "chain": "base",
+    "destination": "0x...",
+    "amount": "25",
+    "assetCode": "USDC",
+    "memo": "1001",
+    "msg": "Order #1001",
+    "checkoutTheme": "ticket"
+  }'
+```
+
+```ts
+// The SDK's createPay covers Stellar, Solana, Monad and Arc links.
+const intent = await client.paymentIntents.createPay({
+  chain: 'solana',
+  destination: '7xKX...',
+  amount: '25',
+  assetCode: 'USDC',
+  assetIssuer: 'EPjF...Dt1v',
+  memo: '1001',
+});
+console.log(intent.uri, intent.qr);
+```
+
+| Field | Required | Notes |
+| :--- | :--- | :--- |
+| `chain` | No | A network `id` from the catalog. Default `stellar` |
+| `destination` | Yes | Your address on that network, in its own format (`G...`, base58, `0x...`, `bc1...`, `T...`) |
+| `amount` | No | What you receive, in the asset's units. At most 7 decimals on Stellar, the asset's own decimals elsewhere. Leave it out for an open amount |
+| `assetCode`, `assetIssuer` | No | The token you receive. Leave both out for the network's coin. `assetIssuer` is the Stellar issuer, the Solana mint, the ERC-20 contract, or on other networks the `contract` that `GET /v1/cross-chain-swaps/assets` lists |
+| `memo` | No | A numeric MEMO_ID, generated when you omit it. It is the idempotency key (see below) |
+| `msg` | No | Up to 300 characters shown in the wallet on Stellar and Solana, and on the hosted checkout elsewhere. Not shown on Monad or Arc |
+| `callback` | No | SEP-7 callback URL, Stellar only |
+| `checkoutTheme` | No | Design of the hosted checkout: `classic` (default), `split`, `ticket` or `card` |
+| `merchantFee` | No | Your own fee on the payment, see [Merchant fee](#merchant-fee) |
+| `depositLimits` | No | Limits on payments from another network, see [Limits](#limits) |
+
+The response is the intent, with `status: "PENDING"`, the `uri` to show, `qr` (a PNG data URL of
+`uri`) and `expiresAt`. It fires `PAYMENT_INTENT_CREATED`.
+
+**Idempotency.** The `memo` identifies the intent. Sending the same `memo` with the same terms returns
+the stored intent instead of a new one, so a retry is safe. The same `memo` with other terms is
+`409 idempotency_conflict`. Derive the memo from your order number to make retries safe.
+
+**Open amount.** Leave `amount` out and the payer types what they pay (donations, tips). `amount` is
+then `null` on the intent. A merchant fee needs an amount.
+
+**Expiry.** Every intent gets an `expiresAt` when it is created; read it from the response. An intent
+nobody paid by then moves to `EXPIRED`.
+
+## Send the payer to pay
+
+- **Hosted checkout.** Every link has a page at `https://payments.cosmospay.lat/{id}`, in seven
+  languages and the design you chose. Send the payer there, or open it from your site with the
+  [pay button or embedded checkout](/embed).
+- **Your own page.** Show `uri` as a link or button and `qr` as an image. In the browser, the
+  [web client](/sdk/web/web-client) pays a Stellar link from the payer's wallet and returns the
+  transaction hash.
+- **Track the checkout.** While the hosted checkout is open, the intent reports `checkoutSeenAt`,
+  `checkoutWalletAt`, `checkoutWalletClosedAt` and `checkoutSentAt`. They are informational: only
+  the network changes the status.
+
+## Merchant fee
+
+`merchantFee` charges your own fee on a payment, paid to another wallet of yours. It needs an
+`amount`.
+
+| Field | Meaning |
+| :--- | :--- |
+| `bps` | The percentage part in basis points (150 = 1.5%), at most 1000 (10%) |
+| `fixed` | A fixed part in the payment's asset, added to the percentage |
+| `wallet` | Where the fee goes, never `destination` (see below for the account it must be) |
+| `paidBy` | `recipient` (default): taken from `amount`. `payer`: added on top |
+
+At least one of `bps` and `fixed` must be above zero. How the fee is paid changes with the network:
+
+- **Stellar:** `wallet` is a Stellar account that can receive the asset. `uri` becomes the hosted
+  checkout, which asks for the payer's account and builds one transaction with both payments.
+- **Solana:** `wallet` is a Solana account. `uri` is a Solana Pay transaction request.
+- **Monad and Arc:** `wallet` is a `0x...` address. The intent's own address pays the fee; a Monad
+  link without one answers `merchant_fee_unsupported`.
+- **The networks paid through deposit addresses:** `wallet` is an EVM address (`0x...`) or a NEAR
+  account, and each deposit pays the fee as part of the payment from the other network. Test keys
+  refuse it (`merchant_fee_unsupported`).
+
+A Stellar, Solana or Monad link with a merchant fee cannot be paid from another network.
+
+## Statuses
+
+| Status | Meaning | Final |
+| :--- | :--- | :--- |
+| `PENDING` | Created, waiting for the payment | No |
+| `SUBMITTED` | Reported as sent with `PATCH`, waiting for the network | No |
+| `SUCCEEDED` | The payment was verified on-chain | Yes |
+| `FAILED` | A failed transaction carrying the intent's memo or reference was checked (Stellar, Solana), or you set it with `PATCH` | Yes |
+| `CANCELLED` | You cancelled it | Yes |
+| `EXPIRED` | Nobody paid it by `expiresAt` | No, see below |
+
+`PENDING` can move to any other status and `SUBMITTED` to any but `PENDING`. **`EXPIRED` is not
+final:** a payment verified after the expiry, by the network watcher, by `validate` or through a
+deposit address, still moves it to `SUCCEEDED` and fires `PAYMENT_INTENT_SUCCEEDED`. Always handle
+a success that arrives after an expiry.
+
+`GET /v1/payment-intents/{id}/transitions` lists every status change, oldest first, with
+`fromStatus`, `toStatus`, `txHash`, `reason` and the `actor` (`api`, `validate`, `observer` or `system`).
+
+## Validate, update and cancel
+
+You do not need to report payments: Cosmos Pay finds them on the network. If your page already has the
+transaction (for example from the web client), `validate` settles the intent at once:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/payment-intents/$ID/validate \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "txHash": "3389e9f0d6b3e3f1c2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9" }'
+```
+
+It checks that the transaction succeeded and pays this intent (destination, asset, amount, memo or
+reference, age) and answers `{ valid, status, reason, paymentIntent }`. A mismatch answers
+`valid: false` with a `reason` and leaves the status as it was. One transaction settles at most one
+intent. On the networks paid through deposit addresses there is nothing to validate: the deposit settles the link.
+With the SDK: `await intent.validate(txHash)`.
+
+`PATCH /v1/payment-intents/{id}` changes `reference` (your own id, up to 255 characters, never shown
+to the payer), `checkoutTheme` and `depositLimits` in any status. It also sets `status`: `CANCELLED`
+to cancel an unpaid intent (`intent.cancel()` in the SDK), or `SUCCEEDED` with a `txHash`, which is
+checked on-chain like `validate`. `DELETE /v1/payment-intents/{id}` removes an intent in any status
+but `SUCCEEDED`.
+
+## Payments from another network
+
+`GET /v1/payment-intents/{id}/deposits` lists, newest first and at most 50, every deposit address
+made for a payer of the link: `originChain`, `originAsset`, `amountIn` (what the payer sends,
+commission included), `amountOut` (exactly the link's amount), `refundTo` and `status`. When a
+deposit settles the intent, `paidFrom` on the intent names it and `txHash` is the payout to you.
+
+| Deposit status | Meaning |
+| :--- | :--- |
+| `AWAITING_DEPOSIT` | Nothing arrived yet |
+| `DEPOSIT_DETECTED`, `PROCESSING` | The payment is on its way |
+| `INCOMPLETE_DEPOSIT` | Less than `minAmountIn` arrived; the rest must follow before `expiresAt` |
+| `SUCCEEDED` | You were paid and the link settled |
+| `REFUNDED`, `FAILED` | The deposit goes back to `refundTo`; the link can be paid again |
+| `EXPIRED` | Nothing arrived in time; a later deposit is refunded |
+
+Routes have minimum amounts of their own. `GET /v1/payment-intents/{id}/route-check` runs one dry
+quote per main origin (USDC and USDT on the networks most payers hold them on, and Bitcoin) and
+answers `{ chain, asset, available, reason, amount }` for each. Nothing blocks the link: the hosted
+checkout disables the origins that cannot pay. The list is empty for an open amount or a link that
+cannot be paid from another network.
+
+## Payer emails and receipts
+
+The hosted checkout asks the payer for an email before it shows how to pay. When the payment
+succeeds, Cosmos Pay emails them a receipt in the checkout's language. The intent shows where it went
+(`receiptTo`, `receiptSentAt`) or when it was decided that none goes out (`receiptSkippedAt`: no
+email, or several payers gave one and none could be matched to the payment).
+
+`GET /v1/payment-intents/{id}/payer-emails` lists, newest first and at most 50, every email given
+(`email`, `lang`, `sentAt`, `recordedAt`). Nobody verifies these addresses: anyone holding the link can
+type any email, so treat them as contact hints, not identity.
+
+## Webhooks
+
+| Event | When |
+| :--- | :--- |
+| `PAYMENT_INTENT_CREATED` | The intent was created |
+| `PAYMENT_INTENT_UPDATED` | A `PATCH` that set no final status, and the moves to `SUBMITTED` and `EXPIRED` |
+| `PAYMENT_INTENT_SUCCEEDED` | The payment settled, including a late payment on an `EXPIRED` intent |
+| `PAYMENT_INTENT_FAILED` | The intent failed |
+| `PAYMENT_INTENT_CANCELLED` | You cancelled it |
+| `PAYMENT_INTENT_DELETED` | You deleted it |
+
+Each delivery is `{ id, type, createdAt, data }` with the intent in `data`, signed with your
+endpoint's secret. See [Webhooks](/sdk/server/webhooks) to register an endpoint and verify signatures.
+
+## Confirm a payment on your server
+
+1. Mark the order paid from the `PAYMENT_INTENT_SUCCEEDED` webhook, after verifying its signature.
+   Use the event `id` to ignore a repeated delivery.
+2. Check that `data.amount`, `data.asset` and `data.destination` are what you asked for, and match the
+   intent `id` (or your `reference`) to your order.
+3. If you missed a webhook, read `GET /v1/payment-intents/{id}` (`client.paymentIntents.fetch(id)`);
+   `status` is the source of truth.
+
+<Callout type="warn" title="Never trust the browser">
+The pay button and embedded checkout fire events in the page, and a payer can change the page. Use
+them to update what the payer sees, and release goods only on what your server reads from Cosmos Pay.
+</Callout>
+
+## Errors
+
+| Code | Status | Cause |
+| :--- | :--- | :--- |
+| `validation_failed` | 400 | A bad field, a field the network does not take (`callback` off Stellar), or a missing required `amount` |
+| `invalid_amount` | 400 | More decimals than the asset has, or not above zero |
+| `invalid_memo` | 400 | `memo` is not a numeric MEMO_ID |
+| `network_unsupported` | 400 | The network is not available for your key; read the catalog |
+| `asset_unsupported` | 400 | The asset is not traded on that network (on a test network: not its test stablecoin) |
+| `merchant_fee_unsupported` | 400 | A merchant fee where the network does not take one |
+| `transaction_rejected` | 400 | `PATCH` to `SUCCEEDED` with a transaction the network does not confirm |
+| `invalid_state_transition` | 400 | A status change the lifecycle does not allow, or deleting a paid intent |
+| `idempotency_conflict` | 409 | The `memo` is taken by an intent with other terms, or the `txHash` is on another of your intents |
+| `transaction_already_settled` | 409 | The transaction already settled another intent |
+| `provider_unavailable` | 503 | A network node or the cross-chain route is unavailable; retry |
+
+## Limits
+
+| What | Limit |
+| :--- | :--- |
+| Creating intents (`/pay` and `/tx` together) | 30 a minute per key and client address |
+| Public link read (`GET /v1/payment-links/{id}`) | 60 a minute per client address |
+| `route-check` | 30 a minute per key and client address |
+| Open deposit addresses per payer on one link | 2 by default, up to 10 with `depositLimits.perPayer` (`409 operation_in_flight` past it) |
+| New deposit addresses per link | 20 every 5 minutes by default, up to 200 with `depositLimits.perWindow` (`429` with `Retry-After` past it) |
+| Receipts | 10 a day per email address and 1,000 a day per merchant; extra receipts wait and go out later |
+| List page size | `take` up to 100 (default 20) |
+
+`depositLimits` can only raise the defaults, never lower them. Raise them for a link many people pay
+at once, such as an event or a kiosk.
+
+## Next steps
+
+<Cards>
+  <Card title="Embed a pay button or checkout" href="/embed" description="Take the payment on your own site with one script tag." />
+  <Card title="Checkout sessions" href="/guides/checkout-sessions" description="A purchase with your order reference, return URLs and one webhook." />
+  <Card title="Payment intents in the SDK" href="/sdk/server/payment-intents" description="client.paymentIntents: create, fetch, list, validate and cancel." />
+  <Card title="Payment intents API" href="/api/payment-intents" description="Every route and schema, with a request playground." />
+</Cards>

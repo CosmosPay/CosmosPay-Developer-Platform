@@ -1,9 +1,9 @@
 ---
 title: "ChainSwap"
-description: "A same-chain swap on Solana (built by Jupiter) or Monad (built by Kuru Flow), from client.swaps with chain: 'solana' | 'monad'."
+description: "A same-chain swap on Solana or Monad, from client.swaps with chain: 'solana' | 'monad'."
 ---
 
-A same-chain swap on Solana (built by Jupiter) or Monad (built by Kuru Flow), from `client.swaps` with `chain: 'solana' | 'monad'`. Non-custodial like a Stellar &#123;@link Swap&#125;: sign &#123;@link transaction&#125; in the wallet that owns &#123;@link source&#125;, then `await swap.submit({ signedTransaction })`. The server checks it is the transaction it built before broadcasting it. On Monad, when &#123;@link approval&#125; is set, send and confirm that `approve` call first.
+A same-chain swap on Solana or Monad, from `client.swaps` with `chain: 'solana' | 'monad'`. Non-custodial like a Stellar &#123;@link Swap&#125;: sign &#123;@link transaction&#125; in the wallet that owns &#123;@link source&#125;, then `await swap.submit({ signedTransaction })`. The server checks it is the transaction it built before broadcasting it. On Monad, when &#123;@link approval&#125; is set, send and confirm that `approve` call first.
 
 ## Constructor
 
@@ -204,10 +204,16 @@ get isStale(): boolean
 
 ### submit
 
-Relay the signed transaction. Mutates this instance from the refreshed swap in the outcome and returns the outcome.
+Relay the signed transaction (`{ signedTransaction }`), or, on Monad, report the one the wallet already sent (`{ txHash }`). Mutates this instance from the refreshed swap in the outcome and returns the outcome.
 
 ```ts
 submit(options: { signedTransaction: string
+```
+
+### member
+
+```ts
+} | { txHash: string
 ```
 
 ### member

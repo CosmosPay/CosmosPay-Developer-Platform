@@ -1,0 +1,70 @@
+---
+title: Tus propios clientes de Google y GitHub
+description: Muestra el nombre de tu app en las pantallas de consentimiento de Google y GitHub guardando tu propio cliente OAuth para cada uno, y vuelve al inicio de sesión de Cosmos Pay en cualquier momento.
+metaDescription: "Muestra el nombre de tu app en las pantallas de consentimiento con tu propio cliente OAuth por proveedor, y vuelve al inicio de sesión de Cosmos Pay."
+---
+
+De fábrica, tus usuarios inician sesión con Google y GitHub a través del **inicio de sesión de Cosmos Pay**: funciona
+sin nada que configurar, y la pantalla de consentimiento del proveedor nombra a Cosmos Pay. Para mostrar **el nombre
+y el logo de tu app** en la pantalla de Google o GitHub, crea un cliente OAuth en la consola de ese
+proveedor y guárdalo en tu app. Las cuentas de tus usuarios son las mismas en ambos casos: una
+cuenta es un email en tu app, sin importar qué cliente lo comprobó.
+
+X, Discord y el código por email siempre usan el inicio de sesión de Cosmos Pay.
+
+## Guardar un cliente en el panel [#save-a-client-in-the-dashboard]
+
+1. Abre **Auth** y luego tu app. La tabla **Google y GitHub** muestra el estado de cada método.
+2. Pulsa **Usar tu propio cliente** en Google o GitHub. El diálogo muestra la **URI de redirección** que
+   debes registrar, por ejemplo:
+
+   ```text
+   https://auth.cosmospay.lat/source/oauth/callback/wa-3f9a2c71d04e8b5a6c1f2e90-google
+   ```
+
+3. En la consola del proveedor, crea el cliente:
+   - **Google:** consola de Google Cloud, **APIs & Services → Credentials → Create credentials → OAuth
+     client ID**, tipo **Web application**. Agrega la URI de redirección en **Authorized redirect URIs**.
+     Tu pantalla de consentimiento OAuth muestra el nombre y el logo de la app que configures allí.
+   - **GitHub:** **Settings → Developer settings → OAuth Apps → New OAuth App**. Usa la URI de redirección
+     como **Authorization callback URL** y luego genera un client secret.
+4. Pega el **Client ID** y el **Secreto del cliente** y pulsa **Guardar cliente**.
+
+El secreto va al proveedor de inicio de sesión y el panel nunca lo almacena ni lo vuelve a mostrar. Para
+cambiar el cliente, pega ambos valores de nuevo.
+
+| Estado | Significado |
+| :--- | :--- |
+| **Inicio de sesión de Cosmos Pay** | El método está activado y usa el cliente de Cosmos Pay. |
+| **Tu cliente** | El método está activado y usa tu cliente. |
+| **Guardado, no está en el inicio de sesión** | Tu cliente está guardado, pero el método no es uno de los métodos de inicio de sesión de la app. Edita la app para activarlo. |
+| **Fuera del inicio de sesión** | El método está desactivado para esta app. |
+
+**Quitar cliente** devuelve el método al inicio de sesión de Cosmos Pay. Si la vista de la app indica que tus propios
+clientes no están disponibles en este despliegue, la app sigue usando el inicio de sesión de Cosmos Pay para Google
+y GitHub.
+
+## Con la API [#with-the-api]
+
+Con una clave que tenga `wallet-apps:write`:
+
+```bash
+curl -X PUT https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/$APP_ID/oauth/google \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "clientId": "1234567890-abc123.apps.googleusercontent.com", "clientSecret": "GOCSPX-..." }'
+```
+
+- `method` es `google` o `github`.
+- La lectura de la app (`GET /v1/wallet-apps/{id}`) lista `oauthClients`: para cada método su `clientId`
+  (o `null`), el `redirectUri` que debes registrar (conocido antes de guardar un cliente) y `updatedAt`.
+- `DELETE /v1/wallet-apps/{id}/oauth/{method}` elimina el cliente.
+- `502 provider_unavailable` significa que no se pudo contactar al proveedor de inicio de sesión: inténtalo de nuevo. Un
+  despliegue que no puede alojar clientes de apps responde `503 misconfigured` y un valor `null` en `redirectUri`.
+
+## Próximos pasos [#next-steps]
+
+<Cards>
+  <Card title="Construir el inicio de sesión" href="/auth/sign-in" description="Los botones provienen de los proveedores que tu app ofrece." />
+  <Card title="Crear una app" href="/auth/create-app" description="Activa y desactiva métodos de inicio de sesión." />
+</Cards>

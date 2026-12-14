@@ -1,0 +1,86 @@
+---
+title: Nutzer anmelden
+description: Geben Sie Ihren Nutzern eine Wallet und eine Anmeldung mit Google, GitHub, X, Discord oder einem E-Mail-Code, und erhalten Sie auf Ihrem Backend ein verifiziertes Identitätstoken.
+metaDescription: "Geben Sie Ihren Nutzern eine Wallet und die Anmeldung per Google, GitHub, X, Discord oder E-Mail-Code, und erhalten Sie ein verifiziertes Identitätstoken."
+---
+
+**Auth** lässt Ihre App ihre eigenen Nutzer mit einem Social-Konto oder einem per E-Mail gesendeten Code anmelden und gibt
+jedem von ihnen eine Wallet, ohne dass Sie einen Identity Provider betreiben oder die Schlüssel von irgendjemandem verwahren. Ihr
+Backend erhält ein signiertes **Identitätstoken**, das angibt, wer die Person ist (verifizierte E-Mail-Adresse,
+Name und Bild) und welche Wallets sie in Ihrer App besitzt.
+
+Sie registrieren Ihre App einmal im Dashboard (**Auth → Neue App**). Ihre Seiten rufen dann die Anmelderouten der
+Payments API mit dem gemeinsamen öffentlichen Schlüssel und Ihrer **App ID** auf, und Ihr Backend verifiziert die
+Tokens gegen den eigenen Schlüsselsatz Ihrer App.
+
+## Was Sie erhalten [#what-you-get]
+
+- **Föderierte Anmeldung, sofort einsatzbereit.** Ihre App aktiviert die gewünschten Methoden unter Google, GitHub,
+  X, Discord und einem per E-Mail gesendeten sechsstelligen Code. Social-Methoden laufen über die Anmeldung von Cosmos Pay,
+  ohne Einrichtung, und Ihre Seite zeigt genau die Methoden, die die API für Ihre App auflistet, sodass ein Button
+  nie zu einer Methode führt, die nicht angeboten wird. Um den Namen Ihrer eigenen App auf dem Einwilligungsbildschirm von Google oder GitHub anzuzeigen,
+  fügen Sie [Ihren eigenen OAuth-Client](/auth/oauth-clients) hinzu.
+- **Eine Wallet pro Nutzer, auf dessen Gerät erstellt.** Der Schlüssel wird in Ihrer Seite im Browser des Nutzers
+  erzeugt und erreicht Cosmos Pay nie. Sie wählen die Netzwerke, auf denen Ihre Nutzer Wallets haben:
+  Arc, Monad, Solana und Stellar.
+- **Cloud-Backup ohne Verwahrung.** Die Wallet kann als verschlüsselte Box gespeichert werden, die nur das Passwort oder der Passkey
+  des Nutzers öffnet. Cosmos Pay bewahrt die Box auf und kann sie nicht öffnen. Siehe
+  [Wallet-Backups](/auth/wallet-backups).
+- **Ein Identitätstoken für Ihr Backend.** Ein EdDSA-JWT (Ed25519), signiert mit Schlüsseln, die allein Ihrer App
+  gehören, eine Stunde gültig und von der Wallet des Nutzers ohne neue E-Mail erneuert. Siehe
+  [Identitätstokens](/auth/identity-tokens).
+- **Eine Nutzerliste.** Jede Person, die sich angemeldet hat, mit E-Mail, Anmeldemethode, Wallets und
+  letzter Aktivität, im Dashboard und über die API.
+
+## Zwei Arten von Wallet [#two-kinds-of-wallet]
+
+Sie wählen eine beim Erstellen der App. Sie lässt sich später nicht mehr ändern.
+
+| Wallet | `mode` | Was Ihre Nutzer erhalten |
+| :--- | :--- | :--- |
+| **Eine Wallet pro App** | `isolated` | Eine neue Wallet, die nur in Ihrer App existiert. Andere Apps sehen sie nie. Die Anmeldung läuft in Ihren eigenen Seiten. |
+| **Cosmos Pay Wallet** | `shared` | Die Cosmos Pay Wallet, die sie bereits haben, in jeder App dieselbe. Cosmos Pay genehmigt jede geteilte App, bevor sich jemand dort anmelden kann. |
+
+Entwickeln Sie mit **Eine Wallet pro App**: Das beschreiben diese Anleitungen. Eine geteilte App wird mit einer
+Anfrage erstellt, die Cosmos Pay prüft, und ihre Nutzer melden sich innerhalb der Cosmos Pay Wallet an, nie von
+Ihrer Seite aus. Das Dashboard kennzeichnet diese Option mit **Bald**, bis sie freigeschaltet wird.
+
+## Wie eine Anmeldung abläuft [#how-a-sign-in-works]
+
+| Schritt | Wer | Was passiert |
+| :--- | :--- | :--- |
+| 1 | Ihre Seite | Liest, welche Anmeldemethoden und Netzwerke Ihre App anbietet (`GET /v1/wallet/auth/providers`). |
+| 2 | Der Nutzer | Wählt ein Social-Konto (ein Popup zum Anbieter) oder gibt seine E-Mail-Adresse und den erhaltenen Code ein. |
+| 3 | Ihre Seite | Löst die Anmeldung ein und erhält ein kurzlebiges Sitzungstoken sowie alle Wallet-Backups, die der Nutzer bereits in Ihrer App hat. |
+| 4 | Ihre Seite | Erstellt die Wallet auf dem Gerät (oder öffnet das Backup des Nutzers), signiert damit eine feste Nachricht und ruft `finish` auf. |
+| 5 | Cosmos Pay | Antwortet mit der ID des Nutzers in Ihrer App und einem Identitätstoken. |
+| 6 | Ihr Backend | Verifiziert das Token gegen den Schlüsselsatz Ihrer App und startet seine eigene Sitzung. |
+
+Eine Person, die sich bei Ihrer App mit Google und später mit einem E-Mail-Code anmeldet, ist derselbe Nutzer: Ein
+Konto ist eine E-Mail-Adresse pro App. Eine Person, die bereits ein Konto hat und sich über einen Anbieter anmeldet,
+bestätigt zudem ihr Postfach mit einem per E-Mail gesendeten Code, denn ein Anbieter belegt, wer eingewilligt hat, nicht wer
+die Anmeldung geöffnet hat.
+
+<Callout title="Cosmos Pay hält nie einen Schlüssel">
+Der Schlüssel der Wallet wird auf dem Gerät des Nutzers erzeugt und dort aufbewahrt. Jede Anfrage, die ein Konto erstellt,
+eine Wallet anfügt, ein Backup speichert oder ein Token erneuert, wird mit diesem Schlüssel signiert. Cosmos Pay speichert die
+bestätigte E-Mail-Adresse, die Wallet-Adressen und, falls Sie es senden, ein verschlüsseltes Backup, das es nicht öffnen kann.
+</Callout>
+
+## Wo sich was befindet [#where-each-piece-lives]
+
+| Element | Wo |
+| :--- | :--- |
+| App ID (`app_…`) | Dashboard, Ansicht der App, **Integration**. Öffentlich: Ihre Seiten senden sie als `X-Cosmos-App`. Sie ist auch das `aud` Ihrer Tokens. |
+| Gemeinsamer öffentlicher Schlüssel | `GET /v1/public-key?env=prod` (oder `env=dev`). Öffentlich: Der Browser sendet ihn als API-Schlüssel. Legen Sie Ihren geheimen Schlüssel nie in eine Seite. |
+| Schlüsselsatz (JWKS) | Dashboard, **Integration**, oder `jwksUrl` der App. Ihr Backend liest ihn. |
+| Erlaubte Domains | Die Origins, von denen Ihre Seiten die Anmeldung aufrufen. Eine Anfrage von einem anderen Origin wird abgelehnt. |
+
+## Nächste Schritte [#next-steps]
+
+<Cards>
+  <Card title="App erstellen" href="/auth/create-app" description="Registrieren Sie die App und wählen Sie Wallet, Netzwerke, Anmeldemethoden und Domains." />
+  <Card title="Anmeldung bauen" href="/auth/sign-in" description="Der Browser-Ablauf Schritt für Schritt, mit vollständigem Code." />
+  <Card title="Identitätstokens verifizieren" href="/auth/identity-tokens" description="Prüfen Sie das Token auf Ihrem Backend und erneuern Sie es." />
+  <Card title="Wallet-Backups" href="/auth/wallet-backups" description="Speichern Sie die Wallet versiegelt und stellen Sie sie auf einem neuen Gerät wieder her." />
+</Cards>

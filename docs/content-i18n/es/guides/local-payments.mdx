@@ -1,0 +1,226 @@
+---
+title: Pagos locales
+description: Verifícate una vez, y luego compra y vende stablecoins por dinero local, paga códigos QR locales desde stablecoins y mantén cuentas bancarias locales en toda Latinoamérica.
+metaDescription: "Verifícate una vez, compra y vende stablecoins por dinero local, paga QR locales desde stablecoins y mantén cuentas bancarias locales en Latinoamérica."
+---
+
+Los pagos locales conectan tus stablecoins con el dinero local de Latinoamérica a través del socio regional
+de pagos. Una vez verificado, puedes **comprar y vender** USDC o USDT por pesos, reales y
+otras monedas, **pagar el código QR o la clave de pago de un comercio** con stablecoins, y **abrir una cuenta
+bancaria propia** en dinero local en la que cualquiera pueda depositar.
+
+Los pagos locales sirven a una sola persona: el titular de la cuenta de Cosmos Pay detrás de la clave de API. Úsalos
+para tu propia tesorería y tus propios pagos. Para incorporar a tus clientes a las rampas de fiat, consulta
+[Verificar clientes (KYC)](/guides/kyc); para cobrar a tus clientes en dinero local, consulta
+[Dinero local](/guides/local-money).
+
+<Callout title="Una persona por cuenta y entorno">
+Una clave `prod_` te verifica en producción del socio y una clave `dv_` en su sandbox; cada una
+tiene su propia verificación y sus propios registros. La clave pública compartida responde `403 account_required` en
+todas las rutas de esta guía.
+</Callout>
+
+## Antes de empezar [#before-you-start]
+
+| Qué | Alcances |
+| --- | --- |
+| Verificación, rampas y cuentas locales | `onramp:read` para leer, `onramp:write` para crear |
+| Pagos con QR | `offramp:read` para leer, `offramp:write` para previsualizar y pagar |
+
+## Paso 1: Verifica tu identidad [#step-1-verify-your-identity]
+
+Inicia la verificación con tu país, tu identificación fiscal y tu correo. `country` es uno de `AR`, `BO`, `BR`,
+`CL`, `CO`, `CR`, `GT`, `MX`, `PA`, `PE`, `PH` o `PY`; `taxId` es la identificación fiscal nacional de ese país (un
+CUIT/CUIL en Argentina, un CPF en Brasil).
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/local-payments/verification \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "country": "AR", "taxId": "20-12345678-6", "email": "ana@example.com" }'
+```
+
+`personalData` es opcional: tu nombre, sexo, ocupación, fecha de nacimiento, teléfono, nacionalidad, estado
+civil, domicilio y las declaraciones `isPep`, `isFep` e `isFacta`. En Argentina la mayor parte se lee
+de registros oficiales a partir de la identificación fiscal; en otros países el socio puede pedirla antes de que puedas operar.
+Declarar `isPep: true` es definitivo, y entonces se exige comprobante de fondos.
+
+El socio ejecuta las verificaciones y reporta cada una como una tarea. Consulta en qué punto estás con
+`GET /v1/local-payments/verification`:
+
+| `status` | Significado |
+| --- | --- |
+| `none` | No se inició ninguna verificación. |
+| `onboarding` | Quedan tareas obligatorias; consulta `pendingTasks`. |
+| `active` | Puedes operar. Las rampas, los pagos con QR y las cuentas locales requieren este estado. |
+| `inactive` | El socio te deshabilitó o, en el caso de una persona expuesta políticamente, hay documentación pendiente. |
+
+Cada entrada de `tasks` nombra el paso (como `email_validation`, `personal_data`,
+`terms_acceptance`, `identity_document`, `selfie` o `liveness`), si es `required`, y su
+`status`: `pending`, `in_progress`, `failed`, `completed` o `expired`.
+
+### Sube tu documento de identidad [#upload-your-identity-document]
+
+La tarea `identity_document` necesita ambos lados de tu documento. Pide un enlace de carga de un solo uso por
+lado y luego haz `PUT` del archivo a ese enlace en un máximo de 90 segundos. El archivo va directo al socio.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/local-payments/verification/documents \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "side": "FRONT", "fileName": "dni-front.jpg" }'
+```
+
+La respuesta es `{ side, method: "PUT", uploadUrl, expiresInSeconds: 90 }`. `fileName` termina en
+`.jpg`, `.jpeg`, `.png`, `.pdf`, `.heic` o `.webp`, según el archivo. Repite con `BACK`; un
+documento de una sola página, como un pasaporte, envía la misma imagen dos veces.
+
+## Comprar y vender stablecoins [#buy-and-sell-stablecoins]
+
+Una **rampa** es una compra o una venta que el socio ejecuta de principio a fin. Consulta antes el precio con
+`GET /v1/local-payments/ramps/quote?side=buy&asset=USDC&currency=ARS&amount=15000`. Responde
+`price` (dinero local por stablecoin, con tus comisiones una vez verificado), `fiatAmount`,
+`tokenAmount` y `at`. El precio es indicativo: la rampa vuelve a calcularlo cuando se ejecuta.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/local-payments/ramps \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: ramp-ord_1001" \
+  -d '{
+    "side": "buy",
+    "asset": "USDC",
+    "currency": "ARS",
+    "amount": "15000",
+    "network": "POLYGON",
+    "address": "0x..."
+  }'
+```
+
+- `currency` es `ARS`, `BRL`, `MXN`, `CLP`, `PEN` o `COP`.
+- `amount` es dinero local (como máximo 2 decimales) o, con `amountUnit: "token"`, la stablecoin (como
+  máximo 6 decimales).
+- Una **compra** entrega la stablecoin en `network` a `address`, normalmente tu propia billetera.
+- Una **venta** paga el dinero local a `payout`, tu propia cuenta: `payout.address` es un CBU, CVU o
+  alias (ARS), una clave PIX (BRL), una CLABE (MXN), un número de cuenta (CLP, PEN) o una clave Bre-B (COP).
+  El riel por defecto es el propio de la moneda; CLP además necesita `bankCode` y `accountType`. El socio
+  comprueba que la cuenta esté a tu nombre.
+- El mismo `Idempotency-Key` con los mismos términos devuelve la rampa que abrió; con otros términos es
+  `409 idempotency_conflict`.
+
+| `network` | Stablecoins | Ventas financiadas aquí |
+| --- | --- | --- |
+| `ETHEREUM`, `POLYGON`, `BINANCE` | USDC, USDT | Sí |
+| `BASE`, `ARBITRUM` | USDC | Sí |
+| `SOLANA` | USDC, USDT | Sí |
+| `TRON` | USDT | Sí |
+| `STELLAR` | USDC, USDT | Solo compras |
+
+El `deposit` de la rampa indica adónde enviar el dinero: `kind: "fiat"` es dinero local a una cuenta bancaria,
+alias o código de pago (`address`, `alias`), y `kind: "crypto"` es la stablecoin a tu dirección de depósito
+en `network`. Envía `amount` antes de `expiresAt` cuando se indica.
+
+| `status` | Significado |
+| --- | --- |
+| `creating` | Esperando la respuesta del socio. |
+| `awaiting_deposit` | Esperando tu dinero en `deposit`. |
+| `processing` | El dinero llegó; el pedido está en curso. |
+| `completed` | Entregado. |
+| `cancelled` | Detenido. El socio reembolsa el dinero que haya llegado. |
+
+`GET /v1/local-payments/ramps/{id}` actualiza una rampa abierta desde el socio (como máximo cada 15
+segundos); `GET /v1/local-payments/ramps` las lista tal como se almacenaron por última vez, de la más reciente a la más antigua. Si un paso falla,
+`errorCodes` trae los códigos del socio para soporte.
+
+## Pagar un código QR con stablecoins [#pay-a-qr-code-with-stablecoins]
+
+Paga el código QR local o la clave de pago de un comercio desde tus stablecoins: QR 3.0 en Argentina, PIX en
+Brasil, Bre-B en Colombia, Yape y Plin en Perú, y los códigos QR de Paraguay y Bolivia. Primero haz una
+previsualización: el socio decodifica el código y mantiene un precio hasta `expiresAt`.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/local-payments/qr-payments/preview \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "destination": "000201010212...", "asset": "USDT", "network": "POLYGON" }'
+```
+
+`destination` es el texto del QR tal como se escaneó, o una clave de pago (una clave PIX, una clave Bre-B, un
+teléfono peruano, un alias paraguayo). Envía `amount` en dinero local para un QR o una clave sin monto propio,
+`country` para una clave Bre-B de correo (`CO`) o un alias paraguayo de CI, RUC o correo (`PY`), y
+`phoneNetwork` (`YAPE` o `PLIN`) para un teléfono peruano. `network` es cualquier red en la que se financie una venta.
+
+La previsualización muestra al comercio (`recipient.name`), lo que recibe (`localAmount` en
+`localCurrency`) y lo que cuesta (`assetAmount`). Muéstrala y luego págala una sola vez con
+`POST /v1/local-payments/qr-payments/{id}/pay`; si la llamas de nuevo, devuelve el pago tal como está.
+Cuando el pago aparece como `awaiting_deposit`, envía `deposit.amount` de la stablecoin a
+`deposit.address` en `deposit.network`.
+
+| `status` | Significado |
+| --- | --- |
+| `previewed` | Con precio, todavía sin pagar. Pasa a `expired` después de `expiresAt`: vuelve a previsualizarlo. |
+| `creating`, `processing` | El socio está pagando al comercio. |
+| `awaiting_deposit` | Envía la stablecoin a `deposit`. |
+| `completed` | Se pagó al comercio. |
+| `cancelled` | Detenido o reembolsado por completo. Un reembolso parcial aparece en `refundedAmount`. |
+
+## Abrir una cuenta local [#open-a-local-account]
+
+Abre una cuenta bancaria propia en dinero local en la que cualquiera pueda depositar desde un banco o una
+aplicación de pagos: un CVU (`ARS`), una clave PIX (`BRL`), una CLABE (`MXN`) o una clave Bre-B (`COP`).
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/local-payments/accounts \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "currency": "ARS" }'
+```
+
+Tienes una cuenta por moneda: si la pides de nuevo, devuelve la existente, y una `failed` se abre otra vez. Empieza
+`pending` mientras el banco la registra, luego pasa a `active`, y aparece `details` con su
+`address` (el CVU, la clave PIX, la CLABE o la clave Bre-B), `alias` y, en Brasil, un `qrCode` PIX estático.
+`GET /v1/local-payments/accounts/{id}` actualiza una cuenta pendiente; `GET .../{id}/transfers` lista el
+dinero que entró y salió (`direction` `deposit` o `withdrawal`, `amount`, `filledAmount` tras las devoluciones,
+y los últimos cuatro caracteres de la otra cuenta).
+
+## Qué conserva Cosmos Pay [#what-cosmos-pay-keeps]
+
+Tu identificación fiscal, correo, datos personales y documentos van al socio y a ningún otro lugar. Cosmos Pay conserva
+tu estado y tus tareas, tu país y los últimos tres dígitos de tu identificación fiscal, los últimos cuatro
+caracteres de las cuentas de pago, y solo un hash de cada QR o clave de pago.
+
+## Errores [#errors]
+
+| Estado y `code` | Cuándo |
+| --- | --- |
+| `400 identity_refused` | El socio no puede verificar a la persona. |
+| `400 payment_destination_invalid` | El QR o la clave de pago no se pueden pagar. |
+| `400 provider_error` | El socio rechazó la solicitud. |
+| `403 account_required` | Se usó la clave pública compartida. |
+| `409 verification_exists` | Ya iniciaste una verificación en este entorno. |
+| `409 identity_in_use` | La identificación fiscal o el correo están verificados con otra cuenta. |
+| `409 verification_required` | La verificación todavía no está `active`. |
+| `409 idempotency_conflict` | El `Idempotency-Key` se usó con otros términos. |
+| `409 payment_lock_expired` | La previsualización venció antes de pagarse. Vuelve a previsualizarla. |
+| `409 local_account_exists` | Tienes una cuenta en esta moneda fuera de esta cuenta de Cosmos Pay. |
+| `422 amount_required` | El QR o la clave no tiene un monto propio: envía `amount`. |
+| `503 local_payments_unavailable` | Los pagos locales no se pueden atender en este momento. Reintenta más tarde. |
+
+## Límites [#limits]
+
+| Qué | Límite |
+| --- | --- |
+| Iniciar una verificación, abrir una cuenta local | 5 por minuto cada uno |
+| Enlaces de carga de documentos | 10 por minuto |
+| Cotizaciones de rampas | 60 por minuto |
+| Abrir una rampa, pagar un QR | 10 por minuto cada uno |
+| Previsualizaciones de QR | 20 por minuto |
+
+## Próximos pasos [#next-steps]
+
+<Cards>
+  <Card title="Referencia de la API de pagos locales" href="/api/local-payments" description="Todas las rutas, con su esquema completo." />
+  <Card title="Dinero local" href="/guides/local-money" description="Cobra a tus clientes en dinero local con un QR." />
+  <Card title="On-ramp y off-ramp" href="/guides/fiat-ramps" description="Rampas de fiat para tus clientes verificados." />
+  <Card title="Claves de API" href="/api-keys" description="Crea una clave con los alcances que necesitan los pagos locales." />
+</Cards>

@@ -1,0 +1,208 @@
+---
+title: Pools de liquidez
+description: Permite que tus usuarios depositen y retiren de los pools de liquidez de Stellar, con transacciones que firman en su propia billetera.
+---
+
+Stellar tiene pools de liquidez integrados en el ledger: cada pool contiene dos activos, y las cuentas que
+depositan en él reciben **participaciones del pool** y ganan parte de la comisión de trading. Cosmos Pay te permite explorar
+esos pools, leer las posiciones de cualquier cuenta y construir depósitos y retiros para que tus usuarios los firmen.
+
+Cosmos Pay nunca retiene los fondos ni una clave. Construye la transacción, tu usuario la firma en cualquier
+billetera de Stellar, y Cosmos Pay retransmite solo esa transacción, tras comprobar que es exactamente la que
+construyó.
+
+## Antes de empezar [#before-you-start]
+
+- Una [clave de API](/api-keys) con `liquidity:read` y `liquidity:write` (también se aceptan las claves que tienen `swaps:read` y
+  `swaps:write`).
+- La clave elige la red: una clave `dv_` funciona en Stellar testnet, una clave `prod_` en mainnet.
+- La [clave pública compartida](/api/public-key) puede explorar pools, leer posiciones, construir operaciones y
+  enviarlas, pero no listar ni leer operaciones.
+- Sin código: el panel tiene los mismos flujos en **Liquidez**.
+
+## Encontrar un pool [#find-a-pool]
+
+```bash
+curl "https://api.cosmospay.lat/cosmos-api/v1/liquidity-pools?assetACode=XLM&assetBCode=USDC&assetBIssuer=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN" \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```ts
+import { Client } from '@cosmosapp/pay_sdk';
+
+const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
+
+const { items, cursor } = await client.liquidity.browse({
+  assetACode: 'XLM',
+  assetBCode: 'USDC',
+  assetBIssuer: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
+});
+```
+
+Filtra por un activo, por un par (`assetACode` / `assetAIssuer`, `assetBCode` / `assetBIssuer`; `XLM`
+o `native` para lumens) o por una `account` que tenga participaciones. Las páginas siguen el cursor del ledger:
+`limit` (por defecto 20, hasta 100) por página, y el `cursor` de la respuesta obtiene la siguiente (`null` en
+la última página).
+
+Cada pool tiene su `id` (64 caracteres hexadecimales en minúscula), `feeBp` (la comisión de trading en puntos básicos),
+`totalTrustlines`, `totalShares` y `reserves` (`asset`, `issuer`, `amount`). Lee un pool con
+`GET /v1/liquidity-pools/{poolId}`.
+
+## Leer posiciones [#read-positions]
+
+`GET /v1/liquidity-pools/positions?account=G...` lee del ledger las participaciones de una cuenta: para
+cada pool, `shares`, `totalShares`, `shareOfPoolBps`, las `reserves` del pool y `redeemable`, lo que
+valen las participaciones al canjearse con las reservas actuales. Se puede leer cualquier cuenta y no se almacena nada.
+
+```ts
+const positions = await client.liquidity.positions('G...');
+```
+
+## Depositar [#deposit]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/liquidity-pools/deposit \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Idempotency-Key: lp-ord_1001" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source": "G...",
+    "assetACode": "XLM",
+    "assetBCode": "USDC",
+    "assetBIssuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    "maxAmountA": "100",
+    "slippageBps": 50
+  }'
+```
+
+```ts
+const op = await client.liquidity.deposit({
+  source: 'G...',
+  assetACode: 'XLM',
+  assetBCode: 'USDC',
+  assetBIssuer: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
+  maxAmountA: '100',
+  idempotencyKey: 'lp-ord_1001',
+});
+```
+
+| Campo | Significado |
+| :--- | :--- |
+| `source` | La cuenta que fondea el depósito y lo firma |
+| `assetACode`, `assetAIssuer`, `assetBCode`, `assetBIssuer` | El par. Un código omitido significa XLM. El par nombra exactamente un pool |
+| `maxAmountA` | Lo máximo que se deposita del primer activo (hasta 7 decimales) |
+| `maxAmountB` | Lo máximo del segundo activo. Omítelo para igualar la proporción actual del pool; un pool nuevo o vacío lo necesita, porque el depósito fija el precio |
+| `slippageBps` | Cuánto puede moverse el precio antes de que falle el depósito. Por defecto 50 (0,5 %); por encima de 500 es `400 slippage_exceeded` |
+| `memo` | Un memo numérico opcional (MEMO_ID) para tu conciliación |
+
+El origen debe confiar en ambos activos y tener los montos más su reserva (`400 trustline_missing`,
+`400 insufficient_balance`). Cuando todavía no tiene participaciones del pool, la transacción agrega primero la
+trustline de participaciones del pool. Los depósitos no pagan comisión de Cosmos Pay.
+
+## Retirar [#withdraw]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/liquidity-pools/withdraw \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source": "G...",
+    "poolId": "dd7b1ab831c273310ddbec6f97870aa83c2fbd78ce22aded37ecbf4f3380fac7",
+    "shares": "50"
+  }'
+```
+
+`shares` es cuántas participaciones del pool se queman. El monto mínimo de cada reserva se fija a partir de las
+reservas actuales menos `slippageBps`. Mientras un retiro del mismo pool pueda estar en camino, otro
+para esa cuenta es `409 operation_in_flight`: espera a que el primero se liquide o expire.
+
+La comisión de tu plan se cobra en un retiro solo sobre la ganancia respecto al costo de las participaciones
+depositadas a través de Cosmos Pay, tomada de las reservas retiradas. Aparece en `feeBps`, `feeAmountA` y
+`feeAmountB`.
+
+## Firmar y enviar [#sign-and-submit]
+
+Ambas construcciones devuelven una **operación** en `PENDING` con:
+
+| Campo | Significado |
+| :--- | :--- |
+| `id` | El id de la operación, para lecturas y envío |
+| `kind` | `DEPOSIT` o `WITHDRAW` |
+| `xdr` | La transacción sin firmar |
+| `uri`, `qr` | Un enlace SEP-7 para cualquier billetera de Stellar, y su código QR |
+| `amountA`, `amountB`, `shares`, `minPrice`, `maxPrice` | Los términos que hace cumplir la transacción |
+| `expiresAt` | Firma y envía antes de este momento (300 segundos por defecto) |
+
+Haz que la billetera firme `xdr` sin cambios y luego envíalo:
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/liquidity-pools/operations/$OP_ID/submit \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "signedXdr": "AAAA..." }'
+```
+
+```ts
+const { submitted, status, txHash, resultCodes } = await op.submit({ signedXdr });
+```
+
+La respuesta es `{ submitted, status, reason, resultCodes, operation }`: `SUCCEEDED`, o
+`submitted: false` con los `resultCodes` del ledger (por ejemplo `op_bad_price` cuando el precio se movió
+más allá de tus límites). Una operación `FAILED` se puede enviar de nuevo hasta 3 veces mientras su transacción sea
+válida. Una transacción que no es la construida para la operación, o que no lleva firma, es
+`400 validation_failed`. Si no se puede contactar a la red recibes un 503 y la operación se puede
+reenviar.
+
+Lista tus operaciones con `GET /v1/liquidity-pools/operations` (filtra por `kind` y `status`, pagina
+con `take` y `skip`) o lee una con `GET /v1/liquidity-pools/operations/{id}`. Solo se listan las operaciones de
+la red de tu clave.
+
+## Estados [#statuses]
+
+| Estado | Significado |
+| :--- | :--- |
+| `PENDING` | Construida, a la espera de la transacción firmada |
+| `SUBMITTED` | Transmitida, a la espera del ledger |
+| `SUCCEEDED` | Aplicada en el ledger |
+| `FAILED` | El ledger la rechazó (`resultCodes`) |
+| `EXPIRED` | Su transacción ya no se puede enviar; construye una nueva |
+
+## Webhooks [#webhooks]
+
+| Evento | Cuándo |
+| :--- | :--- |
+| `LIQUIDITY_CREATED` | Se construyó un depósito o un retiro |
+| `LIQUIDITY_SUBMITTED` | Se transmitió |
+| `LIQUIDITY_SUCCEEDED` | Se aplicó |
+| `LIQUIDITY_FAILED` | Se rechazó |
+
+Una operación que expira no envía webhook: léela para ver `EXPIRED`. Con el SDK, escucha con
+`client.webhooks.on('liquiditySucceeded', ...)`.
+
+## Comisiones del comerciante [#merchant-fees]
+
+Agrega `merchantFee` con `bps` (hasta 1000), la `wallet` que la recibe y `paidBy`. En un depósito se
+paga de cada activo; en un retiro es una parte de los montos mínimos. Una parte `fixed` se
+rechaza (`400 validation_failed`), porque una operación mueve dos activos.
+
+## Errores importantes [#errors-that-matter]
+
+| Código | Qué hacer |
+| :--- | :--- |
+| `trustline_missing` | El origen debe confiar en ambos activos del par |
+| `insufficient_balance` | El origen necesita más de un activo, o más XLM para su reserva |
+| `invalid_amount` | Los montos deben ser montos positivos de Stellar (hasta 7 decimales) |
+| `slippage_exceeded` | Pide 500 puntos básicos o menos |
+| `idempotency_conflict` (409) | La clave se usó para otros términos, o se construyó la misma operación sin clave |
+| `operation_in_flight` (409) | Ya hay un retiro de ese pool en camino |
+| `invalid_state_transition` | La operación expiró o agotó sus reintentos; construye una nueva |
+
+Las construcciones comparten un presupuesto de 20 por minuto, y los envíos tienen el suyo propio de 20 por minuto.
+
+## Próximos pasos [#next-steps]
+
+<Cards>
+  <Card title="API de pools de liquidez" href="/api/liquidity-pools" description="Todos los campos y errores de las rutas de pools." />
+  <Card title="Vaults de rendimiento" href="/guides/yield-vaults" description="Gana rendimiento con activos de Stellar a través de vaults." />
+  <Card title="Swaps" href="/guides/swaps" description="Consigue el segundo activo de un par antes de depositar." />
+</Cards>

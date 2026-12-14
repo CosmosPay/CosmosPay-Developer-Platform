@@ -1,0 +1,237 @@
+---
+title: Anfragen, Fehler und Limits
+description: Wie Sie Anfragen authentifizieren und formatieren, die Fehlerhülle lesen, Rate Limits behandeln, mit Idempotency-Keys sicher wiederholen und durch Listen blättern.
+metaDescription: "Anfragen authentifizieren und formatieren, die Fehlerhülle lesen, Rate Limits behandeln, mit Idempotency-Keys sicher wiederholen und Listen durchblättern."
+---
+
+Die Cosmos Pay API ist eine JSON-API über HTTPS. Jede Anfrage geht an
+`https://api.cosmospay.lat/cosmos-api`, trägt Ihren API-Schlüssel, und jeder Fehler antwortet mit derselben Fehlerhülle
+mit einem stabilen `code`, auf den Sie verzweigen können. Diese Seite behandelt die Konventionen, die jede Route teilt.
+Die Seite jeder Operation in der [API-Referenz](/api/payment-intents) ergänzt ihre eigenen Felder, Scopes,
+Limits und Fehlercodes.
+
+## Authentifizieren [#authenticate]
+
+Senden Sie Ihren geheimen API-Schlüssel im Header `Authorization` als Bearer-Token:
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/payment-intents \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+Das Gateway akzeptiert den Schlüssel auch in einem `apikey`-Header, verwenden Sie aber überall `Authorization: Bearer`.
+Der Schlüssel bestimmt die Umgebung (`dv_`-Schlüssel laufen auf Testnetzen, `prod_`-Schlüssel auf Mainnet), daher nennt keine
+Anfrage je eine Netzwerkebene. Siehe [Umgebungen und Netzwerke](/basics/environments).
+
+Eine Anfrage mit fehlendem oder unbekanntem Schlüssel wird vom Gateway mit `401` abgewiesen, bevor sie die
+API erreicht. Verzweigen Sie in diesem Fall auf den Status, nicht auf den Body. Mit dem SDK geben Sie den Schlüssel einmal an:
+
+```ts
+import { Client } from '@cosmosapp/pay_sdk';
+
+const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
+```
+
+Jede Route braucht einen Scope, der am Ende ihrer Beschreibung in der API-Referenz genannt wird. Ein Schlüssel ohne ihn
+erhält `403 insufficient_scope`, und die Meldung nennt den fehlenden Scope. Siehe [Scopes](/api-keys#scopes).
+
+## JSON senden [#send-json]
+
+- Senden Sie Request-Bodys als JSON mit `Content-Type: application/json`. Die wenigen Upload-Routen (Ausweisdokumente
+  für KYC) nehmen `multipart/form-data` und sagen das in der Referenz.
+- **Beträge sind Dezimal-Strings** in den Einheiten des Assets, etwa `"25.5"`, sowohl in Anfragen als auch in
+  Antworten. Senden Sie sie als Strings, um jede Dezimalstelle zu erhalten. Einige Routen nehmen stattdessen ganzzahlige kleinste Einheiten
+  (Angebote des Fiat-Partners und Einzahlungen in Yield-Vaults); ihre Felder sagen das.
+- **Zeitstempel sind ISO-8601-Strings in UTC**, etwa `"2026-06-21T12:34:56.000Z"`. Query-Filter,
+  die ein Datum nehmen (`createdFrom`), nehmen dasselbe Format.
+- **IDs sind opake Strings.** Speichern Sie sie, wie sie kommen, und parsen Sie sie nie.
+
+## Fehler [#errors]
+
+Jeder Fehler antwortet mit derselben Hülle:
+
+```json
+{
+  "statusCode": 400,
+  "code": "validation_failed",
+  "error": "Bad Request",
+  "message": [
+    "amount must be a positive decimal string",
+    "destination must be a valid Stellar public key"
+  ],
+  "path": "/v1/swaps",
+  "timestamp": "2026-06-21T12:34:56.000Z"
+}
+```
+
+| Feld | Bedeutung |
+| :--- | :--- |
+| `statusCode` | Der HTTP-Status der Antwort |
+| `code` | Ein stabiler, maschinenlesbarer Code. **Verzweigen Sie darauf.** Codes werden nach der Veröffentlichung nie umbenannt |
+| `error` | Die HTTP-Reason-Phrase |
+| `message` | Eine menschenlesbare Erklärung. Ein String oder bei `validation_failed` ein Array von Strings. Sie kann umformuliert werden, verzweigen Sie also nie darauf |
+| `details` | Nur bei einigen Codes vorhanden, mit strukturierten Daten, die die Referenz beschreibt |
+| `path` | Der Pfad, den Sie aufgerufen haben |
+| `timestamp` | Wann der Fehler erzeugt wurde |
+
+### Häufige Fehlercodes [#common-error-codes]
+
+| Status | `code` | Was er bedeutet | Was zu tun ist |
+| :--- | :--- | :--- | :--- |
+| 400 | `validation_failed` | Body, Query oder Header haben die Validierung nicht bestanden | Korrigieren Sie die in `message` aufgeführten Felder |
+| 400 | `invalid_state_transition` | Der Datensatz kann von seinem aktuellen Zustand nicht in diesen wechseln | Lesen Sie den Datensatz und richten Sie sich nach seinem Status |
+| 400 | `network_unsupported` | Die Operation existiert auf der Ebene Ihres Schlüssels nicht, etwa ein Cross-Chain-Swap mit einem Testschlüssel | Verwenden Sie einen Produktionsschlüssel |
+| 400 | `trustline_missing` | Ein Stellar-Konto vertraut dem Asset nicht, und diese Anfrage kann die Trustline nicht hinzufügen | Das Konto fügt die Trustline hinzu, dann erneut versuchen |
+| 400 | `insufficient_balance` | Das Quellkonto kann den Betrag oder seine Reserve nicht decken | Das Konto aufladen oder den Betrag senken |
+| 401 | `no_authenticated_consumer` | Die Route braucht einen API-Schlüssel und hat keinen erhalten | Senden Sie Ihren Schlüssel |
+| 403 | `insufficient_scope` | Dem Schlüssel fehlt ein Scope, den die Route verlangt | Erstellen Sie einen Schlüssel mit diesem Scope |
+| 404 | `not_found` | Kein solcher Datensatz, oder er gehört zu einem anderen Konto | Prüfen Sie die ID und den Schlüssel |
+| 409 | `idempotency_conflict` | Der Idempotency-Key (oder das Zahlungs-Memo) wurde bereits für eine andere Anfrage verwendet | Verwenden Sie für eine neue Operation einen neuen Key |
+| 409 | `operation_in_flight` | Eine konkurrierende Operation auf demselben Datensatz wird noch abgewickelt | Warten Sie, bis sie abgewickelt ist, dann erneut versuchen |
+| 413 | `payload_too_large` | Der Upload ist größer, als die Route akzeptiert | Senden Sie eine kleinere Datei |
+| 429 | `rate_limited` | Das Budget dieser Route für Sie ist aufgebraucht | Warten Sie auf `Retry-After`, dann erneut versuchen |
+| 400, 502 | `provider_error` | Ein Netzwerk oder Partner hinter der Route hat die Anfrage abgelehnt | Bei `400` die Anfrage ändern; bei `502` später erneut versuchen |
+| 502, 503, 504 | `provider_unavailable` | Ein Netzwerk oder Partner hinter der Route war nicht erreichbar | Mit Backoff erneut versuchen |
+| 503 | `misconfigured` | Ein serverseitiges Konfigurationsproblem | Nicht erneut versuchen; den Support kontaktieren |
+| 500 | `internal_error` | Ein unerwarteter Serverfehler | Mit Backoff erneut versuchen; bei Fortbestehen den Support kontaktieren |
+
+Das ist nicht die vollständige Liste. Die Seite jeder Operation in der API-Referenz listet genau die Status und
+Codes auf, die sie liefern kann, und das OpenAPI-Dokument veröffentlicht das vollständige Enum der `code`-Werte.
+
+Mit dem SDK löst eine Fehlerantwort `CosmosPayAPIError` aus (`status`, `code`, `body`), und eine Anfrage,
+die nie eine Antwort erhielt, löst `CosmosPayRequestError` aus. Siehe
+[Fehler und Observability](/sdk/server/errors-observability).
+
+## Rate Limits [#rate-limits]
+
+Viele Routen, vor allem Angebote, Erstellungen, Absendungen und Aufrufe an Partner, haben pro festem
+Zeitfenster ein Anfragebudget. Sofern eine Route nichts anderes sagt, zählt das Budget **pro API-Konto und Client-Adresse**,
+sodass Ihre Server hinter verschiedenen Adressen sich keines teilen. Einige Routen fügen pro Konto eine Obergrenze hinzu, egal welche Adresse.
+
+Jede Antwort einer limitierten Route trägt das Budget, das am nächsten daran ist, aufgebraucht zu sein:
+
+| Header | Bedeutung |
+| :--- | :--- |
+| `RateLimit-Limit` | Im Zeitfenster erlaubte Anfragen |
+| `RateLimit-Remaining` | Im Zeitfenster verbleibende Anfragen |
+| `RateLimit-Reset` | Sekunden bis zum Zurücksetzen des Zeitfensters |
+| `Retry-After` | Nur bei `429`: Sekunden, die Sie vor einem erneuten Versuch warten sollen |
+
+Ist ein Budget aufgebraucht, antwortet die API mit `429 rate_limited`:
+
+```json
+{
+  "statusCode": 429,
+  "code": "rate_limited",
+  "error": "Too Many Requests",
+  "message": "Too many requests. Retry in 42s.",
+  "path": "/v1/swaps",
+  "timestamp": "2026-06-21T12:34:56.000Z"
+}
+```
+
+Warten Sie die Anzahl Sekunden aus `Retry-After` und versuchen Sie es dann erneut. Das SDK tut das von selbst: Es wiederholt
+Antworten mit `408`, `429`, `500`, `502`, `503` und `504` standardmäßig zweimal und beachtet `Retry-After`.
+
+Die Budgets jeder Route stehen im [OpenAPI-Dokument](https://dev.cosmospay.lat/docs/openapi.json)
+als `x-cosmos-rate-limit`, eine Liste von `{ name, limit, windowMs, per }` (`per: "consumer"` kennzeichnet eine Obergrenze
+pro Konto). Einige Beispiele:
+
+| Route | Budget |
+| :--- | :--- |
+| `POST /v1/payment-intents/pay` und `POST /v1/payment-intents/tx` | 30 pro Minute, geteilt |
+| `POST /v1/swaps/quote` | 60 pro Minute |
+| `POST /v1/swaps` | 20 pro Minute |
+| `POST /v1/onramp/quotes` | 30 pro Minute und 60 pro Minute pro Konto |
+| `POST /v1/webhooks/{id}/ping` | 20 pro 10 Minuten |
+| `POST /v1/webhooks/{id}/deliveries/{deliveryId}/redeliver` | 30 pro 10 Minuten |
+
+## Mit Idempotency-Keys sicher wiederholen [#retry-safely-with-idempotency-keys]
+
+Ein Netzwerkfehler kann offenlassen, ob eine Erstellung durchgegangen ist. Senden Sie bei Erstellungen einen `Idempotency-Key`-Header
+und wiederholen Sie mit demselben Key: Sie erhalten den bereits erstellten Datensatz statt eines zweiten.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/swaps \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 6f1c2b8e-4a7d-4d0e-9a51-2c3f8e7b1d40" \
+  -d '{
+    "source": "G...",
+    "amount": "100",
+    "destAssetCode": "USDC",
+    "destAssetIssuer": "G..."
+  }'
+```
+
+- **Gleicher Key, gleiche Anfrage:** Die API antwortet mit dem gespeicherten Datensatz (gleiche ID), und es wird kein zweiter
+  `CREATED`-Webhook gesendet.
+- **Gleicher Key, andere Anfrage:** `409 idempotency_conflict`.
+- Keys gehören zu Ihrem Cosmos Pay Konto, nicht zu einem API-Schlüssel, und auf den meisten Routen auch nicht zu einer
+  Umgebung. Verwenden Sie für jede neue Operation einen frischen Wert, etwa eine UUID, und verwenden Sie nie einen
+  zwischen Test und Produktion wieder.
+- Die meisten dieser Routen nehmen `idempotencyKey` auch im Body. Sind beide vorhanden, gewinnt der Header.
+
+Diese Erstellungen nehmen einen `Idempotency-Key`:
+
+| Route | Erstellt |
+| :--- | :--- |
+| `POST /v1/swaps` | Einen Swap |
+| `POST /v1/cross-chain-swaps` | Einen Cross-Chain-Swap |
+| `POST /v1/liquidity-pools/deposit`, `POST /v1/liquidity-pools/withdraw` | Eine Liquiditätsoperation |
+| `POST /v1/usdt0/transfers` | Eine USDT0-Überweisung |
+| `POST /v1/zk-payments` | Eine private Zahlung |
+| `POST /v1/protected-payments` | Eine geschützte Zahlung |
+| `POST /v1/checkout/sessions` | Eine Checkout-Sitzung |
+| `POST /v1/local-payments/ramps` | Eine Ramp für lokale Zahlungen |
+
+Zahlungsabsichten verwenden ihr `memo` auf dieselbe Weise: Eine Wiederholung mit demselben `memo` und denselben Konditionen
+liefert die gespeicherte Absicht, andere Konditionen ergeben `409 idempotency_conflict`. Lassen Sie `memo` weg,
+erzeugt die API eines. Setzen Sie also ein eigenes, wenn Wiederholungen sicher sein sollen.
+
+## Paginierung [#pagination]
+
+Listenrouten nehmen `take` (Seitengröße) und `skip` (wie viele übersprungen werden) und antworten mit einer Hülle:
+
+```json
+{
+  "data": [],
+  "total": 134,
+  "take": 20,
+  "skip": 40
+}
+```
+
+`total` ist die Zahl der passenden Datensätze, nicht die Größe der Seite. Fragen Sie weiter und erhöhen Sie `skip`
+jeweils um `take`, bis `skip` `total` erreicht. Standard- und Höchstgröße der Seite hängen von der Route ab (die meisten
+haben 20 oder 100 als Standard und akzeptieren höchstens 100); die Referenz nennt die Grenzen jeder Route.
+
+```bash
+curl "https://api.cosmospay.lat/cosmos-api/v1/payment-intents?status=SUCCEEDED&take=100&skip=0" \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+Einige Routen paginieren anders und sagen das: `GET /v1/liquidity-pools` nimmt `limit` und den `cursor`,
+den seine vorherige Antwort zurückgab.
+
+## Browser und CORS [#browsers-and-cors]
+
+Rufen Sie die API von Ihrem Server aus auf. Routen, die einen API-Schlüssel nehmen, beantworten keine Cross-Origin-Anfragen
+Ihrer Webseiten, und Ihr geheimer Schlüssel darf ohnehin nie einen Browser erreichen. Die Routen, die der Browser eines Zahlers
+braucht (Zahlungslinks, das Embed), nehmen keinen Schlüssel und akzeptieren jeden Origin. Siehe
+[Routen ohne Schlüssel](/basics/environments#routes-that-take-no-key).
+
+## Eine Anfrage nachverfolgen [#tracing-a-request]
+
+Die API liefert keine Request-ID zurück. Protokollieren Sie auf Ihrer Seite Methode, Pfad, Status und Zeit jedes fehlgeschlagenen Aufrufs
+zusammen mit `path` und `timestamp` der Fehlerhülle. Das Dashboard listet Ihre
+letzten Anfragen unter **Entwickler > Logs**.
+
+## Nächste Schritte [#next-steps]
+
+<Cards>
+  <Card title="Umgebungen und Netzwerke" href="/basics/environments" description="Was Test- und Produktionsschlüssel auf jedem Netzwerk erreichen." />
+  <Card title="Webhook-Ereignisse" href="/basics/webhooks" description="Lassen Sie sich benachrichtigen, statt zu pollen, und verifizieren Sie jede Zustellung." />
+  <Card title="Fehler und Observability (SDK)" href="/sdk/server/errors-observability" description="Fehlerklassen, automatische Wiederholungen und Request-Ereignisse im SDK." />
+  <Card title="API-Referenz" href="/api/payment-intents" description="Jede Route mit ihren Scopes, Limits und Fehlercodes." />
+</Cards>

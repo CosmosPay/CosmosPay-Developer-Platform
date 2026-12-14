@@ -28,10 +28,11 @@ you get a Solana Pay or EIP-681 link instead of a SEP-7 one, the payer pays it f
 that chain, and the Payments API detects the payment on-chain and fires the same webhooks.
 
 On every other network the Payments API lists (Ethereum, Base, Tron, Bitcoin, TON and the rest), pass its
-`chain` with a `prod_` key and an `amount`: the link's `uri` is the hosted checkout, where the payer picks
-the network and token they pay with and gets a deposit address made for that payment. You receive exactly
-the `amount` on the link's network, and the same webhooks fire. Any mainnet link with an amount and no
-merchant fee can be paid that way from another network too.
+`chain`: the link's `uri` is the hosted checkout, where the payer picks the network and token they pay with
+and gets a deposit address made for that payment. You receive exactly the `amount` on the link's network
+(leave it out and the payer types it), and the same webhooks fire. With a `dv_` key these links settle in the
+sandbox, in each network's test stablecoin. A mainnet link on Stellar, Solana or Monad with no merchant fee
+can be paid that way from another network too ([Accept a payment](/guides/payment-links)).
 
 <Callout title="Testnet vs mainnet">
 You never choose the network in code; it's decided by your **API key prefix**: `dv_` keys run

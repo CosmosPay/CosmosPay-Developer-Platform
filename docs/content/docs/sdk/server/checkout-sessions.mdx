@@ -1,0 +1,32 @@
+---
+title: "Checkout sessions"
+description: "Create a checkout session: one purchase paid to your wallet in every way you can be paid, reported with one webhook."
+---
+
+`client.checkoutSessions` creates a **checkout session**: one purchase paid to your own wallet,
+offered to the buyer in every way you can be paid, reported with one webhook however they paid.
+
+- `create(options)`: `destination` (your wallet), `amount`, `chain?` (default `stellar`),
+  `assetCode?`, `assetIssuer?`, `description?` (one line the buyer reads), `reference?` (your
+  order id, echoed in webhooks, never shown to the buyer), `successUrl?` / `cancelUrl?`
+  (https), `expiresInMinutes?` (5 to 1440), `idempotencyKey?` (sent as `Idempotency-Key`: the
+  same key and terms answer the same session; other terms are `409 idempotency_conflict`).
+- `list({ take, skip })`, `fetch(id)` (completes it first if its payment landed), `expire(id)`
+  (cancels its payment intent so it can no longer be paid, then expires it).
+- `CheckoutSession`: `status` (`open`, `completed`, `expired`), `url` (the page to send the
+  buyer to), `methods` (`{ method, url, paymentIntentId }`), `paymentIntentId`, `isCompleted`,
+  `fetch()`, `expire()`.
+
+Methods today: `crypto`, the session's payment intent (any wallet on its network, or any
+token from another network). Fetch it with `client.paymentIntents.fetch(id)` to render its
+`uri` and `qr` on your own page instead of redirecting. New methods appear in `methods`.
+
+Webhooks: `CHECKOUT_SESSION_COMPLETED` and `CHECKOUT_SESSION_EXPIRED`
+(`WebhookEventType.CheckoutSessionCompleted` / `CheckoutSessionExpired`); `data` is the
+session. A late payment completes an `expired` session. The session never outlives its
+payment intent. The shared public key cannot create sessions.
+
+## References
+
+- [CheckoutSession](/sdk/definitions/server/checkout-session): One purchase paid to your wallet, offered to the buyer in every way you can be paid
+

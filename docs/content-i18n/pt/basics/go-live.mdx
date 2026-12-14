@@ -1,0 +1,141 @@
+---
+title: Checklist para entrar em produção
+description: O que conferir antes de passar sua integração do Cosmos Pay das redes de teste para a mainnet, de chaves e webhooks a status, novas tentativas e limites.
+---
+
+Entrar em produção significa trocar uma chave `dv_` por uma chave `prod_`: só a chave já leva cada
+requisição das redes de teste para a mainnet, onde fundos reais se movimentam. Suas requisições
+continuam as mesmas, então o que precisa ser conferido é tudo ao redor delas: chaves, endereços de
+recebimento, webhooks e tratamento de erros. Percorra esta lista antes de receber pagamentos reais e
+depois execute um pequeno pagamento real de ponta a ponta.
+
+## Teste o fluxo completo primeiro nas redes de teste [#test-the-whole-flow-on-test-networks-first]
+
+- Construa e execute o fluxo completo com uma chave `dv_`: crie o pagamento ou o swap, pague-o,
+  receba o webhook, cumpra o pedido. Veja [Ambientes e redes](/basics/environments).
+- Leia `GET /v1/payment-intents/networks` com a sua chave de teste para ver em quais redes você pode
+  testar. Nas redes pagas por um endereço de depósito, o sandbox liquida os links em uma stablecoin
+  de teste, sem comissão e sem taxa do comerciante.
+- Alguns produtos existem apenas na mainnet: swaps na Solana e na Monad, abrir swaps entre redes e as
+  pontes USDT0 e USDC. Teste-os com uma chave de produção e um valor pequeno.
+- Exercite também os caminhos infelizes: um link expirado, um pagamento falho ou cancelado, um
+  webhook que seu servidor rejeita.
+
+## Use uma chave de produção com o menor escopo [#use-a-production-key-with-the-least-scope]
+
+- Mude o painel para **Produção** e crie uma chave `prod_` para cada serviço que chama a API. Veja
+  [Obtenha sua chave de API](/api-keys).
+- Dê a cada chave a função **User** e apenas os [escopos](/api-keys#scopes) que ela usa. Um servidor
+  que só cria e lê pagamentos precisa de `payments:write` e `payments:read`. Reserve as chaves
+  **Admin**, que têm todos os escopos, para a rara ferramenta que precisa delas.
+- Confirme que os limites do seu plano deixam espaço para as chaves de que você precisa. Veja
+  [planos e limites](/basics/team#plans-and-limits).
+
+## Proteja suas chaves e segredos [#protect-your-keys-and-secrets]
+
+- Mantenha as chaves de API e os segredos de webhook no seu servidor, em variáveis de ambiente ou em
+  um gerenciador de segredos. Nunca os coloque em uma página web, em um app móvel nem em um
+  repositório.
+- Chame a API apenas a partir do seu servidor. As rotas que aceitam uma chave de API não respondem a
+  requisições de origem cruzada vindas das suas páginas web.
+- Se uma chave vazar, revogue-a em **Desenvolvedores > Chaves de API** e crie uma nova. Uma chave
+  revogada para de funcionar na hora.
+- Antes de alguém deixar sua equipe, peça que revogue as próprias chaves: cada pessoa vê apenas as
+  próprias chaves, e remover um membro não as revoga.
+
+## Confira para onde o dinheiro vai [#check-where-the-money-goes]
+
+- Garanta que todo endereço de recebimento seja um que você controla **naquela rede**. Os pagamentos
+  são entregues ao `destination` que você envia, e um pagamento enviado a um endereço errado não pode
+  ser recuperado.
+- No painel, conecte suas carteiras de recebimento em **Configurações > Organização**. Cada carteira
+  é comprovada com uma assinatura, e os links de pagamento criados no painel só podem pagar nelas.
+- Na Stellar, uma conta que recebe um ativo emitido, como o USDC, precisa confiar nele antes. As
+  rotas que conferem isso respondem `400 trustline_missing` (uma intenção de transação Stellar, por
+  exemplo), e só essa conta pode adicionar a trustline. Os pagamentos protegidos exigem que a conta
+  do comerciante confie no USDC.
+
+## Registre e verifique um webhook de produção [#register-and-verify-a-production-webhook]
+
+- Registre um endpoint com uma URL `https` em um host público. Veja [Eventos de webhook](/basics/webhooks).
+- Guarde o segredo dele, verifique o `X-Cosmos-Signature` de cada entrega com o corpo bruto e recuse
+  timestamps antigos.
+- Responda `2xx` em poucos segundos e faça o trabalho lento a partir de uma fila. As entregas que
+  falham são repetidas um número limitado de vezes.
+- Elimine duplicatas pelo `id` do evento: a entrega é pelo menos uma vez e sem ordem garantida.
+- Seus endpoints também recebem eventos das suas chaves de teste. Confira `network` no registro
+  (`public` na mainnet) antes de cumprir qualquer coisa.
+- Envie um evento de teste com **Enviar teste** no painel, ou `POST /v1/webhooks/{id}/ping`, e confira
+  que seu servidor o aceitou.
+
+## Trate todos os status finais [#handle-every-final-status]
+
+Cumpra o pedido com base no status do registro, nunca em um evento do navegador nem em um
+redirecionamento. Para intenções de pagamento:
+
+| Status | O que fazer |
+| :--- | :--- |
+| `SUCCEEDED` | Cumpra o pedido. Final |
+| `FAILED` | Não cumpra. Final |
+| `CANCELLED` | Não cumpra. Final |
+| `EXPIRED` | Pare de oferecer o link, mas continue escutando: um pagamento verificado depois ainda o liquida como `SUCCEEDED` |
+
+O mesmo vale para os outros produtos: uma sessão de checkout pode ser concluída depois de expirar, um
+swap marcado como falho ainda pode ter sucesso se a transação dele chegar, e um swap entre redes pode
+terminar reembolsado. Cada guia lista seus status: [links de pagamento](/guides/payment-links),
+[sessões de checkout](/guides/checkout-sessions), [swaps](/guides/swaps) e
+[pagamentos protegidos](/guides/protected-payments).
+
+## Torne seguro repetir cada criação [#make-every-create-safe-to-retry]
+
+- Envie uma `Idempotency-Key` em toda criação que a aceite e reutilize-a ao repetir a mesma operação.
+  A mesma chave com uma requisição diferente responde `409 idempotency_conflict`. Veja
+  [chaves de idempotência](/basics/requests#retry-safely-with-idempotency-keys).
+- Para intenções de pagamento, defina o seu próprio `memo` (numérico) para que uma repetição retorne
+  a intenção já criada. Quando você o omite, cada chamada cria uma nova intenção.
+- O SDK repete por conta própria os erros de rede e as respostas `408`, `429`, `500`, `502`, `503` e
+  `504`, criações incluídas, então passe uma chave de idempotência ou um memo também ao criar por
+  ele.
+
+## Reconcilie com leituras [#reconcile-with-reads]
+
+Os webhooks avisam que algo mudou. A API é a fonte da verdade.
+
+- Antes de liberar mercadorias, leia o registro com a sua chave, por exemplo
+  `GET /v1/payment-intents/{id}`, e confira o `status`, o `amount`, o `asset` e a `network` dele.
+- Execute uma tarefa periódica que liste os registros recentes (`GET /v1/payment-intents?createdFrom=...`)
+  e conclua os que seu handler de webhook perdeu.
+- Depois de uma indisponibilidade do seu lado, procure entregas com falha em
+  `GET /v1/webhooks/{id}/deliveries` e reenvie-as, ou reconcilie a partir das listas.
+
+## Respeite os limites de taxa e repita bem [#respect-rate-limits-and-retry-well]
+
+- Leia `RateLimit-Remaining` e reduza o ritmo antes de chegar a `0`. Em `429`, aguarde
+  `Retry-After` segundos. Veja [limites de taxa](/basics/requests#rate-limits).
+- Repita `502`, `503`, `504` e `500` com backoff exponencial e a mesma chave de idempotência.
+- Não repita `misconfigured` (`503`): ele precisa do suporte, não de outra tentativa. Não repita
+  respostas `4xx` além de `408` e `429` sem alterar a requisição.
+- Baseie-se no `code` do erro, nunca no `message`.
+
+## Embed: permita o Cosmos Pay na sua Content Security Policy [#embed-allow-cosmos-pay-in-your-content-security-policy]
+
+Se você usa o [botão de pagamento ou o checkout incorporado](/embed) e seu site envia uma
+`Content-Security-Policy`, permita:
+
+| Diretiva | Valor |
+| :--- | :--- |
+| `script-src` | `https://payments.cosmospay.lat` |
+| `connect-src` | `https://api.cosmospay.lat` |
+| `img-src` | `data:` |
+
+Se sua página envia `Cross-Origin-Opener-Policy: same-origin`, use `same-origin-allow-popups` para
+que o botão de pagamento continue recebendo atualizações do popup dele. Trate os eventos dos
+elementos apenas como indicações para a sua página e confirme cada pagamento no seu servidor.
+
+## Próximos passos [#next-steps]
+
+<Cards>
+  <Card title="Ambientes e redes" href="/basics/environments" description="O que uma chave de produção alcança em cada rede." />
+  <Card title="Eventos de webhook" href="/basics/webhooks" description="Todos os eventos, sua assinatura e suas novas tentativas." />
+  <Card title="Requisições, erros e limites" href="/basics/requests" description="Códigos de erro, limites de taxa e idempotência em detalhe." />
+</Cards>

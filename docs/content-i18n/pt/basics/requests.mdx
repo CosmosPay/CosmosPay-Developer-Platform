@@ -1,0 +1,246 @@
+---
+title: Requisições, erros e limites
+description: Como autenticar e formatar requisições, ler o envelope de erro, lidar com limites de taxa, repetir com segurança usando chaves de idempotência e paginar listas.
+---
+
+A API do Cosmos Pay é uma API JSON sobre HTTPS. Toda requisição vai para
+`https://api.cosmospay.lat/cosmos-api`, leva a sua chave de API, e toda falha responde o mesmo
+envelope de erro com um `code` estável em que você pode se basear. Esta página cobre as convenções
+que todas as rotas compartilham. A página de cada operação na [referência da API](/api/payment-intents)
+acrescenta seus próprios campos, escopos, limites e códigos de erro.
+
+## Autentique [#authenticate]
+
+Envie sua chave de API secreta no cabeçalho `Authorization` como um token Bearer:
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/payment-intents \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+O gateway também aceita a chave em um cabeçalho `apikey`, mas use `Authorization: Bearer` em todo
+lugar. A chave decide o ambiente (chaves `dv_` rodam nas redes de teste, chaves `prod_` na mainnet),
+então nenhuma requisição nomeia um nível de rede. Veja [Ambientes e redes](/basics/environments).
+
+Uma requisição com chave ausente ou desconhecida é recusada pelo gateway com `401` antes de chegar
+à API. Para esse caso, baseie-se no status, não no corpo. Com o SDK, a chave entra uma única vez:
+
+```ts
+import { Client } from '@cosmosapp/pay_sdk';
+
+const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
+```
+
+Cada rota exige um escopo, indicado no fim da sua descrição na referência da API. Uma chave sem ele
+recebe `403 insufficient_scope`, e a mensagem nomeia o escopo que falta. Veja [escopos](/api-keys#scopes).
+
+## Envie JSON [#send-json]
+
+- Envie os corpos das requisições como JSON com `Content-Type: application/json`. As poucas rotas
+  de upload (documentos de identidade para KYC) aceitam `multipart/form-data` e dizem isso na
+  referência.
+- **Os valores são strings decimais** nas unidades do ativo, como `"25.5"`, tanto nas requisições
+  quanto nas respostas. Envie-os como strings para manter todas as casas decimais. Algumas rotas
+  aceitam, em vez disso, unidades menores inteiras (cotações do parceiro fiat e depósitos em vaults
+  de rendimento); os campos delas dizem isso.
+- **Os timestamps são strings ISO 8601 em UTC**, como `"2026-06-21T12:34:56.000Z"`. Os filtros de
+  consulta que aceitam uma data (`createdFrom`) usam o mesmo formato.
+- **Os IDs são strings opacas.** Guarde-os como chegam e nunca os interprete.
+
+## Erros [#errors]
+
+Toda falha responde o mesmo envelope:
+
+```json
+{
+  "statusCode": 400,
+  "code": "validation_failed",
+  "error": "Bad Request",
+  "message": [
+    "amount must be a positive decimal string",
+    "destination must be a valid Stellar public key"
+  ],
+  "path": "/v1/swaps",
+  "timestamp": "2026-06-21T12:34:56.000Z"
+}
+```
+
+| Campo | Significado |
+| :--- | :--- |
+| `statusCode` | O status HTTP da resposta |
+| `code` | Um código estável e legível por máquina. **Baseie-se nele.** Os códigos nunca são renomeados depois de publicados |
+| `error` | A frase de motivo HTTP |
+| `message` | Uma explicação legível por pessoas. Uma string, ou um array de strings para `validation_failed`. Ela pode ser reescrita, então nunca se baseie nela |
+| `details` | Presente apenas em alguns códigos, com dados estruturados que a referência descreve |
+| `path` | O caminho que você chamou |
+| `timestamp` | Quando o erro foi produzido |
+
+### Códigos de erro comuns [#common-error-codes]
+
+| Status | `code` | O que significa | O que fazer |
+| :--- | :--- | :--- | :--- |
+| 400 | `validation_failed` | O corpo, a consulta ou os cabeçalhos falharam na validação | Corrija os campos listados em `message` |
+| 400 | `invalid_state_transition` | O registro não pode passar a esse estado a partir do atual | Leia o registro e aja conforme o status dele |
+| 400 | `network_unsupported` | A operação não existe no nível da sua chave, como um swap entre redes com uma chave de teste | Use uma chave de produção |
+| 400 | `trustline_missing` | Uma conta Stellar não confia no ativo, e esta requisição não pode adicionar a trustline | A conta adiciona a trustline e você tenta de novo |
+| 400 | `insufficient_balance` | A conta de origem não cobre o valor nem a reserva dela | Financie a conta ou reduza o valor |
+| 401 | `no_authenticated_consumer` | A rota exige uma chave de API e não recebeu nenhuma | Envie sua chave |
+| 403 | `insufficient_scope` | A chave não tem um escopo que a rota exige | Crie uma chave com esse escopo |
+| 404 | `not_found` | Não existe tal registro, ou ele pertence a outra conta | Confira o id e a chave |
+| 409 | `idempotency_conflict` | A chave de idempotência (ou o memo do pagamento) já foi usada para outra requisição | Use uma chave nova para uma operação nova |
+| 409 | `operation_in_flight` | Uma operação conflitante no mesmo registro ainda está sendo liquidada | Aguarde a liquidação e tente de novo |
+| 413 | `payload_too_large` | O upload é maior do que a rota aceita | Envie um arquivo menor |
+| 429 | `rate_limited` | O orçamento desta rota para você acabou | Aguarde o `Retry-After` e tente de novo |
+| 400, 502 | `provider_error` | Uma rede ou parceiro por trás da rota recusou a requisição | Em `400`, altere a requisição; em `502`, tente mais tarde |
+| 502, 503, 504 | `provider_unavailable` | Não foi possível alcançar uma rede ou parceiro por trás da rota | Tente de novo com backoff |
+| 503 | `misconfigured` | Um problema de configuração no servidor | Não tente de novo; fale com o suporte |
+| 500 | `internal_error` | Um erro inesperado no servidor | Tente de novo com backoff; fale com o suporte se persistir |
+
+Esta não é a lista completa. A página de cada operação na referência da API lista exatamente os
+status e códigos que ela pode retornar, e o documento OpenAPI publica o enum completo dos valores
+de `code`.
+
+Com o SDK, uma resposta de erro lança `CosmosPayAPIError` (`status`, `code`, `body`), e uma
+requisição que nunca obteve resposta lança `CosmosPayRequestError`. Veja
+[Erros e observabilidade](/sdk/server/errors-observability).
+
+## Limites de taxa [#rate-limits]
+
+Muitas rotas, principalmente cotações, criações, envios e chamadas a parceiros, têm um orçamento de
+requisições por janela fixa. Salvo indicação em contrário da rota, o orçamento conta **por conta de
+API e endereço de cliente**, então seus servidores atrás de endereços diferentes não compartilham um
+só. Algumas rotas acrescentam um teto por conta, qualquer que seja o endereço.
+
+Toda resposta de uma rota limitada traz o orçamento mais próximo de acabar:
+
+| Cabeçalho | Significado |
+| :--- | :--- |
+| `RateLimit-Limit` | Requisições permitidas na janela |
+| `RateLimit-Remaining` | Requisições restantes na janela |
+| `RateLimit-Reset` | Segundos até a janela reiniciar |
+| `Retry-After` | Somente em `429`: segundos a aguardar antes de tentar de novo |
+
+Quando um orçamento acaba, a API responde `429 rate_limited`:
+
+```json
+{
+  "statusCode": 429,
+  "code": "rate_limited",
+  "error": "Too Many Requests",
+  "message": "Too many requests. Retry in 42s.",
+  "path": "/v1/swaps",
+  "timestamp": "2026-06-21T12:34:56.000Z"
+}
+```
+
+Aguarde o número de segundos de `Retry-After` e tente de novo. O SDK faz isso sozinho: repete as
+respostas `408`, `429`, `500`, `502`, `503` e `504` duas vezes por padrão e respeita o `Retry-After`.
+
+Os orçamentos de cada rota são publicados no [documento OpenAPI](https://dev.cosmospay.lat/docs/openapi.json)
+como `x-cosmos-rate-limit`, uma lista de `{ name, limit, windowMs, per }` (`per: "consumer"` marca um
+teto por conta). Alguns exemplos:
+
+| Rota | Orçamento |
+| :--- | :--- |
+| `POST /v1/payment-intents/pay` e `POST /v1/payment-intents/tx` | 30 por minuto, compartilhados |
+| `POST /v1/swaps/quote` | 60 por minuto |
+| `POST /v1/swaps` | 20 por minuto |
+| `POST /v1/onramp/quotes` | 30 por minuto, e 60 por minuto por conta |
+| `POST /v1/webhooks/{id}/ping` | 20 a cada 10 minutos |
+| `POST /v1/webhooks/{id}/deliveries/{deliveryId}/redeliver` | 30 a cada 10 minutos |
+
+## Repita com segurança usando chaves de idempotência [#retry-safely-with-idempotency-keys]
+
+Um erro de rede pode deixá-lo sem saber se uma criação foi concluída. Envie um cabeçalho
+`Idempotency-Key` nas criações e repita com a mesma chave: você recebe o registro já criado em vez
+de um segundo.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/swaps \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 6f1c2b8e-4a7d-4d0e-9a51-2c3f8e7b1d40" \
+  -d '{
+    "source": "G...",
+    "amount": "100",
+    "destAssetCode": "USDC",
+    "destAssetIssuer": "G..."
+  }'
+```
+
+- **Mesma chave, mesma requisição:** a API responde o registro armazenado (mesmo id), e nenhum
+  segundo webhook `CREATED` é enviado.
+- **Mesma chave, requisição diferente:** `409 idempotency_conflict`.
+- As chaves pertencem à sua conta do Cosmos Pay, não a uma chave de API, e na maioria das rotas
+  também não a um ambiente. Use um valor novo para cada operação nova, como um UUID, e nunca reutilize
+  um entre teste e produção.
+- A maioria dessas rotas também aceita `idempotencyKey` no corpo. Quando ambos estão presentes, o
+  cabeçalho prevalece.
+
+Estas criações aceitam uma `Idempotency-Key`:
+
+| Rota | Cria |
+| :--- | :--- |
+| `POST /v1/swaps` | Um swap |
+| `POST /v1/cross-chain-swaps` | Um swap entre redes |
+| `POST /v1/liquidity-pools/deposit`, `POST /v1/liquidity-pools/withdraw` | Uma operação de liquidez |
+| `POST /v1/usdt0/transfers` | Uma transferência USDT0 |
+| `POST /v1/zk-payments` | Um pagamento privado |
+| `POST /v1/protected-payments` | Um pagamento protegido |
+| `POST /v1/checkout/sessions` | Uma sessão de checkout |
+| `POST /v1/local-payments/ramps` | Uma rampa de pagamentos locais |
+
+As intenções de pagamento usam o `memo` delas da mesma forma: uma repetição com o mesmo `memo` e os
+mesmos termos retorna a intenção armazenada, e outros termos respondem `409 idempotency_conflict`.
+Quando você omite o `memo`, a API gera um, então defina o seu se quiser que as repetições sejam
+seguras.
+
+## Paginação [#pagination]
+
+As rotas de lista aceitam `take` (tamanho da página) e `skip` (quantos pular) e respondem um único
+envelope:
+
+```json
+{
+  "data": [],
+  "total": 134,
+  "take": 20,
+  "skip": 40
+}
+```
+
+`total` é o número de registros correspondentes, não o tamanho da página. Continue pedindo com
+`skip` aumentado de `take` até que `skip` alcance `total`. Os tamanhos de página padrão e máximo
+dependem da rota (a maioria usa 20 ou 100 por padrão e aceita no máximo 100); a referência dá os
+limites de cada rota.
+
+```bash
+curl "https://api.cosmospay.lat/cosmos-api/v1/payment-intents?status=SUCCEEDED&take=100&skip=0" \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+Algumas rotas paginam de outra forma e dizem isso: `GET /v1/liquidity-pools` aceita `limit` e o
+`cursor` que a resposta anterior retornou.
+
+## Navegadores e CORS [#browsers-and-cors]
+
+Chame a API a partir do seu servidor. As rotas que aceitam uma chave de API não respondem a
+requisições de origem cruzada vindas das suas páginas web, e sua chave secreta nunca deve chegar a
+um navegador de qualquer forma. As rotas de que o navegador de um pagador precisa (links de
+pagamento, o embed) não aceitam chave e aceitam qualquer origem. Veja
+[rotas que não aceitam chave](/basics/environments#routes-that-take-no-key).
+
+## Rastreie uma requisição [#tracing-a-request]
+
+A API não retorna um id de requisição. Registre no seu lado o método, o caminho, o status e a hora
+de toda chamada que falhar, junto com o `path` e o `timestamp` do envelope de erro. O painel lista
+suas requisições recentes em **Desenvolvedores > Logs**.
+
+## Próximos passos [#next-steps]
+
+<Cards>
+  <Card title="Ambientes e redes" href="/basics/environments" description="O que as chaves de teste e de produção alcançam em cada rede." />
+  <Card title="Eventos de webhook" href="/basics/webhooks" description="Seja notificado em vez de fazer polling e verifique cada entrega." />
+  <Card title="Erros e observabilidade (SDK)" href="/sdk/server/errors-observability" description="Classes de erro, novas tentativas automáticas e eventos de requisição no SDK." />
+  <Card title="Referência da API" href="/api/payment-intents" description="Todas as rotas com seus escopos, limites e códigos de erro." />
+</Cards>

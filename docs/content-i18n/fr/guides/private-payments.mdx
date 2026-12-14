@@ -1,0 +1,189 @@
+---
+title: Paiements privés
+description: "Encaissez un paiement sur Stellar dont le montant reste masqué sur la chaîne, réglé dans le checkout privé et confirmé avec ses transferts, pour une commission de 0,18 %"
+metaDescription: "Encaissez un paiement sur Stellar au montant masqué sur la chaîne, réglé dans le checkout privé et confirmé avec ses transferts, pour 0,18 % de commission."
+---
+
+Un **paiement privé** est un paiement dont personne ne peut lire le montant sur la chaîne. Il est libellé en XLM et
+réglé par des transferts confidentiels sur le jeton confidentiel de Cosmos Pay (qui encapsule du XLM natif) : le
+réseau voit qu'un transfert a eu lieu, pas le montant déplacé. Cosmos Pay vérifie chaque montant avant de marquer le
+paiement comme réglé.
+
+Utilisez-le quand le montant lui-même est sensible : salaires, factures de fournisseurs, règlements entre entreprises.
+Chaque paiement coûte une **commission de 0,18 %**. Pour les paiements sur tous les autres réseaux, utilisez un
+[lien de paiement](/guides/payment-links).
+
+<Callout title="Réseau de test aujourd'hui">
+Les paiements privés fonctionnent sur le réseau de test Stellar. Avec une clé `prod_`, `GET /v1/zk-payments/config`
+répond `enabled: false` et la création d'un paiement répond `400 network_unsupported`. Lisez la configuration plutôt que
+de supposer un réseau : c'est la réponse de l'API elle-même pour votre clé.
+</Callout>
+
+## Avant de commencer [#before-you-start]
+
+- Une [clé API](/api-keys) `dv_` avec `payments:write` et `payments:read`.
+- Un **compte privé** pour le compte Stellar qui reçoit les fonds : un compte confidentiel sur le jeton de Cosmos Pay,
+  enregistré sous l'identifiant d'auditeur 0. Créez-le dans le tableau de bord sous **Comptes privés**. Sans lui, la
+  création d'un paiement répond `400 recipient_not_registered`.
+- Il en va de même pour le portefeuille des frais marchand, si vous en facturez.
+
+Lisez la configuration du réseau avec votre clé :
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/zk-payments/config \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```json
+{
+  "enabled": true,
+  "network": "testnet",
+  "rpcUrl": "https://...",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "token": { "contractId": "C...", "symbol": "XLM", "decimals": 7, "underlying": "C...", "deployedAtLedger": 123456 },
+  "verifier": "C...",
+  "auditorRegistry": "C...",
+  "auditorId": 0,
+  "feeBps": 18,
+  "feeAccount": "G..."
+}
+```
+
+Tout ce qu'elle contient est une donnée publique sur la chaîne. Quand `enabled` vaut `false`, tous les champs sauf
+`network`, `networkPassphrase`, `auditorId` et `feeBps` valent `null`. Une page sans clé API lit la même structure
+depuis `GET /v1/zk-checkout/config?network=testnet` (ou `public`).
+
+## Créer un paiement privé [#create-a-private-payment]
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/zk-payments \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: ord_1001" \
+  -d '{
+    "amount": "25.5",
+    "recipient": "G...",
+    "description": "Order #1001",
+    "expiresInMinutes": 60
+  }'
+```
+
+```ts
+const payment = await client.privatePayments.create({
+  amount: '25.5',
+  recipient: 'G...',
+  description: 'Order #1001',
+  expiresInMinutes: 60,
+  idempotencyKey: 'ord_1001',
+});
+```
+
+| Champ | Requis | Notes |
+| :--- | :--- | :--- |
+| `amount` | Oui | Ce que le payeur règle au total, en XLM, jusqu'à 7 décimales |
+| `recipient` | Oui | Votre compte Stellar (`G...`), avec un compte privé sur le jeton |
+| `description` | Non | 280 caractères maximum, affichés par le checkout. Ni secrète ni sur la chaîne : toute personne disposant de l'identifiant du paiement peut la lire |
+| `expiresInMinutes` | Non | De 1 à 10080 (sept jours). 60 par défaut |
+| `idempotencyKey` | Non | 255 caractères maximum. L'en-tête `Idempotency-Key` a priorité ; une clé est générée si vous n'envoyez ni l'un ni l'autre |
+| `merchantFee` | Non | Vos propres frais, réglés eux aussi de façon privée (voir ci-dessous) |
+
+La même clé d'idempotence avec la même requête renvoie le paiement enregistré ; avec une requête différente, elle
+renvoie `409 idempotency_conflict`.
+
+**Comment le montant se répartit.** `amount` = `netAmount` (ce que vous recevez) + `feeAmount` (la commission de 0,18 %,
+arrondie à l'entier supérieur, au moins un stroop, versée au compte de frais de Cosmos Pay). Avec des frais marchand,
+`amount` contient aussi `merchantFee.amount`. Un montant dont le `netAmount` serait nul est refusé avec
+`400 invalid_amount`.
+
+## Le payeur règle dans le checkout privé [#the-payer-pays-in-the-private-checkout]
+
+Envoyez le payeur vers `https://payments.cosmospay.lat/zk/{id}`. Le checkout s'exécute dans son navigateur, sans clé
+API, et son portefeuille Stellar (Freighter) signe chaque étape :
+
+1. Il lit le paiement depuis `GET /v1/zk-checkout/{id}` (montants, destinataire, compte de frais, jeton et son RPC,
+   statut en direct). Rien sur votre compte ni sur la clé d'idempotence n'y figure.
+2. Il enregistre un compte privé pour le payeur sur le jeton, s'il n'en a pas, et l'approvisionne.
+3. Il prouve et envoie les transferts confidentiels : `netAmount` vers vous, `feeAmount` vers le compte de frais, et
+   `merchantFee.amount` vers son portefeuille quand le paiement comporte des frais marchand.
+4. Il les confirme avec `POST /v1/zk-checkout/{id}/confirm`.
+
+```http
+POST /cosmos-api/v1/zk-checkout/{id}/confirm
+Content-Type: application/json
+
+{
+  "paymentTxHash": "0bd74f4b2725dc4f5b1c4ddabd7f66d66ac5a613c20f8175f2893eb33e757477",
+  "feeTxHash": "5f0e8a1d3c7b9e2f4a6c8d0b1e3f5a7c9d2b4e6f8a0c1d3e5f7a9b2c4d6e8f0a"
+}
+```
+
+La confirmation ne règle le paiement que si chaque transfert a réussi, est un unique transfert confidentiel sur le jeton
+du paiement, a été clos pendant que le paiement était ouvert, provient du même payeur, va vers le bon compte et se
+déchiffre exactement au bon montant. Un refus laisse le paiement à l'état `PENDING` et n'indique jamais à quoi un montant
+s'est déchiffré. Renvoyer les mêmes hachages sur un paiement déjà réglé renvoie de nouveau sa réponse.
+
+## Frais marchand [#merchant-fee]
+
+`merchantFee` prend vos propres frais en XLM, réglés par un troisième transfert confidentiel vers `wallet` :
+`bps` (1000 au maximum, soit 10 %), `fixed`, `wallet` et `paidBy` (`recipient`, la valeur par défaut, les prélève sur
+`amount` ; `payer` les ajoute en plus). Le portefeuille a besoin d'un compte privé sur le jeton et ne doit être ni le
+destinataire ni le compte de frais. La commission de 0,18 % est dans les deux cas une part de `amount`. La confirmation
+exige alors `merchantFeeTxHash`, et le refuse sur un paiement sans frais marchand.
+
+## Statuts [#statuses]
+
+| Statut | Signification |
+| :--- | :--- |
+| `PENDING` | Créé, en attente des transferts |
+| `SUCCEEDED` | Chaque transfert a été vérifié ; `payer`, `paymentTxHash`, `feeTxHash` et `settledAt` sont renseignés |
+| `EXPIRED` | Toujours impayé après `expiresAt` |
+
+`EXPIRED` n'est jamais stocké : un paiement `PENDING` après `expiresAt` **se lit** comme `EXPIRED`, dans les lectures et
+dans le filtre `status` de la liste. Il peut encore être réglé, avec des transferts clos avant `expiresAt`. Un transfert
+clos après cette date est refusé avec `400 expired`.
+
+Lisez un paiement avec `GET /v1/zk-payments/{id}` et listez-les avec `GET /v1/zk-payments` (`status`, `take` jusqu'à 100,
+`skip` ; du plus récent au plus ancien, uniquement le réseau de la clé). Dans le SDK : `client.privatePayments.fetch(id)`
+et `client.privatePayments.list({ status, take, skip })`.
+
+## Webhook [#webhook]
+
+`ZK_PAYMENT_SUCCEEDED` est émis une fois qu'un paiement privé est réglé, avec le paiement dans `data`
+(`WebhookEventType.PrivatePaymentSucceeded` dans le SDK). C'est l'événement sur lequel honorer une commande.
+Il n'existe aucun événement pour une expiration. Voir [Webhooks](/sdk/server/webhooks) pour enregistrer un point de
+terminaison.
+
+## Erreurs [#errors]
+
+| Code | Statut | Route | Cause |
+| :--- | :--- | :--- | :--- |
+| `network_unsupported` | 400 | Création, checkout | Les paiements privés ne fonctionnent pas sur ce réseau (le mainnet aujourd'hui) |
+| `recipient_not_registered` | 400 | Création | Le destinataire ou le portefeuille des frais marchand n'a pas de compte privé sur le jeton |
+| `invalid_amount` | 400 | Création | Il ne vous reste rien après la commission et les frais marchand |
+| `idempotency_conflict` | 409 | Création | La clé a été utilisée pour un autre paiement |
+| `transaction_not_found` | 400 | Confirmation | Le réseau n'a pas encore cette transaction (réessayez dans quelques secondes) ou ne l'a plus |
+| `transaction_rejected` | 400 | Confirmation | La transaction a échoué sur la chaîne |
+| `payment_transfer_mismatch`, `fee_transfer_mismatch`, `merchant_fee_transfer_mismatch` | 400 | Confirmation | Cette transaction n'est pas le transfert dont ce paiement a besoin |
+| `payer_mismatch` | 400 | Confirmation | Les transferts proviennent de comptes différents |
+| `expired` | 400 | Confirmation | Un transfert a été clos après `expiresAt` |
+| `invalid_state_transition` | 400 | Confirmation | Déjà réglé par d'autres transactions |
+| `transaction_already_settled` | 409 | Confirmation | Une transaction a déjà réglé un autre paiement privé |
+
+## Limites [#limits]
+
+| Quoi | Limite |
+| :--- | :--- |
+| Création de paiements | 30 par minute |
+| Lectures du checkout (`/v1/zk-checkout/{id}` et `/config`) | 60 par minute par adresse client |
+| Confirmation | 20 par minute par adresse client |
+| Durée de vie | De 1 minute à 7 jours (le réseau conserve les transactions environ sept jours) |
+| `description` | 280 caractères |
+
+## Étapes suivantes [#next-steps]
+
+<Cards>
+  <Card title="Paiements privés dans le SDK" href="/sdk/server/private-payments" description="client.privatePayments : create, fetch, list et config." />
+  <Card title="API des paiements privés" href="/api/zk-payments" description="Les routes du marchand, avec les schémas et un terrain d'essai." />
+  <Card title="API du checkout privé" href="/api/zk-checkout" description="Les routes sans clé qu'appelle le checkout du payeur." />
+  <Card title="Accepter un paiement" href="/guides/payment-links" description="Des liens de paiement sur tous les réseaux avec lesquels travaille Cosmos Pay." />
+</Cards>

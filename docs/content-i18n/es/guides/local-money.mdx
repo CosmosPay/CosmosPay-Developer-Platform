@@ -1,0 +1,228 @@
+---
+title: "Dinero local: cobros P2P y con QR"
+description: Cobra a tus clientes en dinero local con un QR que se liquida en tu billetera como un token, y deja que las personas compren o vendan cripto con dinero local a través del mercado P2P.
+metaDescription: "Cobra en dinero local con un QR que se liquida en tu billetera como un token, y deja que compren o vendan cripto con dinero local en el mercado P2P."
+---
+
+Tus clientes pagan en pesos y otras monedas locales; tú recibes un token en tu propia cuenta EVM.
+Un **cobro** (una solicitud de pago) es un monto en dinero local que se muestra como un QR y una página de pago. El
+pagador lo paga por transferencia bancaria o con un medio de pago local, y el token se entrega directamente
+a la cuenta que indicaste. Cosmos Pay nunca retiene los fondos.
+
+El mismo mercado P2P también permite que una persona **compre** un token con dinero local o **venda** uno a cambio de él,
+en una ventana alojada donde verifica su identidad y opera con vendedores y compradores P2P. Tú abres
+la orden; el mercado hace el resto.
+
+<Callout title="Tu clave elige el mercado">
+Una clave `prod_` lee y opera en mainnet. Una clave `dv_` usa el sandbox del marketplace, que ofrece
+solo Arbitrum Sepolia (`chainId` 421614) y su USDT de prueba. Los registros de uno no se encuentran con el otro.
+</Callout>
+
+## Antes de empezar [#before-you-start]
+
+- **Alcances.** Los cobros y las compras necesitan `onramp:read` y `onramp:write`; las ventas necesitan
+  `offramp:read` y `offramp:write`.
+- **Una cuenta EVM que controles** en la cadena que elijas. Cosmos Pay no la verifica, así que comprueba
+  la dirección antes de crear un cobro.
+- **La clave pública compartida** puede leer el mercado, cotizar, abrir sesiones y crear cobros. Cada
+  registro que crea vuelve con un `publicToken`; envíalo como `X-Record-Token` para leer o cancelar
+  ese registro. No puede listar registros.
+
+## Leer el mercado [#read-the-market]
+
+El mercado lista lo que se puede operar ahora mismo: cada moneda con su precio (dinero local por dólar
+estadounidense en stablecoin), su mínimo y sus medios de pago, y las cadenas que puede nombrar una orden.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/onramp/p2p/market \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```json
+{
+  "currencies": [
+    {
+      "id": "ARS",
+      "name": "Argentine Pesos",
+      "price": "1677.89",
+      "minAmount": "8389.45",
+      "paymentMethods": [{ "id": "bank_tx_ar", "name": "Bank Transfer (ARS)" }]
+    }
+  ],
+  "networks": [{ "chainId": 42161, "name": "Arbitrum", "tokenCount": 2768 }],
+  "defaultToken": { "chainId": 42161, "address": "0x...", "symbol": "USDT0", "decimals": 6 }
+}
+```
+
+Se almacena en caché hasta un minuto. `GET /v1/onramp/p2p/market` describe las compras y los cobros, y
+`GET /v1/offramp/p2p/market` describe las ventas (su `minAmount` está en USD). Para elegir un token, recorre
+las páginas de `GET /v1/onramp/p2p/tokens?chainId=42161` (`q` busca por símbolo o dirección exacta, `take`
+hasta 200): los activos principales de la cadena van primero. La dirección cero representa la moneda propia de la cadena.
+
+## Cobrar con un QR [#charge-with-a-qr]
+
+Crea el cobro con el monto en dinero local, el token que quieres y la cuenta a la que va.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/onramp/p2p/payment-requests \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "currency": "ARS",
+    "amount": "15000",
+    "chainId": 42161,
+    "token": "0x...",
+    "address": "0x...",
+    "description": "Table 4",
+    "expiresInMinutes": 1440
+  }'
+```
+
+| Campo | Reglas |
+| --- | --- |
+| `currency` | Un `id` de las `currencies` del mercado. |
+| `amount` | Dinero local como cadena decimal, como máximo dos decimales, al menos el `minAmount` de la moneda. |
+| `chainId`, `token` | Una cadena de las `networks` del mercado y un contrato de token en ella. |
+| `address` | Tu cuenta EVM en esa cadena. Todos los pagos se entregan allí; el pagador nunca la ve. |
+| `description` | Opcional. Una línea de 1 a 140 caracteres, que se muestra al pagador. |
+| `expiresInMinutes` | Opcional. De 5 a 43200 (30 días); un día por defecto. |
+
+El cobro se crea cuando al menos un medio de pago acepta sus términos; si no, la respuesta es
+`400 validation_failed` con el motivo. La respuesta incluye:
+
+- `url`, la página del pagador (`https://payments.cosmospay.lat/fiat/{id}`), y `qr`, un data URL PNG de ella.
+  Muestra cualquiera de los dos.
+- `methods`, cómo se puede pagar, en el orden en que la página los ofrece: `transfer` (una transferencia bancaria)
+  y `p2p` (otros medios locales).
+- `estimatedAmountOut`, aproximadamente cuánto del token compra el monto al precio de mercado. Al pagador
+  se le cotiza la cifra firme, con las comisiones incluidas, antes de pagar.
+
+### Estados del cobro [#charge-statuses]
+
+| `status` | Significado |
+| --- | --- |
+| `open` | Esperando un pago. |
+| `processing` | Llegó un pago y el token está en camino. No expira y no se puede cancelar. |
+| `paid` | Entregado. `paidAt`, `paidAmount`, `paidTxHash` y `paidMethod` indican cuándo, cuánto, la transacción y cómo. |
+| `expired` | Pasó `expiresAt` sin ningún pago. |
+| `cancelled` | Lo cancelaste. |
+
+Sigue un cobro leyéndolo con `GET /v1/onramp/p2p/payment-requests/{id}` hasta que esté `paid`;
+`GET /v1/onramp/p2p/payment-requests` los lista, del más reciente al más antiguo. Un cobro pasa a `paid` solo cuando la
+confirmación firmada del marketplace, o la propia lectura de la orden por parte de Cosmos Pay, muestra una compra que
+entregó al menos el monto, en la moneda del cobro, a su dirección, cadena y token. Gana el primer
+pago que lo cumple. Un pago que ya está en curso se completa igualmente después de que el cobro expire o
+se cancele, y entonces el cobro pasa a `paid`.
+
+Para detener nuevos pagos, llama a `POST /v1/onramp/p2p/payment-requests/{id}/cancel`. Un cobro que no está
+`open` responde `409 request_closed`.
+
+## Cómo paga el pagador [#how-the-payer-pays]
+
+El pagador abre la página, elige cómo pagar y nunca necesita una cuenta contigo.
+
+- **Transferencia bancaria** (`transfer`, ARS). El pagador escribe su CUIT/CUIL o DNI y recibe un alias, un
+  CVU y el monto exacto que debe enviar desde una cuenta a su nombre. Detalles más abajo.
+- **Otro medio local** (`p2p`). La página abre la ventana alojada del marketplace en una pestaña nueva, donde
+  el pagador verifica su identidad y paga a un vendedor P2P, que entrega el token a tu dirección.
+- **Una transferencia a una persona verificada, dentro de la página.** Cuando el `p2pDirect` del cobro es `true` (cobros
+  en ARS), la opción `p2p` se queda en tu página: el pagador verifica una vez su correo, teléfono y documento,
+  elige la cuenta bancaria desde la que paga y transfiere el monto exacto a un vendedor verificado. El
+  cobro pasa a `processing` cuando el pagador dice que transfirió y a `paid` cuando el vendedor entrega.
+  Si se cancela la orden, el cobro vuelve a abrirse; si entra en disputa, sigue en `processing`; si
+  nadie responde en un día desde su hora de vencimiento, vuelve a abrirse. Un pagador tiene como máximo dos pagos en
+  curso.
+
+## Aceptar transferencias bancarias [#accept-bank-transfers]
+
+Las transferencias bancarias pagan en una cuenta a tu nombre. Ábrela una vez por entorno:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/onramp/transfer/account \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "person",
+    "name": "Juan Pérez",
+    "taxId": "20-12345678-6",
+    "email": "juan@example.com",
+    "address": "Av. Corrientes 1234",
+    "dateOfBirth": "1990-01-15"
+  }'
+```
+
+`taxId` es el CUIT/CUIL (11 dígitos con un dígito verificador válido); una empresa indica su CUIT, que empieza
+con 30, 33 o 34. Una persona también envía `dateOfBirth`. `phone`, `city` y `postalCode` son opcionales.
+Solo se conservan el nombre, el tipo y los últimos tres dígitos de la identificación fiscal.
+
+| `status` | Significado |
+| --- | --- |
+| `none` | Todavía no hay cuenta. |
+| `pending` | Termina la verificación en `verificationUrl`. |
+| `in_review` | El socio de transferencias bancarias la está revisando. |
+| `approved` | Los cobros se pueden pagar por transferencia a su `alias` y `cvu`. |
+| `rejected` | Consulta `reason`; ábrela de nuevo con los datos corregidos. |
+
+Léela con `GET /v1/onramp/transfer/account`. Una vez aprobada, un cobro ofrece `transfer` cuando
+está en ARS, su monto está dentro de los límites de la transferencia bancaria y su token es uno que el riel entrega:
+en mainnet, USDC o USDT en Ethereum, Polygon o Base, o USDT en BNB Chain.
+
+**Cómo se asocia una transferencia.** El documento del pagador identifica la transferencia. Un depósito paga la
+transferencia abierta del mismo pagador, con el mismo comerciante, que pide exactamente su monto. Cuando el mismo
+pagador tiene dos cobros abiertos por el mismo monto contigo, la segunda transferencia pide unos centavos
+más, así que indica a los pagadores que envíen el monto exacto que se muestra. Una transferencia todavía puede asociarse hasta 24 horas después de
+que expire. Un depósito mayor paga una transferencia solo cuando ese pagador tiene una única transferencia abierta contigo,
+y se convierte todo. Un depósito que no coincide con nada (otro documento, un monto insuficiente) no se
+convierte, y Cosmos Pay lo devuelve. El cobro pasa a `processing` desde el depósito hasta que el token
+se entrega, y luego a `paid` con `paidMethod: "transfer"`.
+
+## Comprar y vender con sesiones P2P [#buy-and-sell-with-p2p-sessions]
+
+Una **sesión** es una compra o una venta en la ventana alojada del marketplace. Ambos lados toman la misma
+orden: `currency`, `paymentMethod` (del mercado), `chainId`, `token`, `amount` y `address`.
+
+| Lado | `amount` | `address` |
+| --- | --- | --- |
+| Compra (`/v1/onramp/p2p`) | Dinero local pagado, como máximo dos decimales. | Adónde se entrega el token. Queda fijada en la ventana. |
+| Venta (`/v1/offramp/p2p`) | Token vendido, hasta sus decimales, por un valor de al menos `minAmount` USD. | La cuenta desde la que se envía. El vendedor conecta esa billetera. |
+
+1. `POST .../p2p/quotes` devuelve un precio firme: `amountIn`, `amountOut`, `minAmountOut`,
+   `exchangeRate`, la `fee` y `expiresAt`. No se almacena nada.
+2. `POST .../p2p/sessions` registra la orden y devuelve `widgetUrl`. Ábrela en una pestaña o ventana nueva,
+   no en un iframe.
+3. `GET .../p2p/sessions/{id}` devuelve la sesión con el último `status` del marketplace (`REQUESTED`,
+   `ACCEPTED`, `FIAT_PAID`, `FIAT_RECEIVED`, `COMPLETED`, `CANCELLED`, `DISPUTED` y otros); es
+   `null` hasta que el marketplace reporta uno.
+
+## Errores [#errors]
+
+| Estado y `code` | Cuándo |
+| --- | --- |
+| `400 validation_failed` | La orden o el cobro no se ajusta al mercado (moneda, medio, cadena, token, decimales o mínimo), con el motivo. |
+| `400 invalid_tax_id` | El CUIT/CUIL no se verifica, o no corresponde al tipo de cuenta. |
+| `403 account_required` | La clave pública compartida no puede tener una cuenta de transferencia bancaria. |
+| `404 not_found` | El registro no es tuyo, está en la otra red, o es del otro lado. |
+| `409 request_closed` | El cobro no está `open`. |
+| `409 account_exists` | Ya existe una cuenta de transferencia bancaria y no está rechazada. |
+| `429 rate_limited` | Se superó uno de los presupuestos de abajo; espera el `Retry-After`. |
+| `503 misconfigured` | Las cotizaciones firmes no están disponibles en este despliegue. El mercado y las sesiones siguen funcionando. |
+| `503 transfer_unavailable` | No se pueden abrir cuentas de transferencia bancaria en este momento. |
+
+## Límites [#limits]
+
+| Qué | Límite |
+| --- | --- |
+| Cobros creados | 20 por minuto |
+| Cotizaciones | 30 por minuto por lado |
+| Sesiones | 20 por minuto por lado |
+| Cuenta de transferencia bancaria | 5 solicitudes por minuto |
+| Páginas de tokens | `take` hasta 200; listas de registros hasta 100 |
+
+## Próximos pasos [#next-steps]
+
+<Cards>
+  <Card title="Referencia de la API de on-ramp P2P" href="/api/p2p-onramp" description="Mercado, tokens, cotizaciones, sesiones y cobros." />
+  <Card title="Referencia de la API de transferencias bancarias" href="/api/bank-transfers" description="Abre y consulta tu cuenta de transferencia bancaria." />
+  <Card title="Rutas del pagador" href="/api/fiat-charges" description="Las rutas sin clave que llama la página del pagador." />
+  <Card title="Pagos locales" href="/guides/local-payments" description="Rampas, pagos con QR y cuentas locales para una persona verificada." />
+</Cards>

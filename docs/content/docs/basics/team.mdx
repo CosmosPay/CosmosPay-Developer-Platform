@@ -1,0 +1,135 @@
+---
+title: Organizations, team and roles
+description: Work as a team in the Cosmos Pay dashboard with organizations, invitations, owner, admin and member roles, per-action permissions and plan limits.
+---
+
+An **organization** is your company or project in the Cosmos Pay dashboard at
+[dev.cosmospay.lat](https://dev.cosmospay.lat). It holds the people who work on it, what each of them
+may do, the API keys they create for it and the wallets that receive its payments. You can belong to
+several organizations and switch between them at any time.
+
+Use organizations to give teammates access without sharing a sign-in. Each organization has its own
+members, API keys, receiving wallets and plan limits.
+
+## Organizations
+
+Your first organization is set up the first time you open the dashboard. The page head shows its name
+after the view's name: open that menu to switch to another organization you belong to. To create one,
+use **Create organization** in the page head. How many you can own depends on your plan (see
+[plans and limits](#plans-and-limits)).
+
+What belongs to an organization:
+
+| Belongs to the organization | Where you manage it |
+| :--- | :--- |
+| Members, their roles and permissions | **Settings > Organization**, under **Members** |
+| API keys created for it, in both environments | **Developers > API keys** |
+| Its receiving wallets, each proven with a signature | **Settings > Organization**, under the wallets |
+| The apps that sign its users in with a wallet | **Auth** |
+| Its plan limits and swap commission, both set by the owner's plan | **Settings > Organization** |
+
+<Callout title="Records belong to the person who creates them">
+In the Payments API, payment intents, customers, products and webhook endpoints belong to the account
+of the person whose key created them, not to the organization. All of one person's keys, in every
+organization they belong to, share those records: payment intents per environment, and customers,
+products and webhook endpoints in both. Two members of the same organization each see the records
+their own keys created. Payment links created in the dashboard
+must pay into one of the organization's wallets; requests made with an API key are not checked
+against that list.
+</Callout>
+
+The **Sandbox / Production** switch in the page head picks the environment the dashboard shows and the
+environment of the keys you create. See [Environments and networks](/basics/environments).
+
+## Roles
+
+Every member has one role in each organization.
+
+| Role | Who | Can |
+| :--- | :--- | :--- |
+| **Owner** | The person who created the organization | Everything, including deleting the organization. Their plan sets the organization's limits. The owner cannot be edited or removed |
+| **Admin** | Anyone the owner or an admin makes admin | Everything in the organization except deleting it: create API keys, rename the organization, invite, edit and remove members |
+| **Member** | A collaborator | View the dashboard, and only the actions you grant them below |
+
+Only the owner can delete an organization, and only while they belong to another one: you always
+keep at least one. Deleting an organization removes its members along with it.
+
+## Permissions
+
+Owners and admins hold every permission. A member holds exactly the ones you tick: for each resource,
+**Create**, **Edit** and **Delete** are granted separately. A member with none is **Read only**.
+
+| Resource | Covers |
+| :--- | :--- |
+| Test API keys | `dv_` keys |
+| Production API keys | `prod_` keys |
+| Webhooks | Webhook endpoints |
+| Products | Products |
+| Customers | Customers, their wallets and their private accounts |
+| Payment links | Payment links. **Create** also covers the dashboard's other money actions: swaps, liquidity, private payments, on-ramp, off-ramp and QR charges |
+| Wallets | The organization's receiving wallets |
+| Auth apps | The apps that sign your users in with a wallet |
+
+Splitting test and production keys lets you give a developer test keys only. Editing or revoking a key
+takes the edit or delete permission of either key resource. The dashboard hides the controls a person
+may not use.
+
+<Callout title="Dashboard permissions are not API scopes">
+These permissions decide what a person can do in the dashboard. What an API key can do in the API is
+set by the key's own role and scopes, whoever created it. See [Get your API key](/api-keys#scopes).
+</Callout>
+
+## Invite a member
+
+Owners and admins invite people by email.
+
+1. Open **Settings > Organization** and choose **Invite member**.
+2. Enter the email address and pick a role: **Admin** or **Member**.
+3. For a member, tick the permissions they need.
+4. Choose **Send invite**.
+
+The invitee gets an email with a link that expires in **3 days** and works once. They open it and sign
+in **with the invited email address**: a different account sees "Wrong account" and cannot accept it.
+Someone already signed in with that address also sees the invitation in the dashboard and can
+**Join** from there.
+
+The invitation is refused when the person is already a member, when an invitation to that email is
+still pending, or when every seat of the plan is taken. Pending invitations hold a seat until they are
+accepted or revoked. To change a pending invitation, **Revoke** it and invite again.
+
+## Change or remove a member
+
+In the **Members** table, choose **Edit** on a member to change their role or permissions, or
+**Remove** to take them out of the organization. A removed member loses access immediately. Owners and
+admins can edit and remove anyone but the owner.
+
+Removing a member does not revoke the API keys they created, and each person sees only their own keys
+under **Developers > API keys**. Ask the member to revoke their keys before you remove them.
+
+## Plans and limits
+
+An organization's limits come from its **owner's** plan. Only the owner can change it.
+
+| Plan | Organizations you can own | Seats per organization | API keys per member, per organization |
+| :--- | :--- | :--- | :--- |
+| Starter | 1 | 2 | 2 |
+| Essentials | 3 | 10 | Unlimited |
+| Growth | 10 | Unlimited | Unlimited |
+| Enterprise | Custom | Unlimited | Unlimited |
+
+- **Seats** count the owner, every member and every pending invitation.
+- **API keys** count the keys one person holds in the organization, test and production together.
+- Every plan can create production keys.
+- Swaps made with a key pay the swap commission of its organization's plan. Rates and prices are on
+  the [pricing page](https://cosmospay.lat/pricing).
+
+When you reach a limit, the dashboard says which one and offers the plan dialog to whoever can change
+the plan.
+
+## Next steps
+
+<Cards>
+  <Card title="Get your API key" href="/api-keys" description="Create a key for your organization with the scopes it needs." />
+  <Card title="Environments and networks" href="/basics/environments" description="What the Sandbox and Production environments reach." />
+  <Card title="Go live checklist" href="/basics/go-live" description="What to check before you take production traffic." />
+</Cards>

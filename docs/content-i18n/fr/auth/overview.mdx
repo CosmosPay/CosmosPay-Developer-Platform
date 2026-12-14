@@ -1,0 +1,86 @@
+---
+title: Connectez vos utilisateurs
+description: Donnez à vos utilisateurs un portefeuille et une connexion avec Google, GitHub, X, Discord ou un code par e-mail, et recevez un jeton d'identité vérifié sur votre backend.
+metaDescription: "Offrez à vos utilisateurs un portefeuille et une connexion via Google, GitHub, X, Discord ou code e-mail, et recevez un jeton d'identité vérifié."
+---
+
+**Auth** permet à votre app de connecter ses propres utilisateurs avec un compte social ou un code envoyé par e-mail
+et de donner à chacun d'eux un portefeuille, sans que vous ayez à gérer un fournisseur d'identité ni à détenir les clés de qui que ce soit. Votre
+backend reçoit un **jeton d'identité** signé qui indique qui est la personne (son e-mail vérifié,
+son nom et sa photo) et quels portefeuilles elle détient dans votre app.
+
+Vous enregistrez votre app une seule fois dans le tableau de bord (**Auth → Nouvelle app**). Vos pages appellent ensuite les routes
+de connexion de l'API Payments avec la clé publique partagée et votre **App ID**, et votre backend vérifie
+les jetons avec le jeu de clés propre à votre app.
+
+## Ce que vous obtenez [#what-you-get]
+
+- **Une connexion fédérée, prête à l'emploi.** Votre app active les méthodes de son choix parmi Google, GitHub,
+  X, Discord et un code à six chiffres envoyé par e-mail. Les méthodes sociales passent par la connexion de Cosmos Pay, sans
+  rien à configurer, et votre page affiche exactement celles que l'API liste pour votre app : un bouton
+  ne mène donc jamais à une méthode qui n'est pas proposée. Pour afficher le nom de votre propre app sur l'écran de consentement de Google ou de GitHub,
+  ajoutez [votre propre client OAuth](/auth/oauth-clients).
+- **Un portefeuille par utilisateur, créé sur son appareil.** La clé est créée dans votre page, dans le navigateur
+  de l'utilisateur, et n'atteint jamais Cosmos Pay. Vous choisissez les réseaux sur lesquels vos utilisateurs détiennent des portefeuilles :
+  Arc, Monad, Solana et Stellar.
+- **Une sauvegarde cloud sans garde des fonds.** Le portefeuille peut être stocké sous forme de boîte chiffrée que seuls le mot de passe
+  ou la passkey de l'utilisateur ouvrent. Cosmos Pay conserve la boîte et ne peut pas l'ouvrir. Voir
+  [Sauvegardes de portefeuille](/auth/wallet-backups).
+- **Un jeton d'identité pour votre backend.** Un JWT EdDSA (Ed25519), signé avec des clés qui appartiennent à
+  votre app seule, valable une heure et renouvelé par le portefeuille de l'utilisateur sans nouvel e-mail. Voir
+  [Jetons d'identité](/auth/identity-tokens).
+- **Une liste d'utilisateurs.** Chaque personne qui s'est connectée, avec son e-mail, sa méthode de connexion, ses portefeuilles et sa
+  dernière activité, dans le tableau de bord et via l'API.
+
+## Deux types de portefeuille [#two-kinds-of-wallet]
+
+Vous en choisissez un à la création de l'app. Il ne peut plus changer ensuite.
+
+| Portefeuille | `mode` | Ce que vos utilisateurs obtiennent |
+| :--- | :--- | :--- |
+| **Un portefeuille par app** | `isolated` | Un nouveau portefeuille qui n'existe que dans votre app. Les autres apps ne le voient jamais. La connexion se déroule dans vos propres pages. |
+| **Cosmos Pay Wallet** | `shared` | Le Cosmos Pay Wallet qu'ils ont déjà, le même dans toutes les apps. Cosmos Pay approuve chaque app partagée avant que quiconque puisse s'y connecter. |
+
+Construisez avec **Un portefeuille par app** : c'est ce que décrivent ces guides. Une app partagée est créée avec une
+demande que Cosmos Pay examine, et ses utilisateurs se connectent dans le Cosmos Pay Wallet, jamais depuis
+votre page ; le tableau de bord marque cette option **Bientôt** tant qu'elle n'est pas ouverte.
+
+## Comment fonctionne une connexion [#how-a-sign-in-works]
+
+| Étape | Qui | Ce qui se passe |
+| :--- | :--- | :--- |
+| 1 | Votre page | Lit les méthodes de connexion et les réseaux que votre app propose (`GET /v1/wallet/auth/providers`). |
+| 2 | L'utilisateur | Choisit un compte social (une fenêtre pop-up vers le fournisseur) ou saisit son e-mail et le code qu'il reçoit. |
+| 3 | Votre page | Échange la connexion et reçoit un jeton de session de courte durée, ainsi que les sauvegardes de portefeuille que l'utilisateur possède déjà dans votre app. |
+| 4 | Votre page | Crée le portefeuille sur l'appareil (ou ouvre la sauvegarde de l'utilisateur), signe un message fixe avec lui et appelle `finish`. |
+| 5 | Cosmos Pay | Répond avec l'identifiant de l'utilisateur dans votre app et un jeton d'identité. |
+| 6 | Votre backend | Vérifie le jeton avec le jeu de clés de votre app et démarre sa propre session. |
+
+Une personne qui se connecte à votre app avec Google puis plus tard avec un code par e-mail est le même utilisateur : un
+compte correspond à un e-mail par app. Une personne qui a déjà un compte et se connecte via un fournisseur
+prouve aussi sa boîte de réception avec un code envoyé par e-mail, car un fournisseur prouve qui a donné son consentement, pas qui a
+ouvert la connexion.
+
+<Callout title="Cosmos Pay ne détient jamais de clé">
+La clé du portefeuille est créée et conservée sur l'appareil de l'utilisateur. Chaque requête qui crée un compte,
+rattache un portefeuille, stocke une sauvegarde ou renouvelle un jeton est signée par cette clé. Cosmos Pay stocke l'e-mail
+prouvé, les adresses de portefeuille et, si vous l'envoyez, une sauvegarde chiffrée qu'il ne peut pas ouvrir.
+</Callout>
+
+## Où se trouve chaque élément [#where-each-piece-lives]
+
+| Élément | Où |
+| :--- | :--- |
+| App ID (`app_…`) | Tableau de bord, vue de l'app, **Intégration**. Public : vos pages l'envoient comme `X-Cosmos-App`. C'est aussi l'`aud` de vos jetons. |
+| Clé publique partagée | `GET /v1/public-key?env=prod` (ou `env=dev`). Publique : le navigateur l'envoie comme clé API. Ne mettez jamais votre clé secrète dans une page. |
+| Jeu de clés (JWKS) | Tableau de bord, **Intégration**, ou `jwksUrl` sur l'app. Votre backend le lit. |
+| Domaines autorisés | Les origines depuis lesquelles vos pages appellent la connexion. Une requête provenant de toute autre origine est refusée. |
+
+## Étapes suivantes [#next-steps]
+
+<Cards>
+  <Card title="Créer une app" href="/auth/create-app" description="Enregistrez l'app, choisissez son portefeuille, ses réseaux, ses méthodes de connexion et ses domaines." />
+  <Card title="Construire la connexion" href="/auth/sign-in" description="Le flux dans le navigateur, étape par étape, avec le code complet." />
+  <Card title="Vérifier les jetons d'identité" href="/auth/identity-tokens" description="Contrôlez le jeton sur votre backend et renouvelez-le." />
+  <Card title="Sauvegardes de portefeuille" href="/auth/wallet-backups" description="Stockez le portefeuille scellé et restaurez-le sur un nouvel appareil." />
+</Cards>

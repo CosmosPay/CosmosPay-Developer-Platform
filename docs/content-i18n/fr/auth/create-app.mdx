@@ -1,0 +1,154 @@
+---
+title: Créer une app
+description: Enregistrez une app dans le tableau de bord ou via l'API, choisissez son portefeuille, ses réseaux, ses méthodes de connexion et ses domaines, et retrouvez son App ID et son jeu de clés.
+metaDescription: "Enregistrez une app dans le tableau de bord ou via l'API, choisissez portefeuille, réseaux, connexions et domaines, et récupérez son App ID et ses clés."
+---
+
+Une **app** est un produit qui connecte ses utilisateurs avec Cosmos Pay. Elle a ses propres utilisateurs, ses propres
+clés de signature et ses propres paramètres. Une organisation peut avoir jusqu'à **20 apps**. Créez-en une par
+produit, et une distincte par environnement si vous voulez séparer les utilisateurs de test des vrais.
+
+## La créer dans le tableau de bord [#create-it-in-the-dashboard]
+
+1. Connectez-vous sur [dev.cosmospay.lat](https://dev.cosmospay.lat) et ouvrez **Auth** dans la barre latérale.
+2. Appuyez sur **Nouvelle app** et remplissez les cinq étapes :
+
+| Étape | Champ | Ce qu'il faut saisir |
+| :--- | :--- | :--- |
+| **App** | Nom de l'app | 60 caractères au maximum. Vos utilisateurs le voient sur l'écran de connexion et dans l'e-mail du code (« Votre code de connexion Acme » pour une app nommée Acme). |
+| | URL du logo (facultatif) | Une image `https` carrée, d'au moins 128 px. Affichée uniquement dans le tableau de bord, jamais dans les e-mails. |
+| **Portefeuille** | Quel portefeuille vos utilisateurs obtiennent-ils ? | **Un portefeuille par app** (`isolated`) ou **Cosmos Pay Wallet** (`shared`). Fixé une fois l'app créée. Voir [Deux types de portefeuille](/auth/overview#two-kinds-of-wallet). |
+| **Réseaux** | Sur quels réseaux vos utilisateurs ont-ils leurs portefeuilles ? | Au moins un parmi Arc, Monad, Solana et Stellar. Les nouveaux portefeuilles sont créés uniquement sur ces réseaux, et le jeton d'identité ne liste que les portefeuilles qui s'y trouvent. |
+| **Connexion** | Comment vos utilisateurs se connectent-ils ? | Au choix parmi Google, GitHub, Code par e-mail, X et Discord. |
+| **Domaines** | Domaines autorisés | Les origines exactes sur lesquelles vos pages s'exécutent, par exemple `https://app.example.com` et `http://localhost:5173`. |
+| | URL de retour (facultatif) | Pages vers lesquelles le fournisseur renvoie l'utilisateur après la connexion. Laissez vide pour utiliser un pop-up. Voir [URL de retour](#return-urls-optional). |
+
+3. Appuyez sur **Créer l'app**. Le tableau de bord confirme que l'app est prête et elle s'ouvre sur sa propre vue.
+
+Une app **Cosmos Pay Wallet** demande aussi ce qu'est l'app et pourquoi elle a besoin du portefeuille propre à vos utilisateurs (de 20
+à 1000 caractères). Cosmos Pay le lit avant d'approuver l'app, et personne ne peut s'y connecter tant
+qu'elle n'est pas approuvée.
+
+## Domaines autorisés [#allowed-domains]
+
+Les routes de connexion comparent exactement l'en-tête `Origin` du navigateur avec cette liste. Une page provenant de toute
+autre origine reçoit `403 wallet_app_origin_not_allowed`.
+
+- Écrivez uniquement l'origine : schéma, hôte et port facultatif. Pas de chemin ni de barre oblique finale
+  (`https://app.example.com`, et non `https://app.example.com/`).
+- `https` partout, et `http` simple uniquement sur `localhost`, `127.0.0.1` et `[::1]` pour le développement.
+- Chaque sous-domaine est une origine à part entière. Il n'y a pas de jokers.
+- Jusqu'à 20 origines par app.
+
+## URL de retour (facultatif) [#return-urls-optional]
+
+Par défaut, lorsqu'une personne termine chez Google ou GitHub, le callback du fournisseur affiche une courte page
+qui ferme le pop-up d'elle-même, et votre page connaît le résultat par interrogation régulière. Indiquez une **URL de retour**
+uniquement si vous voulez que le callback renvoie le navigateur vers l'une de vos pages (par exemple dans une
+app mobile avec un schéma personnalisé, ou pour une connexion qui se déroule dans le même onglet) :
+
+- Jusqu'à 20 par app, chacune étant une URL absolue sans paramètres de requête ni fragment.
+- `https`, un schéma personnalisé (`myapp://auth/done`), ou `http` sur l'interface de bouclage (le port d'une
+  entrée `127.0.0.1` n'est pas comparé).
+- Le callback redirige vers elle avec `?state=…`, plus `&error=<reason>` lorsque la connexion a échoué.
+  Votre page échange ensuite la connexion exactement comme après un pop-up.
+- La page doit garder son fragment d'URL pour elle (pas d'outil d'analyse ni de redirection qui le lise) : une
+  valeur à usage unique peut y arriver.
+
+Définissez-les à l'étape **Domaines**, ou sous le nom `returnUrls` via l'API.
+
+## Valeurs d'intégration [#integration-values]
+
+La vue de l'app comporte un panneau **Intégration** avec ce dont votre code a besoin :
+
+| Valeur | Exemple | Utilisée par |
+| :--- | :--- | :--- |
+| **En-tête** | `X-Cosmos-App: app_3f9a2c71d04e8b5a6c1f2e90` | Vos pages, à chaque requête de connexion. L'App ID est public. |
+| **Jeu de clés (JWKS)** | `https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/app_3f9a…` | Votre backend, pour vérifier les jetons d'identité. |
+
+La vue liste aussi les utilisateurs de l'app, ses [clés de signature](/auth/identity-tokens#signing-keys) et
+ses [clients Google et GitHub](/auth/oauth-clients).
+
+## Modifier, désactiver ou supprimer [#change-disable-or-delete]
+
+- **Modifier** change le nom, le logo, les réseaux, les méthodes de connexion et les domaines. Changer le nom, le logo
+  ou les domaines d'une app Cosmos Pay Wallet approuvée la renvoie en examen.
+- **Retirer un réseau** n'enferme jamais personne dehors : les utilisateurs gardent les portefeuilles qu'ils y ont créés, et votre
+  app cesse simplement de les recevoir dans le jeton d'identité.
+- **Désactiver** arrête immédiatement toutes les connexions et tous les renouvellements de jeton, et conserve les utilisateurs et leurs sauvegardes.
+  **Activer** remet tout en service.
+- **Supprimer** retire l'app définitivement : sa connexion s'arrête, son App ID ne fonctionnera plus jamais, et dans une
+  app Un portefeuille par app, chaque compte est supprimé avec les sauvegardes cloud de ses portefeuilles (les
+  portefeuilles eux-mêmes restent sur les appareils des utilisateurs). Cette action est irréversible. Désactivez plutôt l'app
+  pour tout conserver.
+
+Dans une organisation, les membres ont besoin des permissions **Auth** (créer, modifier, supprimer) qu'un propriétaire ou un
+administrateur leur accorde. Voir [Organisations, équipe et rôles](/basics/team).
+
+## Gérer les apps avec l'API [#manage-apps-with-the-api]
+
+Le même registre est disponible avec une clé secrète qui détient la portée `wallet-apps:write` (les lectures
+exigent `wallet-apps:read`). L'organisation de la clé est propriétaire de l'app.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/wallet-apps \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Acme Rewards",
+    "mode": "isolated",
+    "chains": ["stellar", "solana"],
+    "methods": ["google", "github", "email"],
+    "allowedOrigins": ["https://app.acme.example", "http://localhost:5173"]
+  }'
+```
+
+```json
+{
+  "id": "app_3f9a2c71d04e8b5a6c1f2e90",
+  "name": "Acme Rewards",
+  "logoUrl": null,
+  "mode": "isolated",
+  "allowedOrigins": ["https://app.acme.example", "http://localhost:5173"],
+  "returnUrls": [],
+  "methods": ["google", "github", "email"],
+  "chains": ["stellar", "solana"],
+  "status": "active",
+  "review": null,
+  "jwksUrl": "https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/app_3f9a2c71d04e8b5a6c1f2e90",
+  "createdAt": "2026-12-06T20:00:00.000Z",
+  "updatedAt": "2026-12-06T20:00:00.000Z"
+}
+```
+
+| Opération | Route |
+| :--- | :--- |
+| Créer | `POST /v1/wallet-apps` (une app `shared` envoie aussi `reviewRequest`) |
+| Lister | `GET /v1/wallet-apps` |
+| Lire une app, avec le nombre d'utilisateurs, les clés et les clients OAuth | `GET /v1/wallet-apps/{id}` |
+| Modifier, désactiver (`"status": "disabled"`) ou activer | `PATCH /v1/wallet-apps/{id}` |
+| Supprimer | `DELETE /v1/wallet-apps/{id}` |
+| Redemander un examen (apps partagées) | `POST /v1/wallet-apps/{id}/review` |
+| Lister les utilisateurs (`take` jusqu'à 100, `skip`) | `GET /v1/wallet-apps/{id}/users` |
+
+Omettre `chains` à la création donne Stellar uniquement. Une clé qui n'appartient à aucune organisation reçoit
+`403 wallet_app_organization_required`, et une 21e app reçoit `409 wallet_app_limit`. L'app d'une autre
+organisation répond `404`. Chaque champ est détaillé dans la [référence Wallet Apps](/api/wallet-apps).
+
+## Utilisateurs [#users]
+
+**Utilisateurs** dans la vue de l'app, ou `GET /v1/wallet-apps/{id}/users`, liste toutes les personnes qui se sont connectées,
+la plus récemment vue en premier. Chaque utilisateur a un `id` (le `sub` de ses jetons d'identité dans cette app),
+un e-mail, un nom, un avatar, la méthode avec laquelle il s'est connecté en dernier, ses portefeuilles sur les réseaux de l'app, et
+ses dates de création et de dernière activité. La lecture de l'app ajoute `users.total` et `users.active30d`
+(connectés ou ayant renouvelé un jeton au cours des 30 derniers jours).
+
+Une même personne a un **identifiant différent dans chaque app**, de sorte que deux apps ne peuvent pas recouper leurs utilisateurs par identifiant.
+
+## Étapes suivantes [#next-steps]
+
+<Cards>
+  <Card title="Construire la connexion" href="/auth/sign-in" description="Appelez les routes de connexion depuis vos pages." />
+  <Card title="Vos propres clients OAuth" href="/auth/oauth-clients" description="Affichez le nom de votre app sur les écrans de Google et de GitHub." />
+  <Card title="Référence Wallet Apps" href="/api/wallet-apps" description="Chaque champ et chaque réponse du registre." />
+</Cards>

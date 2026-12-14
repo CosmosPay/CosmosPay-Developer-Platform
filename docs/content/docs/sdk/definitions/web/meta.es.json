@@ -1,6 +1,14 @@
 {
   "title": "Web",
   "pages": [
+    "cosmos-pay-web-error",
+    "wallet-not-found-error",
+    "wallet-error",
+    "stellar-sdk-required-error",
+    "intent-error",
+    "cosmos-pay-apierror",
+    "cosmos-pay-request-error",
+    "address-book",
     "freighter-adapter",
     "xbull-adapter",
     "rabet-adapter",
@@ -9,11 +17,6 @@
     "cosmos-wallet-adapter",
     "wallet-registry",
     "web-client",
-    "cosmos-pay-web-error",
-    "wallet-not-found-error",
-    "wallet-error",
-    "stellar-sdk-required-error",
-    "intent-error",
     "web-rest"
   ]
 }

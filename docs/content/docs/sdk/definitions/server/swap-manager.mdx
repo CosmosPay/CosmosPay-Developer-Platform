@@ -1,9 +1,9 @@
 ---
 title: "SwapManager"
-description: "Same-chain swaps — client.swaps. No chain (or 'stellar') is a Stellar path payment and yields a Swap, exactly as before; 'solana' goes through Jupiter…"
+description: "Same-chain swaps, client.swaps. No chain (or 'stellar') is a Stellar path payment and yields a Swap, exactly as before; 'solana' goes through Solana's market…"
 ---
 
-Same-chain swaps — `client.swaps`. No `chain` (or `'stellar'`) is a Stellar path payment and yields a &#123;@link Swap&#125;, exactly as before; `'solana'` goes through Jupiter and `'monad'` through Kuru Flow and yields a &#123;@link ChainSwap&#125;. Swaps between chains are `client.crossChainSwaps`.
+Same-chain swaps, `client.swaps`. No `chain` (or `'stellar'`) is a Stellar path payment and yields a &#123;@link Swap&#125;, exactly as before; `'solana'` goes through Solana's market and `'monad'` through Monad's market and yields a &#123;@link ChainSwap&#125;. Swaps between chains are `client.crossChainSwaps`.
 
 ## Methods
 
@@ -89,7 +89,7 @@ list(options?: ListSwapsOptions): Promise<SwapPage<Swap>>
 
 ### submit()
 
-Relay a signed swap transaction to its network: `{ signedXdr }` for a Stellar swap, `{ signedTransaction }` for a Solana or Monad one.
+Relay a signed swap transaction to its network: `{ signedXdr }` for a Stellar swap, `{ signedTransaction }` for a Solana or Monad one, or `{ txHash }` for a Monad one the wallet already sent.
 
 ```ts
 submit(id: string, options: SubmitSwapOptions): Promise<SwapSubmitOutcome | ChainSwapSubmitOutcome>

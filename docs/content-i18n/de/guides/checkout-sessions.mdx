@@ -1,0 +1,202 @@
+---
+title: Checkout-Sitzungen
+description: Verkaufen Sie einen Kauf mit eigener Bestellreferenz, Rücksprung-URLs und Ablauf und erfahren Sie über einen Webhook, dass er bezahlt wurde, egal wie der Käufer gezahlt hat
+metaDescription: "Verkaufen Sie einen Kauf mit Bestellreferenz, Rücksprung-URLs und Ablauf und erfahren Sie per Webhook, dass er bezahlt wurde, egal wie der Käufer zahlte."
+---
+
+Eine **Checkout-Sitzung** ist ein Kauf, der an Ihre Wallet bezahlt werden soll. Sie erstellen sie mit dem Betrag,
+Ihrer Bestell-ID und dem Ziel, zu dem der Käufer danach geht; Cosmos Pay erstellt die Zahlung dahinter und
+gibt Ihnen eine Seite, zu der Sie den Käufer schicken. Wenn der Käufer zahlt, erhalten Sie einen Webhook,
+`CHECKOUT_SESSION_COMPLETED`, egal auf welchem Weg er gezahlt hat.
+
+Verwenden Sie eine Sitzung für einen Onlineshop oder jeden Bestellablauf: Sie trägt Ihre `reference` bis in den
+Webhook, nimmt einen `Idempotency-Key` und läuft ab, wann Sie es sagen. Ein einfacher [Zahlungslink](/guides/payment-links)
+ist das untergeordnete Element, auf dem eine Sitzung aufbaut: Verwenden Sie ihn direkt, wenn Sie Optionen brauchen, die eine Sitzung
+nicht kennt, etwa einen offenen Betrag, eine Händlergebühr oder ein Checkout-Design.
+
+## Wie sich eine Sitzung zu einem Zahlungslink verhält [#how-a-session-relates-to-a-payment-link]
+
+| | Checkout-Sitzung | Zahlungslink |
+| :--- | :--- | :--- |
+| Erstellt mit | `POST /v1/checkout/sessions` | `POST /v1/payment-intents/pay` |
+| Ihre Bestell-ID | `reference`, beim Erstellen gesetzt, in jedem Webhook | `reference`, später per `PATCH` gesetzt |
+| Rücksprung-URLs | `successUrl` und `cancelUrl` | Keine |
+| Ablauf | `expiresInMinutes`, 5 bis 1440, begrenzt durch ihren Zahlungslink | Von der API festgelegt |
+| Wiederholungen | `Idempotency-Key`-Header | `memo` |
+| Webhooks | `CHECKOUT_SESSION_COMPLETED`, `CHECKOUT_SESSION_EXPIRED` | `PAYMENT_INTENT_*` |
+
+Eine Sitzung hat einen Betrag in einem Asset: Es gibt keine Positionen. Jede Sitzung hat Zahlungswege
+(`methods`). Heute gibt es nur einen: `crypto`, die Zahlungsabsicht der Sitzung, bezahlbar aus jeder Wallet
+auf ihrem Netzwerk oder von einem anderen Netzwerk über eine Einzahlungsadresse, so wie der Zahlungslink es erlaubt. Neue
+Wege erscheinen in `methods`, ohne dass Sie Ihre Integration ändern müssen.
+
+## Eine Sitzung erstellen [#create-a-session]
+
+Sie brauchen einen [API-Schlüssel](/api-keys) mit `payments:write`. Der gemeinsame öffentliche Schlüssel kann keine Sitzungen erstellen.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/checkout/sessions \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: ord_1001" \
+  -d '{
+    "chain": "base",
+    "destination": "0x...",
+    "amount": "25.50",
+    "assetCode": "USDC",
+    "description": "Order 1001",
+    "reference": "ord_1001",
+    "successUrl": "https://shop.example.com/orders/1001/paid",
+    "cancelUrl": "https://shop.example.com/cart",
+    "expiresInMinutes": 30
+  }'
+```
+
+```ts
+const session = await client.checkoutSessions.create({
+  chain: 'base',
+  destination: '0x...',
+  amount: '25.50',
+  assetCode: 'USDC',
+  description: 'Order 1001',
+  reference: order.id,
+  successUrl: 'https://shop.example.com/orders/1001/paid',
+  cancelUrl: 'https://shop.example.com/cart',
+  expiresInMinutes: 30,
+  idempotencyKey: order.id, // sent as the Idempotency-Key header
+});
+```
+
+| Feld | Erforderlich | Hinweise |
+| :--- | :--- | :--- |
+| `chain` | Nein | Jedes Netzwerk aus `GET /v1/payment-intents/networks`. Standard `stellar` |
+| `destination` | Ja | Ihre Wallet auf diesem Netzwerk, in dessen eigenem Format |
+| `amount` | Ja | Was Sie erhalten. Höchstens 7 Dezimalstellen auf Stellar, sonst die eigenen Dezimalstellen des Assets |
+| `assetCode`, `assetIssuer` | Nein | Der Token, den Sie erhalten, wie bei `POST /v1/payment-intents/pay`. Lassen Sie beides für die Coin des Netzwerks weg |
+| `description` | Nein | Eine Zeile für den Käufer, bis zu 100 Zeichen. Sie ist die Wallet-Nachricht auf Stellar und Solana, und das öffentliche Lesen der Sitzung liefert sie |
+| `reference` | Nein | Ihre Bestell-ID, eine Zeile, bis zu 128 Zeichen. In der Sitzung und ihren Webhooks, nie dem Käufer angezeigt |
+| `successUrl` | Nein | `https`-Seite für den Käufer nach der Zahlung, bis zu 2048 Zeichen |
+| `cancelUrl` | Nein | `https`-Seite für einen Käufer, der aufgibt, bis zu 2048 Zeichen |
+| `expiresInMinutes` | Nein | 5 bis 1440. Die Sitzung überdauert nie ihren Zahlungslink, dessen eigene Lebensdauer auch der Standard ist |
+
+**Idempotenz.** Der optionale Header `Idempotency-Key` (bis zu 128 Zeichen) macht eine Wiederholung sicher: Derselbe
+Key mit denselben Konditionen liefert dieselbe Sitzung; derselbe Key mit anderen Konditionen ergibt
+`409 idempotency_conflict`. Verwenden Sie Ihre Bestell-ID.
+
+Die Antwort ist die Sitzung:
+
+```json
+{
+  "id": "0b6f3c2e-8a41-4d7e-9c55-2f1e7a9d4b10",
+  "status": "open",
+  "amount": "25.50",
+  "asset": "USDC",
+  "assetIssuer": "0x...",
+  "chain": "base",
+  "destination": "0x...",
+  "description": "Order 1001",
+  "reference": "ord_1001",
+  "url": "https://payments.cosmospay.lat/cmh4x2k9a0001l70g8v5q3z2w",
+  "methods": [
+    { "method": "crypto", "url": "https://payments.cosmospay.lat/cmh4x2k9a0001l70g8v5q3z2w", "paymentIntentId": "cmh4x2k9a0001l70g8v5q3z2w" }
+  ],
+  "successUrl": "https://shop.example.com/orders/1001/paid",
+  "cancelUrl": "https://shop.example.com/cart",
+  "completedMethod": null,
+  "completedAt": null,
+  "expiresAt": "2026-12-03T15:30:00.000Z",
+  "createdAt": "2026-12-03T15:00:00.000Z",
+  "updatedAt": "2026-12-03T15:00:00.000Z"
+}
+```
+
+Lesen Sie `expiresAt` aus der Antwort: Es ist der frühere Zeitpunkt von dem, was Sie angefragt haben, und dem
+eigenen Ablauf des Zahlungslinks.
+
+## Den Käufer zum Bezahlen schicken [#send-the-buyer-to-pay]
+
+- **Leiten Sie** den Käufer **weiter** an `url`, den gehosteten Checkout des ersten Zahlungswegs der Sitzung.
+- **Bauen Sie Ihre eigene Seite** aus `methods`: Rufen Sie die Zahlungsabsicht ab, die `paymentIntentId` nennt
+  (`GET /v1/payment-intents/{id}` oder `client.paymentIntents.fetch(id)`), und zeigen Sie ihre `uri` und
+  `qr`, oder binden Sie den [Bezahl-Button oder eingebetteten Checkout](/embed) mit dieser ID ein.
+
+Eine Seite ohne API-Schlüssel liest die Sitzung über `GET /v1/payment-links/checkout-sessions/{id}`:
+den Betrag, das Asset, das Netzwerk, `description`, `methods`, `successUrl`, `cancelUrl`,
+`expiresAt` und den aktuellen `status`. Die Sitzungs-ID ist die Berechtigung; nichts über Ihr Konto, Ihre
+Wallet oder Ihre `reference` wird zurückgegeben. Die Antwort kommt mit `Cache-Control: no-store` und ist auf 60
+Lesezugriffe pro Minute und Client-Adresse begrenzt.
+
+## Status [#statuses]
+
+| Status | Bedeutung |
+| :--- | :--- |
+| `open` | Wartet bis `expiresAt` auf die Zahlung |
+| `completed` | Bezahlt. `completedMethod` sagt, wie, und `completedAt`, wann |
+| `expired` | Unbezahlt über `expiresAt` hinaus, oder von Ihnen ablaufen lassen |
+
+`expired` ist nicht endgültig. Eine Zahlung, die noch auf der Zahlungsabsicht der Sitzung eintrifft, schließt sie ab,
+und `CHECKOUT_SESSION_COMPLETED` folgt auf das frühere `CHECKOUT_SESSION_EXPIRED`. Ihr Handler muss
+einen Abschluss nach einem Ablauf akzeptieren und die Bestellung erfüllen.
+
+Das Lesen einer Sitzung (`GET /v1/checkout/sessions/{id}`, `client.checkoutSessions.fetch(id)`) schließt sie
+zuerst ab, wenn ihre Zahlung eingetroffen ist. Die Liste (`GET /v1/checkout/sessions`, `take` und `skip`, die neueste
+zuerst, nur das Netzwerk des Schlüssels) liefert Sitzungen wie gespeichert: Lesen Sie eine, um eine in der Zwischenzeit eingetroffene Zahlung zu sehen.
+
+## Eine Sitzung ablaufen lassen [#expire-a-session]
+
+Wenn die Bestellung storniert wird, beenden Sie die Sitzung vor ihrer Zeit:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/checkout/sessions/$SESSION_ID/expire \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```ts
+await client.checkoutSessions.expire(sessionId); // or session.expire()
+```
+
+Das storniert die Zahlungsabsicht der Sitzung, sodass sie nicht mehr bezahlt werden kann, markiert die Sitzung dann als
+`expired` und sendet `CHECKOUT_SESSION_EXPIRED`. Eine bereits bezahlte Sitzung antwortet `completed`, und eine
+bereits abgelaufene antwortet, wie sie ist.
+
+<Callout type="warn" title="Eine von selbst ablaufende Sitzung wird nicht storniert">
+Wenn `expiresAt` verstreicht, zeigt die Sitzung `expired`, aber ihre Zahlungsabsicht wird nicht für Sie storniert.
+Zahlt der Käufer sie trotzdem, wird die Sitzung abgeschlossen. Rufen Sie `expire` auf, wenn Sie eine Zahlung stoppen müssen.
+</Callout>
+
+## Webhooks [#webhooks]
+
+| Ereignis | Wann |
+| :--- | :--- |
+| `CHECKOUT_SESSION_COMPLETED` | Die Sitzung wurde bezahlt, auch nach ihrem Ablauf |
+| `CHECKOUT_SESSION_EXPIRED` | Die Sitzung ist abgelaufen, von selbst oder über `expire` |
+
+`data` ist die Sitzung, mit Ihrer `reference`. Im SDK sind es
+`WebhookEventType.CheckoutSessionCompleted` und `WebhookEventType.CheckoutSessionExpired`. Die
+Zahlungsabsicht der Sitzung löst außerdem ihre eigenen
+`PAYMENT_INTENT_*`-Ereignisse aus; abonnieren Sie nur die Sitzungsereignisse, wenn Sie lediglich Bestellungen erfüllen. Siehe
+[Webhooks](/sdk/server/webhooks), um einen Endpunkt zu registrieren und Signaturen zu verifizieren.
+
+Um eine Bestellung zu bestätigen, handeln Sie bei `CHECKOUT_SESSION_COMPLETED` nach der Verifizierung seiner Signatur, ordnen Sie
+`data.reference` Ihrer Bestellung zu und prüfen Sie `data.amount` und `data.asset`. Wenn Sie den Webhook verpasst haben,
+lesen Sie die Sitzung mit Ihrem Schlüssel.
+
+## Fehler [#errors]
+
+| Code | Status | Ursache |
+| :--- | :--- | :--- |
+| `validation_failed` | 400 | Ein falsches Feld: eine Adresse für ein anderes Netzwerk, eine `http`-URL, eine Beschreibung über mehr als eine Zeile, ein `Idempotency-Key` über 128 Zeichen |
+| `invalid_amount` | 400 | Mehr Dezimalstellen, als das Asset hat, oder nicht über null |
+| `network_unsupported`, `asset_unsupported` | 400 | Wie `POST /v1/payment-intents/pay` sie für dasselbe Netzwerk und Asset beantwortet |
+| `not_found` | 404 | Keine Sitzung mit dieser ID für Ihr Konto und Netzwerk |
+| `idempotency_conflict` | 409 | Der `Idempotency-Key` wurde für eine Sitzung mit anderen Konditionen verwendet |
+| `provider_unavailable` | 503 | Ein Netzwerkknoten oder die Cross-Chain-Route ist ausgefallen; mit demselben `Idempotency-Key` erneut versuchen |
+
+## Nächste Schritte [#next-steps]
+
+<Cards>
+  <Card title="Checkout-Sitzungen im SDK" href="/sdk/server/checkout-sessions" description="client.checkoutSessions: erstellen, auflisten, abrufen und ablaufen lassen." />
+  <Card title="Eine Zahlung annehmen" href="/guides/payment-links" description="Der Zahlungslink hinter jeder Sitzung und seine Status." />
+  <Card title="Einen Bezahl-Button oder Checkout einbetten" href="/embed" description="Nehmen Sie die Zahlung auf Ihrer eigenen Seite mit der Zahlungsabsicht der Sitzung an." />
+  <Card title="Checkout-Sitzungen-API" href="/api/checkout-sessions" description="Jede Route und jedes Schema, mit einem Request-Playground." />
+</Cards>

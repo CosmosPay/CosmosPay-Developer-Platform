@@ -22,7 +22,7 @@ import {
 } from '@cosmosapp/pay_sdk';
 ```
 
-## Enums (const objects — usable as values and types)
+## Enums (const objects: usable as values and types)
 
 ```ts
 PaymentIntentStatus = { Pending:'PENDING', Submitted:'SUBMITTED', Succeeded:'SUCCEEDED',
@@ -63,7 +63,7 @@ interface ListWebhookDeliveriesOptions { status?: WebhookDeliveryStatus; take?: 
 interface CreateProductOptions { name: string; description?: string; amount?: string; assetCode?: string; kind?: ProductKind; active?: boolean; reference?: string; }
 type      UpdateProductOptions = Partial<CreateProductOptions>;
 
-interface AddCustomerWalletOptions { chain: 'stellar' | 'solana' | 'monad'; address: string; label?: string; }
+interface AddCustomerWalletOptions { chain: 'stellar' | 'solana' | 'monad' | 'arc'; address: string; label?: string; }
 interface CreateCustomerOptions { name: string; alias?: string; note?: string; email?: string;
                                   wallets?: AddCustomerWalletOptions[]; account?: string /* deprecated */; reference?: string; }
 type      UpdateCustomerOptions = Partial<Omit<CreateCustomerOptions, 'wallets'>>;
@@ -84,28 +84,29 @@ interface SubmitUsdt0TransferOptions { signedXdr: string; }
 
 ## Entity payloads (outputs)
 
-- `PaymentIntentData` — `id, kind, status, network, source, destination, amount,
+- `PaymentIntentData`: `id, kind, status, network, source, destination, amount,
   asset, assetIssuer, memo, msg, callback, xdr, uri, qr, txHash, reference,
   createdAt, updatedAt`.
-- `WebhookEndpointData` — `id, url, description, enabled, eventTypes, createdAt,
+- `WebhookEndpointData`: `id, url, description, enabled, eventTypes, createdAt,
   updatedAt` (+ `secret` on create/rotate only).
-- `WebhookEvent<T = PaymentIntentData>` — `{ id, type, createdAt, data }`.
-- `ProductData` — `id, name, description, amount, asset, kind, active, reference,
+- `WebhookEvent<T = PaymentIntentData>`: `{ id, type, createdAt, data }`.
+- `ProductData`: `id, name, description, amount, asset, kind, active, reference,
   createdAt, updatedAt`.
 - `CustomerData`: `id, name, alias, note, email, wallets, account, reference,
   createdAt, updatedAt` (+ list-only `payments, succeeded, total`).
 - `CustomerWalletData`: `id, chain, address, label, createdAt`.
 - `AnalyticsSeriesData`: `period, buckets, totals, previous, swaps, liquidity,
   webhooks, zkPayments` (see Analytics & health).
+- `CrossChainNetwork`: the network ids a cross-chain swap starts or ends on (about 35, from `'stellar'`, `'solana'` and `'monad'` to `'eth'`, `'btc'`, `'sui'` and more). `SwapChain` is only for same-chain swaps.
 - `PrivatePaymentData`, `PrivatePaymentsConfigData`: see Private payments.
 - `Usdt0QuoteData`, `Usdt0TransferData`, `Usdt0RoutesData`: see USDT0.
-- `AnalyticsBalancesData` — `{ data: { asset, amount, pending, count }[], total }`.
-- `ValidationOutcomeData` — `{ valid, status, reason?, paymentIntent? }`.
+- `AnalyticsBalancesData`: `{ data: { asset, amount, pending, count }[], total }`.
+- `ValidationOutcomeData`: `{ valid, status, reason?, paymentIntent? }`.
 
 Pagination wrappers (`list` / `fetchDeliveries`) return
 `{ items, total, take, skip }`.
 
 ## References
 
-- [Client](/sdk/definitions/server/client): The main entry point of the SDK — a single, atomic client that exposes every resource through its own manager — an atomic, single-client design.
+- [Client](/sdk/definitions/server/client): The main entry point of the SDK: a single, atomic client that exposes every resource through its own manager.
 

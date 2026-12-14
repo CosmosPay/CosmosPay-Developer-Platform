@@ -1,0 +1,296 @@
+---
+title: Protected payments
+description: Hold a buyer's USDC in an on-chain contract until the order is delivered, then release it to your wallet or settle a dispute.
+---
+
+A **protected payment** gives the buyer a reason to pay before delivery. The buyer pays USDC into a
+contract made for that one order, and the contract holds the money until delivery is confirmed.
+Then it releases the funds to your wallet. Cosmos Pay never holds the money and never signs for
+you or the buyer: it builds each transaction, checks it, and relays the copy the right party signed.
+
+Use it for orders where trust is the obstacle: marketplaces, first purchases, B2B orders shipped
+on credit terms, or any sale where the buyer wants proof of delivery before you get paid. For a
+payment that settles the moment it is paid, use a [payment link](/guides/payment-links) instead.
+
+## Before you start
+
+- **Network and asset.** Protected payments run on Stellar, in USDC only, on your API key's network
+  (`dv_` testnet, `prod_` mainnet). Where they are not set up, the routes answer `503 misconfigured`.
+- **Accounts.** `merchantAddress` is a Stellar account (`G...`) that trusts USDC and holds a little
+  XLM: each party pays the network fee of the transactions it signs, and Cosmos Pay pays for
+  deploying the contract. The buyer pays from a Stellar account that trusts USDC and holds the amount.
+- **Scopes.** Acting needs `payments:write`, reading `payments:read`. The SDK has no protected
+  payments manager: use the REST API below.
+
+## How it works
+
+```text
+CREATED --buyer's first fund deploys the contract--> AWAITING_FUNDING --deposit--> FUNDED
+FUNDED --ship (optional)--> SHIPPED --approve--> APPROVED --release--> RELEASED
+FUNDED | SHIPPED | APPROVED --dispute--> DISPUTED --resolve--> RESOLVED
+CREATED | AWAITING_FUNDING --funding window ends--> EXPIRED
+CREATED | AWAITING_FUNDING --you cancel--> CANCELLED
+```
+
+You choose two rules per payment when you create it: who approves delivery and releases the money
+(`releaseModel`), and what happens if the delivery deadline passes (`deadlinePolicy`).
+
+## Choose who releases the money
+
+| `releaseModel` | Approves delivery | Releases the funds | Use it when |
+| :--- | :--- | :--- | :--- |
+| `BUYER_RELEASES` | Buyer | Buyer | Cash on delivery: the buyer confirms receipt, then releases (two signatures). |
+| `MERCHANT_RELEASES` | You | You | You approve and release when you ship. The buyer signs no transaction after the deposit. |
+| `BUYER_APPROVES_MERCHANT_RELEASES` | Buyer | You | The buyer confirms receipt, then you collect. |
+
+In every model you are the party that ships and the account that receives the money, and either
+party can open a dispute.
+
+## Choose what happens at the deadline
+
+The delivery deadline is the moment the buyer funds the payment plus `deliveryWindowHours`. When it
+passes on a payment that is `FUNDED`, `SHIPPED` or `APPROVED`, the payment gets `deadlinePassedAt`
+and `PROTECTED_PAYMENT_DEADLINE_PASSED` fires once, for every policy. The status does not change.
+Then:
+
+| `deadlinePolicy` | At the deadline |
+| :--- | :--- |
+| `MANUAL_REVIEW` | Nothing moves on its own. The parties can still approve, release or open a dispute, and Cosmos Pay's team decides any dispute. |
+| `REFUND_BUYER` | Cosmos Pay opens a dispute and resolves it automatically: the whole balance goes back to the buyer. |
+| `RELEASE_MERCHANT` | Cosmos Pay opens a dispute and resolves it automatically: the whole balance goes to you. |
+
+A policy that is not available on your key's network is refused at create with `503 misconfigured`.
+
+## Create a protected payment
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/protected-payments \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: ord_1001" \
+  -d '{
+    "amount": "125.50",
+    "releaseModel": "BUYER_APPROVES_MERCHANT_RELEASES",
+    "deadlinePolicy": "MANUAL_REVIEW",
+    "deliveryWindowHours": 168,
+    "merchantAddress": "G...YOUR_ACCOUNT",
+    "title": "Order #1001",
+    "reference": "ord_1001"
+  }'
+```
+
+| Field | Required | Description |
+| :--- | :--- | :--- |
+| `amount` | Yes | USDC, a decimal with up to 7 places, from 1 to 1000000. The fees come out of what you receive. |
+| `releaseModel` | Yes | `BUYER_RELEASES`, `MERCHANT_RELEASES` or `BUYER_APPROVES_MERCHANT_RELEASES`. |
+| `deadlinePolicy` | Yes | `MANUAL_REVIEW`, `REFUND_BUYER` or `RELEASE_MERCHANT`. |
+| `deliveryWindowHours` | Yes | Hours from funding to the delivery deadline, 1 to 2160 (90 days). |
+| `fundingWindowHours` | No | Hours the buyer has to fund it, 1 to 720. Default 72. Unfunded after that, it expires. |
+| `merchantAddress` | Yes | Your Stellar account (`G...`) that receives the money. It must trust USDC. |
+| `buyerAddress` | No | The buyer's Stellar account, when you know it. Set, only that account can fund the payment; unset, the first account that funds it becomes the buyer. |
+| `title` | Yes | Up to 100 characters. Shown to the buyer and written into the contract. |
+| `description` | No | Up to 500 characters. Shown to the buyer and written into the contract. |
+| `reference` | No | Your own reference, up to 128 characters. Never shown to the buyer, never on-chain. |
+| `idempotencyKey` | No | Prefer the `Idempotency-Key` header, which takes precedence. The same key and request return the stored payment; the same key with another request is `409 idempotency_conflict`. |
+
+Nothing happens on-chain yet. The payment starts `CREATED`, `PROTECTED_PAYMENT_CREATED` fires, and
+the response is the payment (abridged here):
+
+```json
+{
+  "id": "3f1c2b7e-8d4a-4c1e-9b2f-6a5d4c3b2a10",
+  "network": "testnet",
+  "status": "CREATED",
+  "amount": "125.5",
+  "buyerAddress": null,
+  "contractId": null,
+  "fundingExpiresAt": "2026-12-17T12:00:00.000Z",
+  "fees": { "serviceFeeBps": 30, "platformBps": 165, "totalBps": 195, "merchantReceives": "123.05275" },
+  "checkoutUrl": "https://payments.cosmospay.lat/protected/3f1c2b7e-8d4a-4c1e-9b2f-6a5d4c3b2a10"
+}
+```
+
+The buyer's side is yours to show: build it on your own page with the keyless routes below (the
+`checkoutUrl` field is reserved for a hosted page and does not open one today). Read one payment with
+`GET /v1/protected-payments/{id}`, or list them newest first with `GET /v1/protected-payments`
+(`status`, `take` up to 100, `skip`; only payments on your key's network).
+
+## The buyer funds the payment
+
+The buyer's side runs on `/v1/protected-payment-links/{id}`. These routes take **no API key**, so
+they can run in the buyer's browser: the payment id is the only credential, and they never return
+your `reference` or anything about your account. `GET /v1/protected-payment-links/{id}` answers the
+amount, the release model, the deadlines, the status and `buyerActions`: what the buyer can do now
+(`fund`, `approve`, `release`, `dispute`). To pay, the buyer asks for the deposit with their account:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/protected-payment-links/3f1c2b7e-8d4a-4c1e-9b2f-6a5d4c3b2a10/fund \
+  -H "Content-Type: application/json" \
+  -d '{ "buyer": "G...BUYER" }'
+```
+
+The first `fund` deploys the payment's contract (Cosmos Pay pays for it), binds the buyer and moves
+the payment to `AWAITING_FUNDING`. Before deploying, it checks that the buyer trusts USDC and holds
+the amount, and that your account can receive USDC. A different buyer afterwards, or one you did not
+name in `buyerAddress`, is `409 protected_payment_buyer_mismatch`. The answer is the deposit
+transaction for the buyer to sign in their wallet and send, unchanged, to
+`POST /v1/protected-payment-links/{id}/submit` with `{ "xdr": "..." }`. When it lands the payment
+is `FUNDED`, the delivery deadline starts, and `PROTECTED_PAYMENT_FUNDED` fires.
+
+## Sign and submit
+
+Every step that moves money is a transaction the right party signs. Each build route (`ship`,
+`approve`, `release`, `dispute`) answers `action`, `xdr`, `txHash`, `expiresAt` and the payment as
+`protectedPayment`. `xdr` is the unsigned Stellar transaction, already checked to be exactly the
+requested call on this payment's contract. Sign it unchanged with the key of `merchantAddress`,
+before `expiresAt` (15 minutes at most), in a wallet or on your server:
+
+```ts
+import { Keypair, Networks, TransactionBuilder } from '@stellar/stellar-sdk';
+
+const tx = TransactionBuilder.fromXDR(build.xdr, Networks.TESTNET); // Networks.PUBLIC with a prod_ key
+tx.sign(Keypair.fromSecret(process.env.MERCHANT_SECRET));
+const signedXdr = tx.toXDR();
+```
+
+Then send it to `POST /v1/protected-payments/submit`:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/protected-payments/submit \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "protectedPaymentId": "3f1c2b7e-8d4a-4c1e-9b2f-6a5d4c3b2a10", "xdr": "AAAAAgAAAAB...signed" }'
+```
+
+The answer has `action`, `txHash`, `status` (`SUCCESS` when the payment moved, else `FAILED`), a
+`message` and the updated `protectedPayment`. Submit relays only a signed copy of a transaction built
+for that payment, signer and network, and only once: a replay returns the stored answer. An expired
+transaction is `400 invalid_state_transition`: build a new one. The buyer's routes work the same way,
+with `POST /v1/protected-payment-links/{id}/submit` and the buyer's own signature.
+
+## Ship, approve and release
+
+| Step | Route you call | Route the buyer calls | From status |
+| :--- | :--- | :--- | :--- |
+| Mark shipped, with evidence | `POST /v1/protected-payments/{id}/ship` | | `FUNDED` |
+| Approve delivery | `POST /v1/protected-payments/{id}/approve` (`MERCHANT_RELEASES`) | `POST /v1/protected-payment-links/{id}/approve` (the other two models) | `FUNDED`, `SHIPPED` |
+| Release the funds | `POST /v1/protected-payments/{id}/release` (`MERCHANT_RELEASES`, `BUYER_APPROVES_MERCHANT_RELEASES`) | `POST /v1/protected-payment-links/{id}/release` (`BUYER_RELEASES`) | `APPROVED` |
+
+Shipping is optional but gives the buyer proof: `ship` takes `{ "evidence": "..." }`, a tracking
+number or URL of up to 500 characters, written into the contract. An action the release model gives
+to the other party is `400 invalid_state_transition`. On release the contract pays `merchantAddress`
+the amount less the fees, and the payment ends `RELEASED`.
+
+## Disputes
+
+Either party can open a dispute on a `FUNDED`, `SHIPPED` or `APPROVED` payment. The money stays in
+the contract until the dispute is resolved.
+
+- **You** call `POST /v1/protected-payments/{id}/dispute` with an optional `reason` (up to 500
+  characters, kept by Cosmos Pay for the review, never on-chain), then sign and submit the answer.
+- **A buyer who approves or releases** calls `POST /v1/protected-payment-links/{id}/dispute`, and the
+  answer's `built` is the transaction to sign and submit.
+- **A buyer under `MERCHANT_RELEASES`** holds no role in the contract, so Cosmos Pay opens the dispute
+  for them. The link's read carries `disputeChallenge` (`message` and `expiresAt`, 10 minutes ahead).
+  The buyer signs `message` with their Stellar key (an ed25519 signature over its UTF-8 bytes, base64)
+  and sends `signature` and `expiresAt` with the dispute. The answer's `submitted` is the opened dispute.
+
+The payment moves to `DISPUTED`, with `disputedBy` (`BUYER`, `MERCHANT` or `DEADLINE`), and
+`PROTECTED_PAYMENT_DISPUTED` fires. Cosmos Pay's team reviews every dispute a party opens and splits
+the contract's balance between the buyer and you, in two amounts that add up to the balance before
+fees. A dispute the deadline opened under `REFUND_BUYER` or `RELEASE_MERCHANT` is resolved
+automatically, the whole balance to one side. The payment ends `RESOLVED`, `resolution` records the
+split (`buyer`, `merchant`, `decidedBy`) and `PROTECTED_PAYMENT_RESOLVED` fires.
+
+## Cancel an unfunded payment
+
+`POST /v1/protected-payments/{id}/cancel` cancels a payment nobody funded: one that is `CREATED`, or
+`AWAITING_FUNDING` with an empty contract. It answers the payment as `CANCELLED` and fires
+`PROTECTED_PAYMENT_CANCELLED`. While a deposit handed to the buyer can still land, cancel is
+`409 operation_in_flight`: retry once it lapses, within 15 minutes. A funded payment cannot be
+cancelled; open a dispute instead. An unfunded payment expires on its own after `fundingExpiresAt`
+(`PROTECTED_PAYMENT_EXPIRED`); if the contract already holds the deposit, it moves to `FUNDED` instead.
+
+## Fees
+
+A protected payment costs **1.95%** by default: the contract's fixed service fee of 0.30%
+(`fees.serviceFeeBps`) plus Cosmos Pay's fee (`platformFeeBps`, 1.65% by default, fixed on the
+payment when you create it). The contract deducts both on-chain, each rounded down, from everything it
+pays out, so a refund reaches the buyer net of the same fees. `fees.merchantReceives` is what you get
+on a release. For a 100 USDC payment:
+
+| Outcome | USDC |
+| :--- | :--- |
+| You receive on release | 98.05 |
+| A full refund reaches the buyer | 98.05 |
+| A 60 / 40 resolution pays the buyer / you | 58.83 / 39.22 |
+
+## Statuses
+
+The status follows the contract: your submits move it, and Cosmos Pay reads open contracts every 30
+seconds, so a payment can jump more than one step between reads (`FUNDED` to `RELEASED`), never back.
+
+| Status | Meaning |
+| :--- | :--- |
+| `CREATED` | Created; no contract yet. |
+| `AWAITING_FUNDING` | The buyer's first `fund` deployed the contract; waiting for the deposit. |
+| `FUNDED` | The buyer's USDC is in the contract. The delivery deadline runs from here. |
+| `SHIPPED` | You marked it shipped, with evidence. |
+| `APPROVED` | The approver confirmed delivery. |
+| `DISPUTED` | A party, or the deadline, opened a dispute. |
+| `RELEASED` | Final. The funds went to you, less the fees. |
+| `RESOLVED` | Final. The dispute split the balance. |
+| `EXPIRED` | Final. Nobody funded it before `fundingExpiresAt`. |
+| `CANCELLED` | Final. You cancelled it before funding. |
+
+## Webhooks
+
+Each event fires once, whoever sees the change first, and its `data` is the payment as
+`GET /v1/protected-payments/{id}` returns it. Deploying the contract fires none.
+
+| Event | When |
+| :--- | :--- |
+| `PROTECTED_PAYMENT_CREATED` | You created the payment. |
+| `PROTECTED_PAYMENT_FUNDED` | The buyer's deposit landed. |
+| `PROTECTED_PAYMENT_SHIPPED` | Your shipped mark landed. |
+| `PROTECTED_PAYMENT_APPROVED` | Delivery was approved. |
+| `PROTECTED_PAYMENT_RELEASED` | The funds were released to you. Final. |
+| `PROTECTED_PAYMENT_DISPUTED` | A dispute was opened. |
+| `PROTECTED_PAYMENT_RESOLVED` | The dispute was resolved. Final. |
+| `PROTECTED_PAYMENT_DEADLINE_PASSED` | The delivery deadline passed on a funded payment. The status stays. |
+| `PROTECTED_PAYMENT_EXPIRED` | Nobody funded it in time. Final. |
+| `PROTECTED_PAYMENT_CANCELLED` | You cancelled it. Final. |
+
+## Errors
+
+| Status | Code | When |
+| :--- | :--- | :--- |
+| 400 | `validation_failed` | The body fails validation, the buyer is the merchant, or `xdr` is not a signed envelope (or is a fee bump). |
+| 400 | `invalid_amount` | `amount` is outside 1 to 1000000 USDC. |
+| 400 | `invalid_state_transition` | The action is not available in this status or belongs to the other party, the funding window closed, or the transaction expired before submit. |
+| 400 | `trustline_missing`, `insufficient_balance` | On `fund`: the buyer does not trust USDC or holds less than the amount, or your account cannot receive USDC. |
+| 400 | `protected_payment_signature_invalid` | The buyer's signed dispute message is missing, does not verify or expired. |
+| 400, 502 | `provider_error` | The contract service refused the request, or built a transaction that failed the check. `message` says why. |
+| 404 | `not_found` | No such payment for your key and network, or the transaction was not built here for that payment and signer. |
+| 409 | `idempotency_conflict` | The `Idempotency-Key` was used for a different payment. |
+| 409 | `protected_payment_buyer_mismatch` | Another buyer is bound to the payment. |
+| 409 | `operation_in_flight` | The contract is being deployed or the transaction submitted by another request, or a deposit can still land on cancel. Retry. |
+| 503 | `misconfigured` | Protected payments, or the chosen deadline policy, are not available on your key's network. |
+
+## Limits
+
+| Limit | Value |
+| :--- | :--- |
+| Amount, windows and text | As in the [create fields](#create-a-protected-payment); `evidence` and `reason` 500 characters |
+| A built transaction | Submittable for 15 minutes at most |
+| Your routes | Create 30, builds 20, submits 20 a minute, per account and client address |
+| The buyer's routes | Read 60, builds 10, submits 20 a minute, per client address |
+
+## Next steps
+
+<Cards>
+  <Card title="Protected payments API" href="/api/protected-payments" description="Every merchant route, with schemas and a request playground." />
+  <Card title="Protected payment links API" href="/api/protected-payment-links" description="The keyless routes the buyer's page calls." />
+  <Card title="Webhooks" href="/sdk/server/webhooks" description="Receive and verify the PROTECTED_PAYMENT_* events on your server." />
+  <Card title="Accept a payment" href="/guides/payment-links" description="Payment links that settle as soon as the payer pays." />
+</Cards>

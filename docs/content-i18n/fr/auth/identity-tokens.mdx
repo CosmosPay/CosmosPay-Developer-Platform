@@ -1,0 +1,180 @@
+---
+title: Jetons d'identité
+description: Vérifiez le jeton d'identité que vos utilisateurs envoient à votre backend, lisez ses claims, renouvelez-le depuis le portefeuille et renouvelez les clés de signature de votre app.
+metaDescription: "Vérifiez le jeton d'identité reçu par votre backend, lisez ses claims, renouvelez-le depuis le portefeuille et faites tourner les clés de signature."
+---
+
+Lorsqu'une connexion se termine, votre page reçoit un **jeton d'identité** : un JSON Web Token qui indique qui
+est l'utilisateur dans votre app. Votre backend le vérifie avec n'importe quelle bibliothèque JOSE standard, avec le jeu de clés
+publiques de votre app, sans appel à Cosmos Pay à chaque requête.
+
+Chaque app a ses propres clés de signature, générées aléatoirement pour cette app. Un jeton ne se vérifie qu'avec
+le jeu de clés de sa propre app : un jeton émis pour une autre app n'est donc jamais accepté par la vôtre.
+
+## Le jeton [#the-token]
+
+```json
+// Header
+{ "alg": "EdDSA", "typ": "JWT", "kid": "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs" }
+
+// Payload
+{
+  "iss": "https://api.cosmospay.lat/cosmos-api",
+  "aud": "app_3f9a2c71d04e8b5a6c1f2e90",
+  "sub": "cmabc123def456ghi789jkl0",
+  "iat": 1797364800,
+  "exp": 1797368400,
+  "email": "ana@example.com",
+  "email_verified": true,
+  "name": "Ana",
+  "picture": "https://lh3.googleusercontent.com/a/...",
+  "auth_method": "authentik",
+  "wallets": [
+    { "chain": "stellar", "address": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN" },
+    { "chain": "solana", "address": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU" }
+  ]
+}
+```
+
+| Claim | Signification |
+| :--- | :--- |
+| `iss` | L'émetteur : le `jwksUrl` de votre app sans `/v1/wallet-apps/jwks/{appId}`. |
+| `aud` | Votre App ID. |
+| `sub` | L'identifiant de l'utilisateur dans votre app. Stable, et différent dans chaque app. Identifiez vos utilisateurs par lui. |
+| `iat`, `exp` | Date d'émission et d'expiration, en secondes. Un jeton vit **une heure**. |
+| `email` | L'e-mail que la connexion a prouvé, en minuscules. |
+| `email_verified` | Toujours `true` : un jeton n'est émis qu'après que l'e-mail a été prouvé par un fournisseur ou par la boîte de réception elle-même. |
+| `name`, `picture` | Fournis par le fournisseur. `name` se rabat sur la partie de l'e-mail avant le `@` ; `picture` vaut `null` lorsque le fournisseur n'en a pas donné. |
+| `auth_method` | Comment l'e-mail a été prouvé la dernière fois : `authentik` pour un compte social (Google, GitHub, X ou Discord via la connexion de Cosmos Pay) ou `email` pour un code envoyé par e-mail. |
+| `wallets` | Chaque portefeuille que l'utilisateur détient dans votre app, sur les réseaux que l'app liste. |
+
+Le jeton est signé avec Ed25519 (`alg: EdDSA`). C'est un justificatif porteur : vérifiez-le, et ne l'envoyez
+que par HTTPS.
+
+## Le vérifier [#verify-it]
+
+Le jeu de clés de votre app se trouve à son `jwksUrl` (tableau de bord, vue de l'app, **Intégration**) :
+
+```text
+https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/{appId}
+```
+
+Il ne demande aucune clé API. Il répond `{ "keys": [ { "kty": "OKP", "crv": "Ed25519", "x": "…", "kid": "…",
+"alg": "EdDSA", "use": "sig" } ] }` avec `Cache-Control: max-age=600`. Contrôlez la signature, `aud`,
+`iss` et `exp`, et n'acceptez que `EdDSA`.
+
+```ts
+// Node.js, with jose
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+
+const APP_ID = 'app_3f9a2c71d04e8b5a6c1f2e90';
+const JWKS_URL = `https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/${APP_ID}`;
+const ISSUER = JWKS_URL.slice(0, JWKS_URL.indexOf('/v1/wallet-apps/jwks/'));
+
+// Cached, and fetched again when a token names a key id it does not have.
+const jwks = createRemoteJWKSet(new URL(JWKS_URL));
+
+export async function verifyIdentityToken(token: string) {
+  const { payload } = await jwtVerify(token, jwks, {
+    issuer: ISSUER,
+    audience: APP_ID,
+    algorithms: ['EdDSA'],
+  });
+  return payload as {
+    sub: string;
+    email: string;
+    name: string | null;
+    picture: string | null;
+    auth_method: string;
+    wallets: { chain: string; address: string }[];
+  };
+}
+```
+
+```python
+# Python, with PyJWT and cryptography
+import jwt
+
+APP_ID = "app_3f9a2c71d04e8b5a6c1f2e90"
+JWKS_URL = f"https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/{APP_ID}"
+ISSUER = JWKS_URL.split("/v1/wallet-apps/jwks/")[0]
+jwks = jwt.PyJWKClient(JWKS_URL)
+
+def verify_identity_token(token: str) -> dict:
+    key = jwks.get_signing_key_from_jwt(token)
+    return jwt.decode(token, key.key, algorithms=["EdDSA"], audience=APP_ID, issuer=ISSUER)
+```
+
+Démarrez ensuite votre propre session pour `sub`. Ne décodez pas un jeton sans le vérifier, et ne faites pas confiance à
+un jeton parce qu'il vient de votre propre page : n'importe qui peut envoyer une chaîne à votre backend.
+
+## Le renouveler depuis le portefeuille [#renew-it-from-the-wallet]
+
+Un jeton dure une heure et ne peut pas être rafraîchi avec un secret stocké : il n'y a pas de refresh token.
+C'est le portefeuille de l'utilisateur qui le renouvelle, avec une signature, de sorte que l'utilisateur ne repasse jamais par l'e-mail ni
+par le fournisseur tant que le portefeuille se trouve sur l'appareil.
+
+Le portefeuille signe ce message, construit octet pour octet comme dans la [connexion](/auth/sign-in#5-finish-attach-the-wallet-and-get-the-identity-token)
+(une ligne `chain: {chain}` après `app:` sur Solana, Monad et Arc) :
+
+```text
+Cosmos Pay Wallet session
+app: {appId}
+account: {address}
+at: {signedAt}
+```
+
+```ts
+const signedAt = new Date().toISOString();
+const message = ['Cosmos Pay Wallet session', `app: ${APP_ID}`, `account: ${keypair.publicKey()}`, `at: ${signedAt}`].join('\n');
+const signature = toBase64(keypair.sign(new TextEncoder().encode(message) as Buffer));
+
+const renewed = await cosmos<{ status: 'ok'; userId: string; identityToken: string; expiresInSeconds: number }>(
+  '/v1/wallet/auth/token',
+  { address: keypair.publicKey(), signedAt, signature },
+);
+```
+
+- `address` est un portefeuille rattaché au compte de l'utilisateur dans votre app : celui avec lequel il s'est inscrit, ou
+  un dont il conserve la sauvegarde. Toute autre adresse donne `404 wallet_account_mismatch`.
+- Renouvelez quelques minutes avant `exp`. La route autorise 30 requêtes par adresse client toutes les 10
+  minutes, largement suffisant pour un renouvellement par heure et par onglet ouvert.
+- Une app désactivée répond `400 wallet_app_unavailable` : désactiver une app arrête immédiatement les renouvellements.
+
+## Clés de signature [#signing-keys]
+
+La vue de l'app liste ses **Clés de signature** : celle qui signe actuellement (`En service`) et celles qu'un renouvellement
+a retirées mais qui sont encore publiées (`Retirée`), chacune par son identifiant de clé, le `kid` du jeton.
+
+**Renouveler la clé** crée une nouvelle clé qui signe tous les jetons à partir de ce moment. Choisissez comment l'ancienne disparaît :
+
+| Choix | `revokePrevious` | Effet |
+| :--- | :--- | :--- |
+| **Garder la clé actuelle un moment** | `false` | Les jetons qu'elle a signés restent valides jusqu'à leur expiration, sous 70 minutes. Personne n'est déconnecté. |
+| **La révoquer maintenant** | `true` | Elle quitte immédiatement le jeu de clés, et chaque jeton qu'elle a signé cesse d'être valide dès que les backends rechargent le jeu de clés. Pour une clé qui a pu fuiter. |
+
+Avec l'API (portée `wallet-apps:write`) :
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/$APP_ID/keys/rotate \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "revokePrevious": false }'
+```
+
+`GET /v1/wallet-apps/{id}/keys` les liste (`kid`, `status`, `createdAt`, `retiredAt`). Seules les clés
+publiques sont publiées ou renvoyées ; les clés privées d'une app sont stockées chiffrées et ne quittent jamais
+Cosmos Pay.
+
+## Mettre fin à une session [#ending-a-session]
+
+Un jeton ne peut pas être révoqué individuellement : c'est un justificatif que votre backend accepte de lui-même. Pour mettre fin à l'accès d'un
+utilisateur avant la fin de l'heure, terminez votre propre session pour ce `sub`. Pour arrêter tous les utilisateurs de
+l'app, désactivez l'app (plus de connexion, plus de renouvellement) et renouvelez sa clé avec `revokePrevious: true`.
+
+## Étapes suivantes [#next-steps]
+
+<Cards>
+  <Card title="Sauvegardes de portefeuille" href="/auth/wallet-backups" description="Conservez le portefeuille pour le prochain appareil de l'utilisateur." />
+  <Card title="Référence Wallet Apps" href="/api/wallet-apps" description="Le jeu de clés, les clés et les routes de renouvellement." />
+</Cards>

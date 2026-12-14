@@ -1,0 +1,262 @@
+---
+title: Vérifier les clients (KYC)
+description: Enregistrez les personnes et les entreprises derrière votre on-ramp et votre off-ramp fiat, faites-les passer par la revue et les conditions d'utilisation, puis ajoutez leurs portefeuilles et leurs comptes bancaires.
+metaDescription: "Enregistrez les personnes et entreprises derrière votre on-ramp et off-ramp fiat, passez la revue et les conditions, puis ajoutez portefeuilles et comptes."
+---
+
+Avant qu'un client puisse acheter des stablecoins par virement bancaire ou les vendre vers un compte bancaire, il doit
+être vérifié. Dans Cosmos Pay, ce client est un **bénéficiaire** (receiver) : une personne (`individual`, KYC) ou une
+entreprise (`business`, KYB). Un payin on-ramp livre vers l'un des **portefeuilles** du bénéficiaire, et un payout
+off-ramp est réglé vers l'un de ses **comptes bancaires**.
+
+La vérification s'effectue chez le partenaire fiat. Cosmos Pay stocke d'abord l'enregistrement, le fait examiner, recueille
+l'acceptation par le client des conditions d'utilisation du partenaire fiat, puis seulement ensuite crée le bénéficiaire
+chez le partenaire fiat. Utilisez ce guide avant de suivre [On-ramp et off-ramp](/guides/fiat-ramps).
+
+## Avant de commencer [#before-you-start]
+
+- **Scopes.** Les lectures exigent `kyc:read` ; chaque écriture exige `kyc:write`.
+- **Environnement.** Une clé `dv_` fonctionne avec l'instance de développement du partenaire fiat et une clé `prod_` avec
+  la production. Les bénéficiaires, portefeuilles et comptes bancaires de l'une ne se retrouvent pas avec l'autre.
+- **Liste d'autorisation des redirections.** La page des conditions d'utilisation renvoie le client vers un `redirect_url`
+  de votre choix. Ce doit être une URL `https` sans identifiants, sans fragment (`#...`) et sans barre oblique inverse,
+  espace ni caractère de contrôle, sur un hôte autorisé pour votre compte (l'hôte exact, ou un sous-domaine de celui-ci).
+  Sans hôte autorisé, toute requête qui contient un `redirect_url` répond `400 validation_failed`. Contactez Cosmos Pay
+  pour ajouter vos hôtes.
+
+## Le cycle de vérification [#the-verification-lifecycle]
+
+Le `kycStatus` d'un bénéficiaire indique où il en est. Les trois premiers statuts appartiennent à Cosmos Pay ; une fois le
+bénéficiaire activé, `kycStatus` reflète le statut du partenaire fiat.
+
+| `kycStatus` | Signification | Ce qui le fait évoluer |
+| --- | --- | --- |
+| `inactive` | Un enregistrement sans données KYC pour l'instant. | Ajouter des données KYC avec `PATCH` le fait passer à `pending_review`. |
+| `pending_review` | Données KYC soumises, en attente de revue. | L'approbation le fait passer à `pending_user`. |
+| `pending_user` | Approuvé ; le client doit accepter les conditions du partenaire fiat. | L'activer avec un `tos_id` le crée chez le partenaire fiat. Modifier ses données le renvoie à `pending_review`. |
+| `verifying` | Créé chez le partenaire fiat, qui le vérifie. | Le partenaire fiat. |
+| `approved` | Vérifié par le partenaire fiat. | Final. |
+| `rejected` | Refusé par le partenaire fiat. | Final. |
+
+## Étape 1 : recueillir les conditions d'utilisation [#step-1-collect-the-terms-of-service]
+
+Le partenaire fiat ne crée pas de bénéficiaire sans l'acceptation de ses conditions par le client. Demandez la page
+hébergée, envoyez-y le client, et conservez le `tos_id` qu'elle renvoie.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/terms-of-service \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "redirect_url": "https://yourapp.com/kyc/return" }'
+```
+
+La réponse est `{ "url": "..." }`, la page hébergée. Après avoir accepté, le client arrive sur
+`https://yourapp.com/kyc/return?tos_id=to_...` : conservez ce `tos_id` pour l'étape 5. `idempotency_key` est facultatif.
+Pour qu'un bénéficiaire activé accepte des conditions mises à jour, ajoutez `receiver_id` (son `blindpayId`).
+
+## Étape 2 : téléverser les documents [#step-2-upload-the-documents]
+
+Téléversez d'abord chaque pièce d'identité et conservez le `file_url` qu'elle renvoie. Les champs `*_file` du bénéficiaire
+prennent ces URL, jamais les octets d'un fichier.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/upload \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -F "file=@passport.jpg;type=image/jpeg" \
+  -F "bucket=onboarding"
+```
+
+La réponse est `{ "file_url": "..." }`. Le formulaire prend un `file` (JPEG, PNG, WebP, HEIC/HEIF ou PDF, jusqu'à 10 Mo,
+ses octets étant vérifiés par rapport au type déclaré) et un `bucket` facultatif : `onboarding` (par défaut), `avatar` ou
+`limit_increase`. Le partenaire fiat stocke le fichier ; Cosmos Pay ne conserve rien.
+
+## Étape 3 : créer le bénéficiaire [#step-3-create-the-receiver]
+
+`type`, `kyc_type` (`light`, `standard` ou `enhanced`), `email` et `country` sont requis. Ajoutez les champs KYC dont le
+niveau de vérification a besoin : la [référence de l'API](/api/kyc) liste chaque champ.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/receivers \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "individual",
+    "kyc_type": "standard",
+    "email": "jane@acme.com",
+    "country": "US",
+    "first_name": "Jane",
+    "last_name": "Doe",
+    "date_of_birth": "1985-04-12T00:00:00.000Z",
+    "tax_id": "123-45-6789",
+    "id_doc_country": "US",
+    "id_doc_type": "PASSPORT",
+    "id_doc_front_file": "https://files.partner.example/uploads/onboarding/doc_example.pdf",
+    "external_id": "cust_001"
+  }'
+```
+
+```ts
+// Same body as above
+const receiver = await client.kyc.createReceiver({ type: 'individual', kyc_type: 'standard', ...kycFields });
+```
+
+- `country` et `id_doc_country` sont des codes ISO 3166-1 alpha-2 en majuscules.
+- `date_of_birth` et `formation_date` sont des date-heures ISO 8601 avec décalage : une valeur contenant seulement une
+  date est refusée.
+- Une entreprise envoie `legal_name`, ses champs d'entreprise, ses documents et ses `owners`.
+- Un corps avec des données KYC (`tax_id`, `date_of_birth`, `id_doc_front_file`, `selfie_file`, `legal_name`,
+  `formation_date` ou `owners`) démarre à `pending_review` ; un enregistrement nu démarre à `inactive`.
+
+Rien n'atteint encore le partenaire fiat. La réponse est le bénéficiaire (`id`, `blindpayId`, `type`, `kycType`,
+`kycStatus`, `email`, `name`, `country`, `externalId`, `disabled`, `dossierVersion`, `reviewedVersion`, `createdAt`,
+`updatedAt`) et ne renvoie jamais les données KYC en écho. Utilisez `id` dans chaque route du bénéficiaire ; `blindpayId`
+est un espace réservé `local_` tant que le bénéficiaire n'est pas activé.
+
+**Modification.** Avant son activation, `PATCH /v1/kyc/receivers/{id}` fusionne vos changements et incrémente
+`dossierVersion`. Modifier un bénéficiaire `pending_user`, ou ajouter des données KYC à un bénéficiaire `inactive`, le fait
+passer à `pending_review`. Une fois le bénéficiaire créé chez le partenaire fiat, votre clé API ne peut changer que
+`external_id` et `image_url` : tout autre champ renvoie `403 kyc_review_required`, car cette modification réécrirait
+l'identité chez le partenaire fiat sans revue. `tos_id` est toujours ignoré lors d'une modification.
+
+## Étape 4 : revue et approbation [#step-4-review-and-approval]
+
+Une seconde partie examine chaque bénéficiaire avant qu'il atteigne le partenaire fiat. Une clé peut soumettre des données
+KYC ou les approuver, pas les deux : `POST /v1/kyc/receivers/{id}/approve` avec une clé API de votre tableau de bord répond
+`403 kyc_review_required`. Un propriétaire ou un administrateur de votre organisation approuve le bénéficiaire sur la
+plateforme développeur. L'approbation est liée au `dossierVersion` examiné (des données modifiées depuis donnent
+`409 kyc_state_invalid`). Elle fait passer le bénéficiaire à `pending_user`, enregistre `reviewedVersion`, et la plateforme
+développeur envoie par e-mail au client le lien vers les conditions du partenaire fiat.
+
+## Étape 5 : activer le bénéficiaire [#step-5-enable-the-receiver]
+
+Envoyez le `tos_id` accepté pour créer le bénéficiaire chez le partenaire fiat :
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/receivers/clz9xreceiver01/enable \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "tos_id": "to_a1b2c3d4e5f6g7h" }'
+```
+
+```ts
+await client.kyc.enableReceiver('clz9xreceiver01', { tos_id: 'to_a1b2c3d4e5f6g7h' });
+```
+
+Cosmos Pay envoie l'enregistrement examiné avec le `tos_id`, `blindpayId` devient l'identifiant du partenaire fiat
+(`re_...`), et `kycStatus` devient le statut du partenaire fiat. Seul un bénéficiaire `pending_user` dont le
+`dossierVersion` est égal à son `reviewedVersion` peut être activé ; tout autre cas, ou une seconde activation exécutée en
+même temps, donne `409 kyc_state_invalid`. Activer un bénéficiaire qui existe déjà chez le partenaire fiat l'actualise et
+le renvoie.
+
+Pour obtenir un nouveau lien vers les conditions, pointant vers votre propre `redirect_url`, appelez
+`POST /v1/kyc/receivers/{id}/tos` sur un bénéficiaire `pending_user` avec `redirect_url` et `channel` ; il répond
+`{ url, email, channel }` et n'envoie aucun e-mail. Avec `channel: "code"` (la valeur par défaut), vous affichez le
+lien ; avec `"email"`, l'envoi est enregistré, une fois par 24 heures par bénéficiaire (`400 validation_failed` dans cette
+fenêtre), et c'est vous qui l'envoyez par e-mail.
+
+## Suivre le statut [#follow-the-status]
+
+`GET /v1/kyc/receivers/{id}` lit d'abord un bénéficiaire activé auprès du partenaire fiat, de sorte que `kycStatus` est à
+jour ; quand le partenaire fiat est injoignable, vous obtenez l'enregistrement stocké. `GET /v1/kyc/receivers` lit
+uniquement les enregistrements de Cosmos Pay, du plus récent au plus ancien (`take` jusqu'à 100, `skip`).
+
+Le webhook `RECEIVER_UPDATED` est émis quand le partenaire fiat signale un changement. Il ne porte que l'identité et
+l'état, jamais de données personnelles : `data` contient `id` (le `blindpayId` du bénéficiaire), `external_id`, `type`,
+`kyc_type`, `kyc_status`, `country`, `created_at` et `updated_at`. Enregistrez des points de terminaison comme décrit dans
+[Webhooks](/sdk/server/webhooks).
+
+## Désactiver un compte fiat [#disable-a-fiat-account]
+
+Un bénéficiaire dispose d'un interrupteur d'arrêt, `disabled`, indépendant de son statut KYC. Tant qu'il est activé, les
+cotations on-ramp et off-ramp pour ses portefeuilles et comptes bancaires, ainsi que les nouveaux portefeuilles, comptes
+bancaires ou comptes virtuels pour lui, répondent `403 account_disabled`. Les propriétaires et administrateurs de votre
+organisation l'activent sur la plateforme développeur. `PATCH /v1/kyc/receivers/{id}/access` avec une clé API répond
+`403 insufficient_scope` : une clé ne peut donc pas lever un interrupteur posé par un opérateur. L'interrupteur est local :
+rien n'est envoyé au partenaire fiat.
+
+## Enregistrer des portefeuilles [#register-wallets]
+
+Une fois le bénéficiaire activé, enregistrez les portefeuilles vers lesquels son on-ramp livre et depuis lesquels son
+off-ramp envoie. `name` et `network` sont requis. `network` vaut `ethereum`, `base`, `arbitrum`, `polygon`, `stellar`,
+`solana` ou `tron`, ou un réseau de test : `sepolia`, `base_sepolia`, `arbitrum_sepolia`, `polygon_amoy`,
+`stellar_testnet` ou `solana_devnet`.
+
+Prouvez le portefeuille de l'une de ces deux façons :
+
+- **Par adresse.** Envoyez `address`, et `is_account_abstraction: true` pour un portefeuille à abstraction de compte.
+- **Par message signé (flux sécurisé, pour un portefeuille dont le client détient la clé).**
+  `GET /v1/kyc/receivers/{receiverId}/wallets/sign-message` renvoie le message, le client le signe dans son propre
+  portefeuille, et vous envoyez `signature_tx_hash` à la place de `address`.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/receivers/clz9xreceiver01/wallets \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "Primary wallet", "network": "base", "address": "0x..." }'
+```
+
+L'`id` de la réponse est le `blockchain_wallet_id` des cotations on-ramp et des comptes virtuels. Listez les portefeuilles
+avec `GET .../wallets` ; `DELETE .../wallets/{id}` peut être répété sans risque.
+
+## Ajouter des comptes bancaires [#add-bank-accounts]
+
+Les payouts off-ramp sont réglés vers un compte bancaire du bénéficiaire. `type` nomme le rail et détermine quels champs
+s'appliquent ; `name` est une étiquette.
+
+| Rail (`type`) | Où | Champs principaux |
+| --- | --- | --- |
+| `ach`, `wire`, `rtp` | États-Unis | `account_number`, `routing_number`, `account_class`, `account_type` |
+| `pix` | Brésil | `pix_key` |
+| `pix_safe` | Brésil | `pix_safe_bank_code`, `pix_safe_branch_code`, `pix_safe_cpf_cnpj` |
+| `ted` | Brésil | `ted_bank_code`, `ted_branch_code`, `ted_cpf_cnpj` |
+| `spei_bitso` | Mexique | `spei_clabe`, `spei_institution_code`, `spei_protocol` |
+| `transfers_bitso` | Argentine | `transfers_account`, `transfers_type` (`CVU`, `CBU` ou `ALIAS`) |
+| `ach_cop_bitso` | Colombie | Champs de bénéficiaire et de banque `ach_cop_*` |
+| `international_swift` | International | Champs de compte, de banque et de bénéficiaire `swift_*` |
+| `sepa` | Zone euro | `sepa_iban`, `sepa_beneficiary_*` |
+
+Lisez le schéma exact à l'exécution plutôt que de le coder en dur : `GET /v1/kyc/rails` renvoie le catalogue des rails et
+`GET /v1/kyc/bank-details?rail=ach` les champs dont un rail a besoin, tous deux tels que les renvoie le partenaire fiat.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/receivers/clz9xreceiver01/bank-accounts \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "type": "pix", "name": "Jane BRL", "pix_key": "jane@acme.com" }'
+```
+
+La réponse ne contient que des identifiants (`id`, `blindpayId`, `rail`, `name`, `country`), jamais de numéros de compte.
+Son `id` est le `bank_account_id` des cotations off-ramp.
+
+## Erreurs [#errors]
+
+| Statut et `code` | Quand |
+| --- | --- |
+| `400 validation_failed` | Un champ a échoué à la validation, un `redirect_url` a été refusé, ou un e-mail de conditions a été demandé deux fois en 24 heures. |
+| `403 kyc_review_required` | Approuver avec une clé API, ou modifier des champs d'identité d'un bénéficiaire qui existe chez le partenaire fiat. |
+| `403 account_disabled` | Le compte fiat du bénéficiaire est désactivé. |
+| `403 insufficient_scope` | Basculer l'interrupteur d'arrêt avec une clé API, ou un scope manquant. |
+| `404 not_found` | Le bénéficiaire n'est pas à vous, ou appartient à l'autre environnement. |
+| `409 kyc_state_invalid` | Le statut n'autorise pas l'action, ou les données ont changé depuis leur revue. |
+| `413 payload_too_large` | Le téléversement dépasse 10 Mo. |
+| `429 rate_limited` | Un quota ci-dessous a été dépassé ; attendez `Retry-After`. |
+| `503 misconfigured` | Le partenaire fiat n'est pas configuré pour l'environnement de votre clé. |
+
+## Limites [#limits]
+
+| Quoi | Limite |
+| --- | --- |
+| `POST /v1/kyc/upload` | 20 par 10 minutes |
+| `POST /v1/kyc/terms-of-service` | 10 par 10 minutes |
+| Téléversements, conditions d'utilisation, et cotations, payins, payouts et documents des rampes | 60 par minute par compte, au total |
+
+Les quotas par route sont comptés par compte et adresse client ; le quota partagé est compté par compte.
+
+## Étapes suivantes [#next-steps]
+
+<Cards>
+  <Card title="On-ramp et off-ramp" href="/guides/fiat-ramps" description="Achetez des stablecoins par virement bancaire et vendez-les vers un compte bancaire." />
+  <Card title="Référence de l'API KYC" href="/api/kyc" description="Chaque route de bénéficiaire, avec son schéma complet." />
+  <Card title="Portefeuilles et comptes bancaires" href="/api/kyc-accounts" description="Portefeuilles, comptes bancaires, rails et leurs champs." />
+  <Card title="Webhooks" href="/sdk/server/webhooks" description="Enregistrez des points de terminaison et vérifiez les livraisons." />
+</Cards>

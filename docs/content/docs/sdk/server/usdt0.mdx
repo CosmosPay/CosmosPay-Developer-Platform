@@ -1,20 +1,20 @@
 ---
 title: "USDT0 (Stellar to EVM networks)"
-description: "client.usdt0 sends USDT0, Tether's omnichain USDT, from Stellar to an EVM network through LayerZero's OFT."
+description: "client.usdt0 sends USDT0, Tether's omnichain USDT, from Stellar to an EVM network through the USDT0 bridge."
 ---
 
 `client.usdt0` sends **USDT0**, Tether's omnichain USDT, from Stellar to an EVM
-network through LayerZero's OFT. Ethereum (`eth`) receives native USDT; every
+network through the USDT0 bridge. Ethereum (`eth`) receives native USDT; every
 other network receives USDT0. Every route takes an EVM recipient (0x + 40 hex).
 
 - **Mainnet only.** A `dev` (testnet) key gets `available: false` and no routes
   from `routes()`, and `400 network_unsupported` from `quote()` and `create()`.
-- **Fees, in XLM, paid by the holder:** LayerZero's messaging fee (`nativeFee`;
+- **Fees, in XLM, paid by the holder:** the bridge's messaging fee (`nativeFee`;
   the transaction offers `nativeFeeLimit`, 20% more, and the unused part is
   refunded in the same transaction) and the Stellar network fee (`networkFee`).
   Any plan commission shows in `feeBps` / `feeAmount` (0 when the deployment has
   no fee wrapper).
-- **Dust:** the OFT carries 6 decimals and the asset has 7, so a 7th decimal of
+- **Dust:** the bridge carries 6 decimals and the asset has 7, so a 7th decimal of
   `amount` is `dust` that stays in the account.
 
 Signing works like a swap: the API builds the one Soroban transaction, the
@@ -45,15 +45,15 @@ const transfer = await client.usdt0.create({
 const outcome = await transfer.submit({ signedXdr });
 // { submitted, status, txHash, reason, transfer }; the instance is updated in place
 
-await transfer.fetch(); // the API refreshes it from the ledger and LayerZero Scan
+await transfer.fetch(); // the API refreshes it from the ledger and the bridge's explorer
 transfer.status;        // PENDING -> SUBMITTED -> DELIVERED (or FAILED / EXPIRED)
 transfer.isFinal;       // DELIVERED, FAILED or EXPIRED
 ```
 
-Delivery takes about 27 minutes on every route (LayerZero's verifiers wait for
+Delivery takes about 27 minutes on every route (the bridge's verifiers wait for
 Stellar confirmations). Once `DELIVERED`, `destinationTxHash` is the destination
-network's transaction; `guid`, `scanStatus` and `scanUrl` follow it on LayerZero
-Scan.
+network's transaction; `guid`, `scanStatus` and `scanUrl` follow it on the bridge's
+explorer.
 
 A submit the network refuses leaves the transfer `PENDING` (`submitted: false`,
 `reason`): fix the cause and submit again until `expiresAt`. A transaction that
@@ -86,5 +86,5 @@ shared public key. Any other key ignores the token.
 
 ## References
 
-- [Usdt0Transfer](/sdk/definitions/server/usdt0-transfer): A USDT0 transfer from Stellar to an EVM network through LayerZero, from `client.usdt0`
+- [Usdt0Transfer](/sdk/definitions/server/usdt0-transfer): A USDT0 transfer from Stellar to an EVM network through the USDT0 bridge, from `client.usdt0`
 

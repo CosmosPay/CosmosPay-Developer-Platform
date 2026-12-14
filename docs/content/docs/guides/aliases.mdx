@@ -1,0 +1,240 @@
+---
+title: Aliases
+description: Give your users a short handle that resolves to their addresses, claimed and changed only with signatures from their own wallets.
+---
+
+An **alias** is a human handle, such as `maria_store`, that resolves to one or more addresses. A payer
+types the handle and your app pays the address it resolves to, instead of copying a long account
+string. One alias can hold addresses on Stellar, Solana, Monad and Arc, on mainnet and test networks,
+with one primary address per chain and network.
+
+Every address on an alias proved control of itself: the wallet signed a one-time challenge. Nobody
+can add an address they cannot sign for, and Cosmos Pay never sees a key. A recovery mailbox lets the
+owner take the alias back with a new wallet if the old keys are lost.
+
+## Before you start
+
+- An [API key](/api-keys) with `payments:read` (resolve, look up, list) and `payments:write` (claim,
+  change, release, recover).
+- The [shared public key](/api/public-key) can resolve, check availability, look up by address and
+  start a recovery. Claiming and changing an alias need your own key: the alias belongs to the
+  account of the key that claims it.
+
+## Name rules
+
+A handle is trimmed and lowercased before anything else, so `Maria_Store` and `maria_store` are the
+same alias.
+
+| Rule | Refusal `reason` |
+| :--- | :--- |
+| 3 to 32 characters | `too_short`, `too_long` |
+| Only `a-z`, `0-9` and `_`, starting and ending with a letter or digit | `bad_characters` |
+| Not a reserved word: `admin`, `administrator`, `cosmos`, `cosmospay`, `cosmos_pay`, `help`, `info`, `moderator`, `null`, `undefined`, `official`, `operator`, `owner`, `root`, `security`, `stellar`, `support`, `system`, `team`, `wallet`, `xlm` | `reserved` |
+| Must not read as a Stellar address | `address_like` |
+| Not claimed by someone else | `taken` |
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/aliases/availability/maria_store \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+The answer is `{ name, available, reason }`. It reserves nothing: the first claim wins, and a later
+one gets `409 alias_taken`.
+
+## Claim an alias
+
+A claim takes two calls: ask for a challenge, then send it back signed by the address that will own
+the alias.
+
+### 1. Ask for a challenge
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/aliases/challenges \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "maria_store",
+    "address": "G...",
+    "network": "public",
+    "purpose": "CLAIM"
+  }'
+```
+
+Send `chain` (`solana`, `monad` or `arc`) for an address that is not on Stellar. `network` is
+`public`, `testnet` or a custom network id. The answer has the `nonce`, the exact `message` to sign,
+the `domain`, the `purpose` and `expiresAt`: a challenge is single-use and lasts 5 minutes.
+
+### 2. Sign the message
+
+Sign the `message` exactly as returned; never rebuild it from its fields. The signature is never a
+transaction, so it cannot move funds.
+
+| Chain | What the wallet signs | `signature` format |
+| :--- | :--- | :--- |
+| Stellar | SHA-256 of `domain`, a `0x00` byte, the message's byte length as a 4-byte big-endian integer, then the message (ed25519) | base64 |
+| Solana | The message text (ed25519, `signMessage`) | base64 or base58 |
+| Monad, Arc | The message text with EIP-191 `personal_sign` | `0x` hex |
+
+```ts
+import { createHash } from 'node:crypto';
+
+// Stellar: the digest a wallet signs for an alias challenge.
+function aliasDigest(domain: string, message: string): Buffer {
+  const body = Buffer.from(message, 'utf8');
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(body.length, 0);
+  return createHash('sha256')
+    .update(Buffer.concat([Buffer.from(domain, 'utf8'), Buffer.from([0x00]), length, body]))
+    .digest();
+}
+```
+
+### 3. Claim
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/aliases \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "maria_store",
+    "email": "maria@example.com",
+    "nonce": "...",
+    "signature": "...",
+    "label": "phone"
+  }'
+```
+
+```ts
+import { Client } from '@cosmosapp/pay_sdk';
+
+const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
+
+const challenge = await client.aliases.createChallenge({
+  name: 'maria_store',
+  address: 'G...',
+  network: 'public',
+});
+// The wallet signs challenge.message (on Stellar, its digest).
+const alias = await client.aliases.claim({
+  name: 'maria_store',
+  email: 'maria@example.com',
+  nonce: challenge.nonce,
+  signature,
+});
+```
+
+The address, chain and network come from the challenge, never from the claim body, and that address
+becomes the alias's primary. `email` is the recovery mailbox and is required: an alias without one
+could never be recovered. The SDK's alias methods take Stellar addresses (they have no `chain`
+option); use the REST routes for the other chains.
+
+The answer is the alias: `id`, `name` (normalized), `displayName` (as typed), `status`, `addresses`,
+`email`, `emailVerifiedAt` and `createdAt`.
+
+## Resolve an alias
+
+```bash
+curl "https://api.cosmospay.lat/cosmos-api/v1/aliases/resolve/maria_store?chain=solana&network=public" \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```ts
+const { primaryAddress, addresses } = await client.aliases.resolve('maria_store', { network: 'public' });
+```
+
+The answer lists the alias's addresses on one chain (`chain` defaults to `stellar`), narrowed to one
+`network` when you pass it, primary first. Pay `primaryAddress`, which is `null` when the alias has no
+address there. An unknown or suspended alias is a 404 and says nothing about its owner.
+
+To go the other way, `GET /v1/aliases/by-address/{address}` answers `{ data }` with every active alias
+holding that address: `name`, `displayName`, `chain`, `network` and `isPrimary`. Without `chain` the
+chain is read from the address (a `0x` address is read as Monad; pass `chain=arc` for Arc), EVM
+addresses match in any letter case, and an address no chain accepts answers an empty list.
+
+## Manage addresses
+
+Adding an address needs two proofs: your key owns the alias, and the new address signs for itself.
+Ask for a challenge with `"purpose": "ADD_ADDRESS"` and the new address, sign it, then:
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/aliases/maria_store/addresses \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "chain": "monad",
+    "address": "0x...",
+    "network": "public",
+    "nonce": "...",
+    "signature": "0x...",
+    "label": "cold wallet",
+    "primary": true
+  }'
+```
+
+`primary: true` makes it the default for its chain and network. Remove an address with
+`DELETE /v1/aliases/{name}/addresses/{addressId}`; when it was the primary, the oldest remaining
+address on that chain and network takes its place. The last address cannot be removed
+(`400 alias_address_conflict`): release the alias instead.
+
+`GET /v1/aliases` lists the aliases your account holds with every address (`take` up to 50, `skip`).
+`DELETE /v1/aliases/{name}` releases one: it and its addresses are deleted and anyone can claim the
+name again.
+
+## Recover an alias
+
+When the owner loses the keys, the recovery mailbox gets the alias back.
+
+1. **Start.** `POST /v1/aliases/{name}/recovery` with `{ "email": "maria@example.com" }`. The answer is
+   always `{ "accepted": true }`, whether or not the name and mailbox match, so the mailbox behind a
+   handle stays private. When they match, a token is emailed to the mailbox on record (at most once a
+   minute per alias). The token is never returned by the API.
+2. **Prove the new wallet.** Ask for a challenge with `"purpose": "RECOVER"` for the new address and
+   sign it.
+3. **Complete.** `POST /v1/aliases/{name}/recovery/complete` with the emailed `token`, the new
+   `address`, its `chain` and `network`, the `nonce` and the `signature`.
+
+```ts
+await client.aliases.startRecovery('maria_store', 'maria@example.com');
+const recovered = await client.aliases.completeRecovery('maria_store', {
+  token,
+  address: 'G...',
+  network: 'public',
+  nonce,
+  signature,
+});
+```
+
+The token lasts 30 minutes and completes one recovery. After 5 attempts with it (a bad signature
+counts), the recovery is void and the owner starts another one. On completion the alias
+moves to the account of the key that completed it, keeps its name and email, and **every previous
+address is removed**, so the lost keys stop receiving payments sent to the handle. A suspended alias
+cannot be recovered.
+
+## Errors that matter
+
+| Code | Meaning |
+| :--- | :--- |
+| `alias_name_invalid` | Reserved, malformed or the wrong length |
+| `alias_taken` (409) | Someone claimed the handle first; pick another |
+| `alias_challenge_invalid` | No challenge, expired, already used, or issued for other details |
+| `alias_signature_invalid` | The signature does not verify against the address |
+| `alias_address_conflict` | The address is already on the alias, a limit was reached, or you tried to remove the last address |
+| `alias_recovery_invalid` | The recovery token is unknown, expired or used up |
+
+## Limits
+
+| Limit | Value |
+| :--- | :--- |
+| Aliases per account | 25 |
+| Addresses per alias | 20 |
+| Challenges | 30 per 10 minutes, per account and client address |
+| Recovery starts | 5 per 10 minutes, per account and client address |
+| Recovery completions | 10 per 10 minutes, per account and client address |
+
+## Next steps
+
+<Cards>
+  <Card title="Aliases API" href="/api/aliases" description="Every field and error of the alias routes." />
+  <Card title="Accept a payment" href="/guides/payment-links" description="Create a payment link to the address an alias resolves to." />
+  <Card title="Shared public key" href="/api/public-key" description="Resolve aliases from a browser without your secret key." />
+</Cards>

@@ -1,0 +1,257 @@
+---
+title: On-ramp et off-ramp
+description: Permettez à des clients vérifiés d'acheter des stablecoins par virement bancaire et de les vendre vers leur propre compte bancaire, avec cotations, instructions de financement et webhooks.
+metaDescription: "Permettez à des clients vérifiés d'acheter des stablecoins par virement bancaire et de les vendre vers leur compte, avec cotations et webhooks."
+---
+
+Les rampes fiat déplacent des fonds entre la banque d'un client et son portefeuille. L'**on-ramp** transforme un
+paiement bancaire en stablecoins : vous le cotez, vous créez un **payin**, et le client paie avec les instructions de
+financement qu'il contient. L'**off-ramp** transforme des stablecoins en monnaie locale : vous le cotez, le client signe
+le transfert depuis son portefeuille, et un **payout** est réglé vers son compte bancaire.
+
+Les deux rampes fonctionnent uniquement pour un bénéficiaire vérifié. Ses portefeuilles reçoivent ce que livre l'on-ramp,
+et ses comptes bancaires reçoivent ce que verse l'off-ramp. Configurez-les d'abord avec
+[Vérifier les clients (KYC)](/guides/kyc).
+
+<Callout title="Les montants sont des entiers en unités mineures">
+`request_amount: 10000` correspond à 100,00 de sa devise. Les cotations répondent avec des montants sous forme de nombres
+en unités mineures, les payins et les payouts sous forme de chaînes en unités mineures.
+</Callout>
+
+## Avant de commencer [#before-you-start]
+
+- **Scopes.** L'on-ramp exige `onramp:write` pour créer et `onramp:read` pour lire ; l'off-ramp exige `offramp:write` et
+  `offramp:read`.
+- **Environnement.** Une clé `dv_` fonctionne avec l'instance de développement du partenaire fiat, qui ne déplace aucun
+  fonds réel et utilise le jeton de test `USDB`. Une clé `prod_` fonctionne avec la production. Les cotations, payins et
+  payouts d'un environnement ne se retrouvent pas avec une clé de l'autre.
+- **Un bénéficiaire approuvé**, avec un portefeuille enregistré pour l'on-ramp ou un compte bancaire pour l'off-ramp. Si
+  son compte fiat est désactivé, les cotations répondent `403 account_disabled`.
+
+## On-ramp : coter un payin [#on-ramp-quote-a-payin]
+
+Cotez ce que le client envoie ou ce que reçoit son portefeuille. `blockchain_wallet_id` est l'`id` de l'un des portefeuilles
+du bénéficiaire, et son réseau est celui où le stablecoin est livré.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/onramp/quotes \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "blockchain_wallet_id": "clz9xwallet001",
+    "currency_type": "sender",
+    "payment_method": "pix",
+    "token": "USDC",
+    "request_amount": 10000
+  }'
+```
+
+`currency_type: "sender"` fixe ce que paie le client et `"receiver"` ce que reçoit le portefeuille. `token` vaut `USDC` ou
+`USDT` (`USDB` sur l'instance de développement). `cover_fees: true` fait absorber les frais par l'expéditeur. La cotation
+revient telle que le partenaire fiat la tarife : `id` (`pq_...`), `expires_at` (temps Unix, dans environ cinq minutes),
+`commercial_quotation`, `sender_amount` et `receiver_amount`.
+
+| `payment_method` | Où | `payer_rules` supplémentaires |
+| --- | --- | --- |
+| `ach`, `wire`, `rtp` | États-Unis | |
+| `pix` | Brésil | Facultatif : `pix_allowed_tax_ids` |
+| `ted` | Brésil | |
+| `spei` | Mexique | |
+| `transfers` | Argentine | Requis : `transfers_allowed_tax_id`, le CUIT/CUIL du payeur |
+| `pse` | Colombie | Requis : `pse_full_name`, `pse_document_type` (`CC` ou `NIT`), `pse_document_number`, `pse_email`, `pse_bank_code`. Facultatifs : `pse_phone`, `pse_allowed_tax_ids` |
+| `international_swift` | International | |
+
+## On-ramp : créer le payin [#on-ramp-create-the-payin]
+
+Créez le payin à partir de la cotation avant `expires_at`. La réponse contient les `instructions` que le client suit pour
+payer depuis sa banque : un code PIX, une CLABE, un CBU ou l'équivalent du moyen de paiement.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/onramp/payins \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "payin_quote_id": "pq_000000000000" }'
+```
+
+```ts
+const quote = await client.onramp.quote(quoteBody); // the quote body above
+const payin = await client.onramp.createPayin({ payin_quote_id: quote.id });
+```
+
+```json
+{
+  "id": "clz9xpayin0001",
+  "blindpayId": "pi_000000000000",
+  "status": "processing",
+  "token": "USDC",
+  "network": "base",
+  "paymentMethod": "pix",
+  "senderAmount": "10000",
+  "receiverAmount": "9950",
+  "instructions": { "pix_code": "00020126...5204000053039865802BR..." },
+  "createdAt": "2026-06-28T12:00:00.000Z"
+}
+```
+
+La création d'un payin est idempotente par cotation : réessayer avec le même `payin_quote_id` renvoie le même payin, jamais
+un second. Présentez les `instructions` au client, puis suivez le payin par webhook ou avec `GET /v1/onramp/payins/{id}`.
+
+### Les portefeuilles Stellar ont besoin d'une trustline [#stellar-wallets-need-a-trustline]
+
+Un compte Stellar doit faire confiance au stablecoin avant de pouvoir le détenir. `POST /v1/onramp/trustline` avec
+l'`address` du portefeuille renvoie la transaction non signée qui ajoute la trustline, telle que la construit le
+partenaire fiat. Le client la signe et la soumet depuis son portefeuille ; Cosmos Pay ne signe jamais et ne stocke rien.
+
+### Comptes virtuels [#virtual-accounts]
+
+Pour des dépôts récurrents, ouvrez un **compte virtuel** : un compte bancaire au nom du bénéficiaire dont les dépôts sont
+convertis en `token` et envoyés vers un portefeuille. `POST /v1/onramp/receivers/{receiverId}/virtual-accounts` prend
+`banking_partner` (`jpmorgan`, `citi`, `hsbc` ou `cfsb`), `token` et `blockchain_wallet_id` ; `GET` sur le même chemin les
+liste.
+
+## Off-ramp : coter un payout [#off-ramp-quote-a-payout]
+
+`bank_account_id` est l'`id` de l'un des comptes bancaires du bénéficiaire. `network` est le réseau depuis lequel le client
+envoie le stablecoin : `ethereum`, `base`, `arbitrum`, `polygon`, `stellar` ou `solana` (`sepolia`, `base_sepolia`,
+`arbitrum_sepolia`, `polygon_amoy`, `stellar_testnet` ou `solana_devnet` pour les tests). `cover_fees` est requis ici.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/offramp/quotes \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "bank_account_id": "clz9xbank00001",
+    "currency_type": "sender",
+    "cover_fees": false,
+    "request_amount": 10000,
+    "network": "base",
+    "token": "USDC"
+  }'
+```
+
+La cotation dure environ cinq minutes. `receiver_amount` et `receiver_local_amount` correspondent à la monnaie locale que
+reçoit le compte bancaire, en unités mineures. Sur un réseau EVM, la cotation contient aussi `contract`, l'appel
+`approve` que le client signe :
+
+```json
+{
+  "id": "qe_000000000000",
+  "expires_at": 1782692400,
+  "sender_amount": 10000,
+  "receiver_amount": 156129400,
+  "receiver_local_amount": 156129400,
+  "contract": {
+    "abi": [],
+    "address": "0x...",
+    "functionName": "approve",
+    "blindpayContractAddress": "0x...",
+    "amount": "10000",
+    "network": { "name": "base", "chainId": 8453 }
+  }
+}
+```
+
+## Off-ramp : signer et créer le payout [#off-ramp-sign-and-create-the-payout]
+
+La façon dont le client autorise le transfert dépend du réseau :
+
+| Envoyé depuis | Avant le payout | `chain` | `signed_transaction` |
+| --- | --- | --- | --- |
+| Un réseau EVM | Le client envoie depuis son portefeuille le `approve` de la cotation : le contrat du jeton à `contract.address` autorise le dépensier `contract.blindpayContractAddress` pour `contract.amount`. | `evm` | Non utilisé |
+| Stellar ou Solana | `POST /v1/offramp/payouts/authorize` avec `quote_id`, `sender_wallet_address` et `chain` ; le client signe son `unsigned_transaction`. | `stellar` ou `solana` | Requis |
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/offramp/payouts \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "quote_id": "qe_000000000000",
+    "sender_wallet_address": "0x...",
+    "chain": "evm"
+  }'
+```
+
+```ts
+const payout = await client.offramp.createPayout({
+  quote_id: 'qe_000000000000',
+  sender_wallet_address: 'G...',
+  chain: 'stellar',
+  signed_transaction: signedXdr,
+});
+```
+
+Une cotation n'est versée qu'une seule fois : réessayer avec le même `quote_id` renvoie le même payout. La réponse est le
+payout avec son `status`, `token`, `network`, `rail`, `senderAmount`, `receiverAmount` et `senderWalletAddress`. Authorize
+ne stocke rien, et Cosmos Pay ne signe jamais.
+
+### Documents de conformité [#compliance-documents]
+
+Quand un payout exige un document justificatif, comme une facture, téléversez le fichier avec `POST /v1/kyc/upload` et
+rattachez-le avec `POST /v1/offramp/payouts/{id}/documents` : `transaction_document_type` (par exemple `invoice`),
+`transaction_document_id` (le numéro de facture) et `transaction_document_file` (le `file_url`).
+
+## Statuts [#statuses]
+
+Le `status` d'un payin ou d'un payout est celui du partenaire fiat (par exemple `processing`). Quatre statuts signifient que
+les fonds ont cessé de bouger :
+
+| `status` | Signification |
+| --- | --- |
+| `completed` | Livré : le stablecoin a atteint le portefeuille, ou la monnaie locale a atteint le compte bancaire. |
+| `failed` | Le partenaire fiat n'a pas pu le mener à bien. |
+| `refunded` | Les fonds ont été retournés à l'expéditeur. |
+| `cancelled` | Annulé avant d'être terminé. |
+
+`GET /v1/onramp/payins/{id}` et `GET /v1/offramp/payouts/{id}` répondent depuis l'enregistrement de Cosmos Pay s'il a été
+mis à jour au cours des 60 dernières secondes, et s'actualisent auprès du partenaire fiat sinon ; quand le partenaire fiat
+ne peut pas répondre, vous obtenez l'enregistrement stocké. Les listes lisent uniquement les enregistrements stockés, du
+plus récent au plus ancien, paginés avec `take` (jusqu'à 100) et `skip`.
+
+## Webhooks [#webhooks]
+
+| Événement | Quand |
+| --- | --- |
+| `PAYIN_CREATED`, `PAYOUT_CREATED` | Le partenaire fiat l'a enregistré. |
+| `PAYIN_UPDATED`, `PAYOUT_UPDATED` | Son statut ou ses montants ont changé. |
+| `PAYIN_COMPLETED`, `PAYOUT_COMPLETED` | Il est terminé. Envoyé une fois par payin ou payout. |
+
+Aiguillez selon `data.status`. `data` contient des identifiants, le statut et les montants : `id` (le `blindpayId` de
+l'enregistrement), `external_id`, `status`, `token`, `network`, `sender_amount`, `receiver_amount`, `receiver_id`,
+l'identifiant de cotation, `created_at` et `updated_at`, plus `payment_method` pour les payins et `rail` et
+`bank_account_id` pour les payouts. Il ne contient jamais d'instructions de financement ni de coordonnées bancaires :
+lisez le payin pour ses `instructions`. Enregistrez des points de terminaison comme dans [Webhooks](/sdk/server/webhooks).
+
+## Erreurs [#errors]
+
+| Statut et `code` | Quand |
+| --- | --- |
+| `400 validation_failed` | Le corps a échoué à la validation, par exemple un champ `payer_rules` ou `signed_transaction` manquant. |
+| `400 quote_expired` | La cotation a dépassé son `expires_at`. Cotez de nouveau. |
+| `403 account_disabled` | Le compte fiat du bénéficiaire est désactivé. |
+| `404 not_found` | Le portefeuille, le compte bancaire, le payin ou le payout n'est pas à vous, ou appartient à l'autre environnement. |
+| `404 quote_not_found` | La cotation n'est pas à vous, provient de l'autre rampe ou de l'autre environnement. |
+| `429 rate_limited` | Un quota ci-dessous a été dépassé ; attendez `Retry-After`. |
+| `502 provider_error` | Le partenaire fiat a refusé la requête. |
+| `503 provider_unavailable`, `504` | Le partenaire fiat n'a pas pu être joint ou n'a pas répondu à temps. Réessayez avec la même cotation. |
+| `503 misconfigured` | Le partenaire fiat n'est pas configuré pour l'environnement de votre clé. |
+
+## Limites [#limits]
+
+| Quoi | Limite |
+| --- | --- |
+| Cotations de payin, cotations de payout | 30 par minute chacune |
+| Payins | 10 par minute |
+| Autorisation et création de payout | 10 par minute au total |
+| Trustlines | 20 par minute |
+| Documents de payout | 20 par 10 minutes |
+| Cotations, payins, payouts, autorisations et documents, avec les téléversements KYC et les conditions d'utilisation | 60 par minute par compte, au total |
+| Durée de vie d'une cotation | Environ 5 minutes |
+
+## Étapes suivantes [#next-steps]
+
+<Cards>
+  <Card title="Vérifier les clients (KYC)" href="/guides/kyc" description="Les bénéficiaires, portefeuilles et comptes bancaires dont les rampes ont besoin." />
+  <Card title="Référence de l'API on-ramp" href="/api/onramp" description="Cotations, payins, trustlines et comptes virtuels." />
+  <Card title="Référence de l'API off-ramp" href="/api/offramp" description="Cotations, autorisation, payouts et documents." />
+  <Card title="Monnaie locale" href="/guides/local-money" description="Encaissez en monnaie locale et achetez ou vendez via le marché P2P." />
+</Cards>
