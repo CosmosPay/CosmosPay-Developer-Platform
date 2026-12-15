@@ -1,0 +1,199 @@
+---
+title: Wallet-Backups
+description: Bewahren Sie die Wallets Ihrer Nutzer als verschlüsselte Boxen auf, die nur ihr Passwort oder Passkey öffnet, stellen Sie sie auf einem neuen Gerät wieder her und übertragen Sie eine Wallet zwischen zwei Geräten.
+metaDescription: "Sichern Sie Nutzer-Wallets als verschlüsselte Boxen, die nur Passwort oder Passkey öffnet, stellen Sie sie wieder her und übertragen Sie sie."
+---
+
+Der Schlüssel der Wallet liegt auf dem Gerät des Nutzers. Damit er ihn auf einem neuen Smartphone oder Browser zurückbekommt,
+kann Ihre Seite Cosmos Pay eine **verschlüsselte Box** mit der Wallet darin übergeben. Cosmos Pay bewahrt eine Box
+pro Wallet auf, gibt sie nach jeder Anmeldung in Ihrer App zurück und kann keine davon öffnen: Die Box wird auf dem
+Gerät unter dem Passwort oder Passkey des Nutzers versiegelt, und keines von beiden erreicht Cosmos Pay.
+
+Backups sind optional. Ohne eines verliert ein Nutzer, der sein Gerät verliert, diese Wallet.
+
+## So funktioniert es [#how-it-works]
+
+1. **Versiegeln.** Verschlüsseln Sie auf dem Gerät das Geheimnis der Wallet unter einem zufälligen Datenschlüssel und diesen
+   Datenschlüssel unter dem Passwort (Argon2id) oder Passkey des Nutzers. Das Ergebnis ist die Box, ein JSON-String.
+2. **Speichern.** Senden Sie die Box als `backup` mit [`finish`](/auth/sign-in#5-finish-attach-the-wallet-and-get-the-identity-token).
+   Cosmos Pay prüft ihre Struktur, verschlüsselt sie im Ruhezustand erneut und legt sie unter Netzwerk
+   und Adresse der Wallet ab.
+3. **Wiederherstellen.** Auf einem neuen Gerät enthält die Antwort `ready` nach der Anmeldung `backups`: jede Box,
+   die der Nutzer in Ihrer App hat, die neueste zuerst. Fragen Sie das Passwort ab, öffnen Sie die Box und rufen Sie `finish`
+   mit dieser Wallet auf.
+
+Ein Konto hat bis zu **20** Boxen, eine pro Netzwerk und Adresse. Eine Box für eine Wallet, die das Konto
+bereits hat, ersetzt diese; eine Box für eine andere Wallet wird neben die anderen gelegt. Nichts wird je
+verworfen, um Platz zu schaffen: Eine 21. Wallet ergibt `400 wallet_backup_limit`.
+
+## Die Box [#the-box]
+
+Cosmos Pay bewahrt nur Boxen mit dieser Struktur auf (alles andere ergibt `400 wallet_backup_invalid`):
+
+```json
+{
+  "v": 4,
+  "iv": "<12 bytes, base64>",
+  "data": "<the wallet's secret, AES-256-GCM under the data key, base64>",
+  "slots": [
+    {
+      "kind": "password",
+      "kdf": "argon2id",
+      "salt": "<16 bytes or more, base64>",
+      "m": 65536,
+      "t": 3,
+      "p": 1,
+      "iv": "<12 bytes, base64>",
+      "data": "<the 32-byte data key, AES-256-GCM under the password key: 48 bytes, base64>"
+    },
+    {
+      "kind": "passkey",
+      "id": "<the passkey credential id, base64url>",
+      "iv": "<12 bytes, base64>",
+      "data": "<the data key, AES-256-GCM under the passkey's 32-byte PRF output: 48 bytes, base64>"
+    }
+  ]
+}
+```
+
+| Regel | Wert |
+| :--- | :--- |
+| Größe | Höchstens 8.192 Zeichen |
+| Kodierung | Standard-Base64 für `iv`, `data` und `salt`; base64url für die `id` eines Passkeys |
+| Slots | 1 bis 8, jeder ein Weg, dieselbe Box zu öffnen. Jeder Slot versiegelt denselben Datenschlüssel. |
+| Passwort-Slot | Nur Argon2id: `m` (Speicher, KiB) 19.456 bis 262.144, `t` (Durchläufe) 2 bis 10, `p` (Parallelität) 1 bis 4, Salt ab 16 Bytes |
+| Passkey-Slot | Geschlüsselt über die WebAuthn-PRF-Ausgabe des Credentials, das `id` benennt (höchstens 1.364 Zeichen) |
+
+Cosmos Pay prüft nur die Struktur und die Kostenuntergrenze. Wer die gespeicherten Boxen lesen könnte,
+könnte offline Passwörter durchprobieren, daher macht die Untergrenze eine schwache Schlüsselableitung unmöglich. Was Sie in
+`data` ablegen, ist Ihre Entscheidung: der geheime Schlüssel oder Seed der Wallet, in der Form, in der Ihre App ihn zurückliest.
+
+### Eine Box versiegeln und öffnen [#seal-and-open-a-box]
+
+Eine vollständige Passwort-Tür mit Web Crypto und `@noble/hashes`:
+
+```ts
+import { argon2idAsync } from '@noble/hashes/argon2.js';
+
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const ARGON2 = { m: 65536, t: 3, p: 1 }; // 64 MiB, 3 passes
+
+async function seal(plain: Uint8Array, rawKey: Uint8Array) {
+  const key = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain));
+  return { iv: b64(iv), data: b64(data) };
+}
+
+async function open(sealed: { iv: string; data: string }, rawKey: Uint8Array) {
+  const key = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['decrypt']);
+  const iv = unb64(sealed.iv);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, unb64(sealed.data)));
+}
+
+const passwordKey = (password: string, salt: Uint8Array, cost = ARGON2) =>
+  argon2idAsync(new TextEncoder().encode(password), salt, { ...cost, dkLen: 32 });
+
+export async function sealBox(secret: string, password: string): Promise<string> {
+  const dataKey = crypto.getRandomValues(new Uint8Array(32));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const slot = { kind: 'password', kdf: 'argon2id', salt: b64(salt), ...ARGON2, ...(await seal(dataKey, await passwordKey(password, salt))) };
+  return JSON.stringify({ v: 4, ...(await seal(new TextEncoder().encode(secret), dataKey)), slots: [slot] });
+}
+
+export async function openBox(box: string, password: string): Promise<string> {
+  const parsed = JSON.parse(box);
+  const slot = parsed.slots.find((s: { kind: string }) => s.kind === 'password');
+  const key = await passwordKey(password, unb64(slot.salt), { m: slot.m, t: slot.t, p: slot.p });
+  const dataKey = await open(slot, key); // throws on a wrong password
+  return new TextDecoder().decode(await open(parsed, dataKey));
+}
+```
+
+```ts
+// New user on Stellar: make the wallet, seal it, and store the box with finish.
+const keypair = Keypair.random();
+const backup = await sealBox(keypair.secret(), password);
+const done = await finish(ready, keypair, backup);
+
+// Returning user on a new device: open the newest Stellar box.
+const box = ready.backups.find((b) => b.chain === 'stellar');
+const restored = Keypair.fromSecret(await openBox(box!.box, password));
+await finish(ready, restored);
+```
+
+Argon2id mit 64 MiB braucht auf einem Smartphone einen Moment; führen Sie es aus, nachdem der Nutzer das Passwort abgeschickt hat,
+und zeigen Sie den Fortschritt an. Behalten Sie die Parameter, mit denen Sie versiegeln, wie oben im Slot, damit eine heute versiegelte Box
+auch nach einer Erhöhung der Kosten noch geöffnet werden kann.
+
+## Das Passwort ändern [#change-the-password]
+
+Versiegeln Sie die Box auf dem Gerät neu und ersetzen Sie sie mit `PUT /v1/wallet/backup`. Eine Sitzung ist nicht nötig:
+Die Wallet signiert den SHA-256 der neuen Box, sodass eine Signatur genau diese Box speichert.
+
+```text
+Cosmos Pay Wallet backup
+app: {appId}
+account: {address}
+box: {SHA-256 of the box, lowercase hex}
+at: {signedAt}
+```
+
+Auf Solana, Monad und Arc folgt eine Zeile `chain: {chain}` auf die Zeile `app:`, und die Signatur wird wie bei der
+[Anmeldung](/auth/sign-in#signing-on-each-network) erzeugt.
+
+```ts
+const box = await sealBox(keypair.secret(), newPassword);
+const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(box))))
+  .map((b) => b.toString(16).padStart(2, '0'))
+  .join('');
+const signedAt = new Date().toISOString();
+const message = ['Cosmos Pay Wallet backup', `app: ${APP_ID}`, `account: ${keypair.publicKey()}`, `box: ${hash}`, `at: ${signedAt}`].join('\n');
+
+await fetch(`${API}/v1/wallet/backup`, {
+  method: 'PUT',
+  headers: { Authorization: `Bearer ${publicKey}`, 'X-Cosmos-App': APP_ID, 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    address: keypair.publicKey(),
+    box,
+    signedAt,
+    signature: toBase64(keypair.sign(new TextEncoder().encode(message) as Buffer)),
+  }),
+});
+```
+
+Die Route antwortet `{ "status": "ok", "chain", "address", "updatedAt" }`. Ersetzt wird nur eine Box, die das Konto
+für diese Wallet in Ihrer App bereits hat: Eine Wallet ohne Box dort ergibt `404 wallet_account_mismatch`.
+
+## Die weiteren Adressen der Wallet erfassen [#record-the-wallets-other-addresses]
+
+Eine Wallet, die aus einem Seed Adressen auf mehreren Netzwerken ableitet, kann sie mit `PUT /v1/wallet/addresses` neben
+ihrem Konto erfassen: Das Konto und jede aufgeführte Adresse signieren dieselbe
+Nachricht, jede mit ihrem eigenen Schlüssel. Das ist optional und ändert das Identitätstoken nicht, das
+die eigene Wallet des Kontos und die Wallets auflistet, für die es eine Box aufbewahrt. Die genaue Nachricht steht in der
+[Referenz zur Wallet-Anmeldung](/api/wallet-auth).
+
+## Eine Wallet zwischen zwei Geräten übertragen [#move-a-wallet-between-two-devices]
+
+Wenn der Nutzer noch das alte Gerät hat, kann Ihre App die Wallet ohne Passwort an das neue übergeben, über ein
+fünf Minuten gültiges Postfach, das Cosmos Pay nicht öffnen kann (`/v1/wallet/easy-recovery`, mit dem gemeinsamen
+öffentlichen Schlüssel):
+
+| Schritt | Gerät | Was passiert |
+| :--- | :--- | :--- |
+| 1 | Neu | Erzeugt ein neues X25519-Schlüsselpaar, öffnet mit dessen öffentlichem Schlüssel eine Sitzung (`POST /v1/wallet/easy-recovery/sessions`) und zeigt einen QR-Code mit der Sitzungs-`id` und diesem Schlüssel. |
+| 2 | Alt | Scannt den QR-Code, entsperrt die Wallet, versiegelt sie auf dem Gerät für diesen Schlüssel, erzeugt einen zufälligen fünfstelligen Code, sendet beides (`POST …/sessions/{id}/offer`) und zeigt den Code an. |
+| 3 | Neu | Fragt die Sitzung ab (`GET …/sessions/{id}`), bis `offered` erscheint, fragt den Code ab und fordert die versiegelte Wallet an (`POST …/sessions/{id}/claim`), und öffnet sie dann mit seinem privaten Schlüssel. |
+
+Das erste Angebot gewinnt (`409 easy_recovery_already_offered` für jedes weitere). Ein falscher Code ergibt
+`422 easy_recovery_code_invalid` mit `details.attemptsLeft`, und der fünfte löscht die Sitzung
+(`410 easy_recovery_burned`). Die versiegelte Wallet wird einmal herausgegeben. Jede Route steht in der
+[Referenz zur Wallet-Easy-Recovery](/api/wallet-easy-recovery).
+
+## Nächste Schritte [#next-steps]
+
+<Cards>
+  <Card title="Anmeldung bauen" href="/auth/sign-in" description="Wo die Box gespeichert wird und wo Backups zurückkommen." />
+  <Card title="Identitätstokens" href="/auth/identity-tokens" description="Verifizieren und erneuern Sie das Token auf Ihrem Backend." />
+</Cards>

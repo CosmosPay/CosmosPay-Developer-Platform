@@ -1,0 +1,296 @@
+---
+title: Pagos protegidos
+description: Retén los USDC de un comprador en un contrato en cadena hasta que se entregue el pedido, y luego libéralos a tu billetera o resuelve una disputa.
+---
+
+Un **pago protegido** le da al comprador una razón para pagar antes de la entrega. El comprador paga USDC a un
+contrato creado para ese único pedido, y el contrato retiene el dinero hasta que se confirma la entrega.
+Luego libera los fondos a tu billetera. Cosmos Pay nunca retiene el dinero y nunca firma por ti ni por
+el comprador: construye cada transacción, la verifica y retransmite la copia que firmó la parte correspondiente.
+
+Úsalo en pedidos donde la confianza es el obstáculo: marketplaces, primeras compras, pedidos B2B enviados
+a crédito, o cualquier venta en la que el comprador quiere una prueba de entrega antes de que cobres. Para un
+pago que se liquida en el momento en que se paga, usa en cambio un [enlace de pago](/guides/payment-links).
+
+## Antes de empezar [#before-you-start]
+
+- **Red y activo.** Los pagos protegidos funcionan en Stellar, solo con USDC, en la red de tu clave de API
+  (`dv_` testnet, `prod_` mainnet). Donde no estén configurados, las rutas responden `503 misconfigured`.
+- **Cuentas.** `merchantAddress` es una cuenta de Stellar (`G...`) que confía en USDC y tiene un poco de
+  XLM: cada parte paga la comisión de red de las transacciones que firma, y Cosmos Pay paga el
+  despliegue del contrato. El comprador paga desde una cuenta de Stellar que confía en USDC y tiene el monto.
+- **Alcances.** Para actuar se necesita `payments:write`, para leer `payments:read`. El SDK no tiene un gestor
+  de pagos protegidos: usa la API REST que se describe abajo.
+
+## Cómo funciona [#how-it-works]
+
+```text
+CREATED --buyer's first fund deploys the contract--> AWAITING_FUNDING --deposit--> FUNDED
+FUNDED --ship (optional)--> SHIPPED --approve--> APPROVED --release--> RELEASED
+FUNDED | SHIPPED | APPROVED --dispute--> DISPUTED --resolve--> RESOLVED
+CREATED | AWAITING_FUNDING --funding window ends--> EXPIRED
+CREATED | AWAITING_FUNDING --you cancel--> CANCELLED
+```
+
+Al crear cada pago eliges dos reglas: quién aprueba la entrega y libera el dinero
+(`releaseModel`), y qué ocurre si vence el plazo de entrega (`deadlinePolicy`).
+
+## Elige quién libera el dinero [#choose-who-releases-the-money]
+
+| `releaseModel` | Aprueba la entrega | Libera los fondos | Úsalo cuando |
+| :--- | :--- | :--- | :--- |
+| `BUYER_RELEASES` | Comprador | Comprador | Pago contra entrega: el comprador confirma la recepción y luego libera (dos firmas). |
+| `MERCHANT_RELEASES` | Tú | Tú | Apruebas y liberas cuando envías. El comprador no firma ninguna transacción después del depósito. |
+| `BUYER_APPROVES_MERCHANT_RELEASES` | Comprador | Tú | El comprador confirma la recepción y luego tú cobras. |
+
+En todos los modelos, tú eres la parte que envía y la cuenta que recibe el dinero, y cualquiera de las
+partes puede abrir una disputa.
+
+## Elige qué ocurre al vencer el plazo [#choose-what-happens-at-the-deadline]
+
+El plazo de entrega es el momento en que el comprador fondea el pago más `deliveryWindowHours`. Cuando
+vence en un pago que está `FUNDED`, `SHIPPED` o `APPROVED`, el pago recibe `deadlinePassedAt`
+y `PROTECTED_PAYMENT_DEADLINE_PASSED` se dispara una vez, para todas las políticas. El estado no cambia.
+Luego:
+
+| `deadlinePolicy` | Al vencer el plazo |
+| :--- | :--- |
+| `MANUAL_REVIEW` | Nada se mueve por sí solo. Las partes aún pueden aprobar, liberar o abrir una disputa, y el equipo de Cosmos Pay decide cualquier disputa. |
+| `REFUND_BUYER` | Cosmos Pay abre una disputa y la resuelve automáticamente: todo el saldo vuelve al comprador. |
+| `RELEASE_MERCHANT` | Cosmos Pay abre una disputa y la resuelve automáticamente: todo el saldo va a ti. |
+
+Una política que no está disponible en la red de tu clave se rechaza al crear con `503 misconfigured`.
+
+## Crear un pago protegido [#create-a-protected-payment]
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/protected-payments \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: ord_1001" \
+  -d '{
+    "amount": "125.50",
+    "releaseModel": "BUYER_APPROVES_MERCHANT_RELEASES",
+    "deadlinePolicy": "MANUAL_REVIEW",
+    "deliveryWindowHours": 168,
+    "merchantAddress": "G...YOUR_ACCOUNT",
+    "title": "Order #1001",
+    "reference": "ord_1001"
+  }'
+```
+
+| Campo | Obligatorio | Descripción |
+| :--- | :--- | :--- |
+| `amount` | Sí | USDC, un decimal con hasta 7 posiciones, de 1 a 1000000. Las comisiones salen de lo que recibes. |
+| `releaseModel` | Sí | `BUYER_RELEASES`, `MERCHANT_RELEASES` o `BUYER_APPROVES_MERCHANT_RELEASES`. |
+| `deadlinePolicy` | Sí | `MANUAL_REVIEW`, `REFUND_BUYER` o `RELEASE_MERCHANT`. |
+| `deliveryWindowHours` | Sí | Horas desde el fondeo hasta el plazo de entrega, de 1 a 2160 (90 días). |
+| `fundingWindowHours` | No | Horas que tiene el comprador para fondearlo, de 1 a 720. Por defecto 72. Si pasado ese tiempo no está fondeado, expira. |
+| `merchantAddress` | Sí | Tu cuenta de Stellar (`G...`) que recibe el dinero. Debe confiar en USDC. |
+| `buyerAddress` | No | La cuenta de Stellar del comprador, cuando la conoces. Si se indica, solo esa cuenta puede fondear el pago; si no, la primera cuenta que lo fondea pasa a ser el comprador. |
+| `title` | Sí | Hasta 100 caracteres. Se muestra al comprador y se escribe en el contrato. |
+| `description` | No | Hasta 500 caracteres. Se muestra al comprador y se escribe en el contrato. |
+| `reference` | No | Tu propia referencia, hasta 128 caracteres. Nunca se muestra al comprador ni va en cadena. |
+| `idempotencyKey` | No | Prefiere el encabezado `Idempotency-Key`, que tiene prioridad. La misma clave con la misma solicitud devuelve el pago almacenado; la misma clave con otra solicitud es `409 idempotency_conflict`. |
+
+Todavía no ocurre nada en cadena. El pago empieza en `CREATED`, se dispara `PROTECTED_PAYMENT_CREATED` y
+la respuesta es el pago (abreviado aquí):
+
+```json
+{
+  "id": "3f1c2b7e-8d4a-4c1e-9b2f-6a5d4c3b2a10",
+  "network": "testnet",
+  "status": "CREATED",
+  "amount": "125.5",
+  "buyerAddress": null,
+  "contractId": null,
+  "fundingExpiresAt": "2026-12-17T12:00:00.000Z",
+  "fees": { "serviceFeeBps": 30, "platformBps": 165, "totalBps": 195, "merchantReceives": "123.05275" },
+  "checkoutUrl": "https://payments.cosmospay.lat/protected/3f1c2b7e-8d4a-4c1e-9b2f-6a5d4c3b2a10"
+}
+```
+
+La parte del comprador te toca mostrarla a ti: constrúyela en tu propia página con las rutas sin clave que
+siguen (el campo `checkoutUrl` está reservado para una página alojada y hoy no abre ninguna). Lee un pago con
+`GET /v1/protected-payments/{id}`, o lístalos del más reciente al más antiguo con `GET /v1/protected-payments`
+(`status`, `take` hasta 100, `skip`; solo los pagos de la red de tu clave).
+
+## El comprador fondea el pago [#the-buyer-funds-the-payment]
+
+La parte del comprador funciona sobre `/v1/protected-payment-links/{id}`. Estas rutas **no necesitan clave de API**, así
+que pueden ejecutarse en el navegador del comprador: el id del pago es la única credencial, y nunca devuelven
+tu `reference` ni nada sobre tu cuenta. `GET /v1/protected-payment-links/{id}` responde el
+monto, el modelo de liberación, los plazos, el estado y `buyerActions`: lo que el comprador puede hacer ahora
+(`fund`, `approve`, `release`, `dispute`). Para pagar, el comprador pide el depósito con su cuenta:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/protected-payment-links/3f1c2b7e-8d4a-4c1e-9b2f-6a5d4c3b2a10/fund \
+  -H "Content-Type: application/json" \
+  -d '{ "buyer": "G...BUYER" }'
+```
+
+El primer `fund` despliega el contrato del pago (Cosmos Pay lo paga), vincula al comprador y pasa
+el pago a `AWAITING_FUNDING`. Antes de desplegar, comprueba que el comprador confía en USDC y tiene
+el monto, y que tu cuenta puede recibir USDC. Un comprador distinto después, o uno que no
+indicaste en `buyerAddress`, es `409 protected_payment_buyer_mismatch`. La respuesta es la transacción
+de depósito que el comprador debe firmar en su billetera y enviar, sin cambios, a
+`POST /v1/protected-payment-links/{id}/submit` con `{ "xdr": "..." }`. Cuando se confirma, el pago
+pasa a `FUNDED`, empieza el plazo de entrega y se dispara `PROTECTED_PAYMENT_FUNDED`.
+
+## Firmar y enviar [#sign-and-submit]
+
+Cada paso que mueve dinero es una transacción que firma la parte correspondiente. Cada ruta de construcción (`ship`,
+`approve`, `release`, `dispute`) responde `action`, `xdr`, `txHash`, `expiresAt` y el pago como
+`protectedPayment`. `xdr` es la transacción de Stellar sin firmar, ya verificada para comprobar que es exactamente la
+llamada solicitada en el contrato de este pago. Fírmala sin cambios con la clave de `merchantAddress`,
+antes de `expiresAt` (15 minutos como máximo), en una billetera o en tu servidor:
+
+```ts
+import { Keypair, Networks, TransactionBuilder } from '@stellar/stellar-sdk';
+
+const tx = TransactionBuilder.fromXDR(build.xdr, Networks.TESTNET); // Networks.PUBLIC with a prod_ key
+tx.sign(Keypair.fromSecret(process.env.MERCHANT_SECRET));
+const signedXdr = tx.toXDR();
+```
+
+Luego envíala a `POST /v1/protected-payments/submit`:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/protected-payments/submit \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "protectedPaymentId": "3f1c2b7e-8d4a-4c1e-9b2f-6a5d4c3b2a10", "xdr": "AAAAAgAAAAB...signed" }'
+```
+
+La respuesta trae `action`, `txHash`, `status` (`SUCCESS` cuando el pago avanzó, si no `FAILED`), un
+`message` y el `protectedPayment` actualizado. El envío solo retransmite una copia firmada de una transacción construida
+para ese pago, ese firmante y esa red, y solo una vez: una repetición devuelve la respuesta almacenada. Una
+transacción vencida es `400 invalid_state_transition`: construye una nueva. Las rutas del comprador funcionan igual,
+con `POST /v1/protected-payment-links/{id}/submit` y la firma del propio comprador.
+
+## Enviar, aprobar y liberar [#ship-approve-and-release]
+
+| Paso | Ruta que llamas tú | Ruta que llama el comprador | Desde el estado |
+| :--- | :--- | :--- | :--- |
+| Marcar como enviado, con evidencia | `POST /v1/protected-payments/{id}/ship` | | `FUNDED` |
+| Aprobar la entrega | `POST /v1/protected-payments/{id}/approve` (`MERCHANT_RELEASES`) | `POST /v1/protected-payment-links/{id}/approve` (los otros dos modelos) | `FUNDED`, `SHIPPED` |
+| Liberar los fondos | `POST /v1/protected-payments/{id}/release` (`MERCHANT_RELEASES`, `BUYER_APPROVES_MERCHANT_RELEASES`) | `POST /v1/protected-payment-links/{id}/release` (`BUYER_RELEASES`) | `APPROVED` |
+
+Enviar es opcional, pero le da una prueba al comprador: `ship` recibe `{ "evidence": "..." }`, un número de
+seguimiento o una URL de hasta 500 caracteres, que se escribe en el contrato. Una acción que el modelo de liberación asigna
+a la otra parte es `400 invalid_state_transition`. Al liberar, el contrato paga a `merchantAddress`
+el monto menos las comisiones, y el pago termina en `RELEASED`.
+
+## Disputas [#disputes]
+
+Cualquiera de las partes puede abrir una disputa en un pago `FUNDED`, `SHIPPED` o `APPROVED`. El dinero permanece
+en el contrato hasta que se resuelve la disputa.
+
+- **Tú** llamas a `POST /v1/protected-payments/{id}/dispute` con un `reason` opcional (hasta 500
+  caracteres, que Cosmos Pay conserva para la revisión y nunca van en cadena), y luego firmas y envías la respuesta.
+- **Un comprador que aprueba o libera** llama a `POST /v1/protected-payment-links/{id}/dispute`, y el
+  `built` de la respuesta es la transacción que se debe firmar y enviar.
+- **Un comprador bajo `MERCHANT_RELEASES`** no tiene ningún rol en el contrato, así que Cosmos Pay abre la disputa
+  por él. La lectura del enlace incluye `disputeChallenge` (`message` y `expiresAt`, 10 minutos por delante).
+  El comprador firma `message` con su clave de Stellar (una firma ed25519 sobre sus bytes UTF-8, en base64)
+  y envía `signature` y `expiresAt` junto con la disputa. El `submitted` de la respuesta es la disputa abierta.
+
+El pago pasa a `DISPUTED`, con `disputedBy` (`BUYER`, `MERCHANT` o `DEADLINE`), y se dispara
+`PROTECTED_PAYMENT_DISPUTED`. El equipo de Cosmos Pay revisa cada disputa que abre una parte y reparte
+el saldo del contrato entre el comprador y tú, en dos montos que suman el saldo antes de
+comisiones. Una disputa que abrió el plazo bajo `REFUND_BUYER` o `RELEASE_MERCHANT` se resuelve
+automáticamente, con todo el saldo para un solo lado. El pago termina en `RESOLVED`, `resolution` registra el
+reparto (`buyer`, `merchant`, `decidedBy`) y se dispara `PROTECTED_PAYMENT_RESOLVED`.
+
+## Cancelar un pago sin fondear [#cancel-an-unfunded-payment]
+
+`POST /v1/protected-payments/{id}/cancel` cancela un pago que nadie fondeó: uno que está `CREATED`, o
+`AWAITING_FUNDING` con el contrato vacío. Responde el pago como `CANCELLED` y dispara
+`PROTECTED_PAYMENT_CANCELLED`. Mientras un depósito entregado al comprador todavía pueda confirmarse, cancelar es
+`409 operation_in_flight`: reintenta cuando caduque, en un máximo de 15 minutos. Un pago fondeado no se puede
+cancelar; abre una disputa en su lugar. Un pago sin fondear expira por sí solo después de `fundingExpiresAt`
+(`PROTECTED_PAYMENT_EXPIRED`); si el contrato ya tiene el depósito, pasa a `FUNDED`.
+
+## Comisiones [#fees]
+
+Un pago protegido cuesta **1,95 %** por defecto: la comisión fija de servicio del contrato, de 0,30 %
+(`fees.serviceFeeBps`), más la comisión de Cosmos Pay (`platformFeeBps`, 1,65 % por defecto, fijada en el
+pago cuando lo creas). El contrato deduce ambas en cadena, cada una redondeada hacia abajo, de todo lo que
+paga, así que un reembolso llega al comprador neto de las mismas comisiones. `fees.merchantReceives` es lo que recibes
+al liberar. Para un pago de 100 USDC:
+
+| Resultado | USDC |
+| :--- | :--- |
+| Recibes al liberar | 98.05 |
+| Un reembolso total llega al comprador | 98.05 |
+| Una resolución 60 / 40 paga al comprador / a ti | 58.83 / 39.22 |
+
+## Estados [#statuses]
+
+El estado sigue al contrato: tus envíos lo mueven, y Cosmos Pay lee los contratos abiertos cada 30
+segundos, así que un pago puede saltar más de un paso entre lecturas (de `FUNDED` a `RELEASED`), nunca hacia atrás.
+
+| Estado | Significado |
+| :--- | :--- |
+| `CREATED` | Creado; todavía no hay contrato. |
+| `AWAITING_FUNDING` | El primer `fund` del comprador desplegó el contrato; se espera el depósito. |
+| `FUNDED` | Los USDC del comprador están en el contrato. El plazo de entrega corre desde aquí. |
+| `SHIPPED` | Lo marcaste como enviado, con evidencia. |
+| `APPROVED` | Quien aprueba confirmó la entrega. |
+| `DISPUTED` | Una parte, o el plazo, abrió una disputa. |
+| `RELEASED` | Final. Los fondos fueron a ti, menos las comisiones. |
+| `RESOLVED` | Final. La disputa repartió el saldo. |
+| `EXPIRED` | Final. Nadie lo fondeó antes de `fundingExpiresAt`. |
+| `CANCELLED` | Final. Lo cancelaste antes de fondearlo. |
+
+## Webhooks [#webhooks]
+
+Cada evento se dispara una vez, sin importar quién vea primero el cambio, y su `data` es el pago tal como lo
+devuelve `GET /v1/protected-payments/{id}`. Desplegar el contrato no dispara ninguno.
+
+| Evento | Cuándo |
+| :--- | :--- |
+| `PROTECTED_PAYMENT_CREATED` | Creaste el pago. |
+| `PROTECTED_PAYMENT_FUNDED` | Se confirmó el depósito del comprador. |
+| `PROTECTED_PAYMENT_SHIPPED` | Se confirmó tu marca de envío. |
+| `PROTECTED_PAYMENT_APPROVED` | Se aprobó la entrega. |
+| `PROTECTED_PAYMENT_RELEASED` | Los fondos se liberaron a ti. Final. |
+| `PROTECTED_PAYMENT_DISPUTED` | Se abrió una disputa. |
+| `PROTECTED_PAYMENT_RESOLVED` | Se resolvió la disputa. Final. |
+| `PROTECTED_PAYMENT_DEADLINE_PASSED` | Venció el plazo de entrega en un pago fondeado. El estado se mantiene. |
+| `PROTECTED_PAYMENT_EXPIRED` | Nadie lo fondeó a tiempo. Final. |
+| `PROTECTED_PAYMENT_CANCELLED` | Lo cancelaste. Final. |
+
+## Errores [#errors]
+
+| Estado | Código | Cuándo |
+| :--- | :--- | :--- |
+| 400 | `validation_failed` | El cuerpo no pasa la validación, el comprador es el comerciante, o `xdr` no es un sobre firmado (o es un fee bump). |
+| 400 | `invalid_amount` | `amount` está fuera del rango de 1 a 1000000 USDC. |
+| 400 | `invalid_state_transition` | La acción no está disponible en este estado o corresponde a la otra parte, la ventana de fondeo se cerró, o la transacción venció antes del envío. |
+| 400 | `trustline_missing`, `insufficient_balance` | En `fund`: el comprador no confía en USDC o tiene menos que el monto, o tu cuenta no puede recibir USDC. |
+| 400 | `protected_payment_signature_invalid` | Falta el mensaje de disputa firmado por el comprador, no se verifica o venció. |
+| 400, 502 | `provider_error` | El servicio de contratos rechazó la solicitud, o construyó una transacción que no pasó la verificación. `message` dice por qué. |
+| 404 | `not_found` | No existe ese pago para tu clave y red, o la transacción no se construyó aquí para ese pago y firmante. |
+| 409 | `idempotency_conflict` | El `Idempotency-Key` se usó para un pago diferente. |
+| 409 | `protected_payment_buyer_mismatch` | Hay otro comprador vinculado al pago. |
+| 409 | `operation_in_flight` | Otra solicitud está desplegando el contrato o enviando la transacción, o un depósito todavía puede confirmarse al cancelar. Reintenta. |
+| 503 | `misconfigured` | Los pagos protegidos, o la política de plazo elegida, no están disponibles en la red de tu clave. |
+
+## Límites [#limits]
+
+| Límite | Valor |
+| :--- | :--- |
+| Monto, ventanas y texto | Como en los [campos de creación](#create-a-protected-payment); `evidence` y `reason` 500 caracteres |
+| Una transacción construida | Se puede enviar durante 15 minutos como máximo |
+| Tus rutas | Crear 30, construcciones 20, envíos 20 por minuto, por cuenta y dirección de cliente |
+| Las rutas del comprador | Lectura 60, construcciones 10, envíos 20 por minuto, por dirección de cliente |
+
+## Próximos pasos [#next-steps]
+
+<Cards>
+  <Card title="API de pagos protegidos" href="/api/protected-payments" description="Todas las rutas del comerciante, con esquemas y un playground de solicitudes." />
+  <Card title="API de enlaces de pago protegido" href="/api/protected-payment-links" description="Las rutas sin clave que llama la página del comprador." />
+  <Card title="Webhooks" href="/sdk/server/webhooks" description="Recibe y verifica los eventos PROTECTED_PAYMENT_* en tu servidor." />
+  <Card title="Aceptar un pago" href="/guides/payment-links" description="Enlaces de pago que se liquidan en cuanto el pagador paga." />
+</Cards>

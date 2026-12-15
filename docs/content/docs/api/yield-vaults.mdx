@@ -21,8 +21,8 @@ _openapi:
       title: Build an unsigned vault deposit
       url: '#build-an-unsigned-vault-deposit'
     - depth: 2
-      title: Build an unsigned the vault protocol share withdrawal
-      url: '#build-an-unsigned-the-vault-protocol-share-withdrawal'
+      title: Build an unsigned vault share withdrawal
+      url: '#build-an-unsigned-vault-share-withdrawal'
     - depth: 2
       title: Submit a signed vault transaction
       url: '#submit-a-signed-vault-transaction'
@@ -36,8 +36,8 @@ _openapi:
         id: read-an-account-balance-in-a-yield-vault
       - content: Build an unsigned vault deposit
         id: build-an-unsigned-vault-deposit
-      - content: Build an unsigned the vault protocol share withdrawal
-        id: build-an-unsigned-the-vault-protocol-share-withdrawal
+      - content: Build an unsigned vault share withdrawal
+        id: build-an-unsigned-vault-share-withdrawal
       - content: Submit a signed vault transaction
         id: submit-a-signed-vault-transaction
     contents:
@@ -90,7 +90,7 @@ _openapi:
 
 
           Requires the `liquidity:write` or `swaps:write` scope.
-        heading: build-an-unsigned-the-vault-protocol-share-withdrawal
+        heading: build-an-unsigned-vault-share-withdrawal
       - content: >-
           Relays `xdr` through the vault protocol only when it is a signed copy
           of a transaction that `POST /v1/defindex/vaults/{vault}/deposit` or

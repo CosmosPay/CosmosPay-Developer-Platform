@@ -7,25 +7,50 @@ Toda requisição ao Cosmos Pay é autenticada com uma **chave de API**. Você c
 no painel para desenvolvedores. Uma chave carrega duas coisas que importam: o **ambiente** ao qual
 ela pertence (que define testnet ou mainnet, em todas as redes) e os **escopos** que ela tem permissão de usar.
 
-## Crie uma chave
+## Crie uma chave [#create-a-key]
 
 1. **Entre** na plataforma para desenvolvedores em [dev.cosmospay.lat](https://dev.cosmospay.lat) e abra o **Painel**.
-2. **Escolha o ambiente** com o seletor **Test / Production** do painel:
-   - **Test** emite chaves `dv_…` que rodam na **testnet**; use-as durante o desenvolvimento.
-   - **Production** emite chaves `prod_…` que rodam na **mainnet**; use-as para entrar em produção.
-3. Vá em **API Keys → Create**.
+2. **Escolha o ambiente** com o seletor **Sandbox / Produção** do painel:
+   - **Sandbox** emite chaves `dv_…` que rodam na **testnet**; use-as durante o desenvolvimento.
+   - **Produção** emite chaves `prod_…` que rodam na **mainnet**; use-as para entrar em produção.
+3. Vá em **Desenvolvedores → Chaves de API → Criar chave secreta**.
 4. Dê um **nome** à chave (e uma descrição opcional) para que você possa reconhecê-la depois.
-5. Escolha um **papel**:
-   - **User**: com escopo. Selecione exatamente as permissões necessárias na matriz (por recurso: **read** e/ou **write** para pagamentos, webhooks, produtos, clientes e análises).
-   - **Admin**: acesso total; ignora a matriz de escopos. Use com moderação.
+5. Escolha uma **função**:
+   - **User**: com escopo. Selecione exatamente as permissões necessárias na matriz: **read** e/ou **write** para cada recurso que ela usa (veja [Escopos](#scopes)).
+   - **Admin**: acesso total, com todos os escopos de todos os recursos. Use com moderação.
 6. **Crie** e, em seguida, **copie a chave imediatamente**.
 
 <Callout type="warn" title="Exibida apenas uma vez">
-A chave completa é exibida **uma única vez**, na criação (e novamente apenas se você fizer a rotação dela). Armazene-a em
+A chave completa é exibida **uma única vez**, na criação. Armazene-a em
 um gerenciador de segredos ou nas variáveis de ambiente do seu servidor imediatamente, pois você não poderá visualizá-la de novo.
 </Callout>
 
-## Use a chave
+## Escopos [#scopes]
+
+Uma chave **User** tem apenas os escopos que você marcar. Cada recurso tem dois: `<resource>:read` para as
+rotas que leem e `<resource>:write` para as rotas que criam ou alteram algo. Eles são
+independentes, então uma chave que cria e lê pagamentos precisa de `payments:write` e de `payments:read`.
+
+Cada rota da [referência da API](/api/payment-intents) indica o escopo que exige no fim da
+sua descrição. Uma chave sem ele recebe `403 insufficient_scope`, e a mensagem nomeia o escopo que
+falta. Algumas rotas aceitam qualquer um de dois escopos e dizem isso.
+
+| Recurso (rótulo no painel) | Escopos | O que abrange |
+| :--- | :--- | :--- |
+| `payments` (Pagamentos) | `payments:read`, `payments:write` | Intenções de pagamento e links de pagamento, sessões de checkout, pagamentos protegidos, pagamentos privados, análises (resumos, saldos e logs de requisições), aliases e login de carteira |
+| `swaps` (Swaps) | `swaps:read`, `swaps:write` | Swaps em uma rede, swaps entre redes, as pontes USDT0 e USDC; também aceito para pools de liquidez e vaults de rendimento |
+| `liquidity` (Liquidez) | `liquidity:read`, `liquidity:write` | Pools de liquidez e vaults de rendimento |
+| `webhooks` (Webhooks) | `webhooks:read`, `webhooks:write` | Endpoints de webhook, suas entregas e o log de entregas de webhook |
+| `products` (Produtos) | `products:read`, `products:write` | O catálogo de produtos |
+| `customers` (Clientes) | `customers:read`, `customers:write` | Clientes e suas carteiras |
+| `kyc` (KYC) | `kyc:read`, `kyc:write` | Receivers de KYC, seus documentos, carteiras e contas bancárias |
+| `onramp` (On-ramp) | `onramp:read`, `onramp:write` | Comprar cripto com moeda local: os payins do parceiro fiat, o lado de compra do marketplace P2P, cobranças por transferência bancária e pagamentos locais |
+| `offramp` (Off-ramp) | `offramp:read`, `offramp:write` | Vender cripto por moeda local: os payouts do parceiro fiat, o lado de venda do marketplace P2P e pagamentos locais |
+| `activity` (Atividade) | `activity:read`, `activity:write` | Eventos de atividade que seus apps reportam sobre uma sessão |
+| `plugins` (Plugins) | `plugins:read`, `plugins:write` | Plugins: listá-los, instalar um e executar suas ações |
+| `wallet-apps` (Apps de Auth) | `wallet-apps:read`, `wallet-apps:write` | Os apps que fazem o login dos seus usuários com uma carteira |
+
+## Use a chave [#use-the-key]
 
 Mantenha a chave no seu **servidor** e passe-a ao SDK (ou envie-a como um token Bearer para a
 API REST):
@@ -33,7 +58,7 @@ API REST):
 ```ts
 import { Client } from '@cosmosapp/pay_sdk';
 
-// Reads e.g. COSMOS_PAY_API_KEY from your server environment; never hard-code it.
+// Reads e.g. COSMOS_PAY_API_KEY from your server environment. Never hard-code it.
 const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
 ```
 
@@ -46,13 +71,13 @@ Dê a cada chave apenas os escopos de que ela precisa. Um servidor que apenas cr
 `payments:write` e `payments:read` e nada mais. Assim, uma chave vazada não pode fazer mais do que a sua função.
 </Callout>
 
-## Boas práticas
+## Boas práticas [#good-practice]
 
-- **Uma chave por ambiente / serviço.** Não reutilize uma chave `prod_` em teste, e faça a rotação das chaves por serviço para que você possa revogar uma sem derrubar as demais.
+- **Uma chave por ambiente / serviço.** Não reutilize uma chave `prod_` em teste, e use uma chave separada por serviço para que você possa revogar uma sem derrubar as demais.
 - **Nunca envie uma chave para o navegador.** O [cliente web](/sdk/web/web-client) assina transações com a carteira do usuário e não precisa da sua chave.
-- **Faça a rotação em caso de exposição.** Se uma chave vazar, faça a rotação dela no painel: o valor antigo deixa de funcionar imediatamente.
+- **Revogue em caso de exposição.** Se uma chave vazar, revogue-a no painel e crie uma nova. A chave revogada deixa de funcionar imediatamente.
 
-## Próximos passos
+## Próximos passos [#next-steps]
 
 <Cards>
   <Card title="Início rápido" href="/sdk/server/quickstart" description="Crie sua primeira intenção de pagamento com a chave que você acabou de gerar." />

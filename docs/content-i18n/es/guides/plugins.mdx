@@ -1,0 +1,176 @@
+---
+title: Plugins
+description: Instala plugins que agregan funciones a tu cuenta de Cosmos Pay, da tu consentimiento sobre lo que pueden tocar y ejecuta sus acciones desde tu servidor.
+---
+
+Un **plugin** agrega una función a tu cuenta de Cosmos Pay sin que tengas que alojar nada: guarda sus propios
+registros para ti, puede trabajar con tus clientes, productos y pagos, y expone **acciones** que
+llamas a través de la API. Una línea de tiempo de notas por pago, o una solicitud privada de cotizaciones que termina en un
+pago, son ejemplos.
+
+Cada plugin declara de antemano qué puede tocar, y se ejecuta solo después de que consientes exactamente
+eso. Los plugins se ejecutan en un entorno aislado dentro de Cosmos Pay, y un plugin se ejecuta solo cuando su código lleva una firma
+válida del soporte de Cosmos Pay o de una clave en la que confía el operador.
+
+## Antes de empezar [#before-you-start]
+
+- Una [clave de API](/api-keys) con `plugins:read` (listar, describir, ejecutar consultas) y `plugins:write`
+  (instalar, desinstalar, ejecutar comandos). La clave pública compartida no puede usar plugins.
+- Los plugins son por cuenta: instalar uno para la cuenta de tu clave no lo instala para nadie
+  más, y sus registros son solo tuyos.
+- Qué plugins puedes instalar depende del despliegue. `GET /v1/plugins` lista los que ofrece.
+
+## Qué declara un plugin [#what-a-plugin-declares]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/plugins \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+La respuesta es `{ data }`, una entrada por plugin (sin paginar). Lee uno con `GET /v1/plugins/{slug}`.
+
+| Campo | Significado |
+| :--- | :--- |
+| `slug`, `name`, `version`, `description`, `author` | Qué es el plugin y quién lo mantiene |
+| `capabilities` | Qué puede hacer con tu cuenta: `customers:read`, `customers:write`, `products:read`, `products:write`, `payment_intents:read` |
+| `egress` | Los únicos hosts a los que puede acceder, por HTTPS |
+| `config` | Los ajustes que completas, por nombre: `type` (`string`, `number` o `boolean`), `description`, `required` y `secret` |
+| `queries` | Acciones de solo lectura |
+| `commands` | Acciones que escriben |
+| `events` | Los eventos de pago a los que reacciona (`PAYMENT_INTENT_CREATED`, `_UPDATED`, `_SUCCEEDED`, `_FAILED`, `_CANCELLED`, `_DELETED`) |
+| `installation` | Tu instalación, o `null` cuando no lo has instalado |
+
+`installation` trae `grantedCapabilities`, `pendingCapabilities`, tu `config` no secreta,
+`secretsSet` (los nombres de los ajustes secretos que tienen un valor; los valores nunca se devuelven) y sus
+fechas.
+
+## Instalar un plugin [#install-a-plugin]
+
+Instalar es dar consentimiento. `grantCapabilities` debe listar exactamente las capacidades que declara el plugin,
+ni más ni menos, o la respuesta es `400 plugin_consent_mismatch`.
+
+```bash
+curl -X PUT https://api.cosmospay.lat/cosmos-api/v1/plugins/example/installation \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "grantCapabilities": ["payment_intents:read"],
+    "config": { "label": "Support team" }
+  }'
+```
+
+```ts
+import { Client } from '@cosmosapp/pay_sdk';
+
+const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
+
+const plugin = await client.plugins.fetch('example');
+await client.plugins.install('example', {
+  grantCapabilities: plugin.capabilities,
+  config: { label: 'Support team' },
+});
+```
+
+`config` se comprueba contra los ajustes del plugin. Los ajustes secretos (por ejemplo, claves de API para los hosts de
+`egress`) se almacenan sellados y nunca se devuelven; cuando instalas de nuevo sin enviar
+un secreto, se conserva el valor almacenado. La respuesta es el plugin con su nueva `installation`.
+
+<Callout title="Después de actualizar un plugin">
+Cuando una nueva versión pide más capacidades, aparecen en `pendingCapabilities` y cada acción
+responde `409 plugin_not_installed` hasta que instales de nuevo, concediendo la nueva lista.
+</Callout>
+
+## Ejecutar acciones [#run-actions]
+
+Las consultas leen; los comandos escriben. Ambos reciben `{ "input": ... }` (JSON, como máximo 64 KiB) y responden
+`{ plugin, action, output }`.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/plugins/example/commands/add-note \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "input": { "paymentIntentId": "cm1x2y3z4a5b6c7d8e9f0g1h2", "text": "Customer asked for a receipt" } }'
+```
+
+```ts
+const { output } = await client.plugins.query('example', 'get-notes', {
+  paymentIntentId: 'cm1x2y3z4a5b6c7d8e9f0g1h2',
+});
+```
+
+| Ruta | Alcance | Qué puede hacer |
+| :--- | :--- | :--- |
+| `POST /v1/plugins/{slug}/queries/{action}` | `plugins:read` | Solo lectura: no puede escribir los registros del plugin, tus clientes ni tus productos |
+| `POST /v1/plugins/{slug}/commands/{action}` | `plugins:write` | Escribir sus propios registros y, hasta donde permitan las capacidades concedidas, tus clientes y productos |
+
+Las acciones que ofrece un plugin y la entrada que recibe cada una son propias del plugin: sus `queries` y
+`commands` las nombran, y su descripción o su autor documenta la entrada.
+
+## Desinstalar [#uninstall]
+
+```bash
+curl -X DELETE https://api.cosmospay.lat/cosmos-api/v1/plugins/example/installation \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```ts
+await client.plugins.uninstall('example');
+```
+
+Desinstalar elimina tu instalación y **todos los registros que el plugin guardó para tu cuenta**. Funciona
+incluso cuando el despliegue ya no ofrece el plugin. La respuesta es
+`{ slug, uninstalled: true }`; un plugin que no has instalado da 404.
+
+## Cómo se contienen los plugins [#how-plugins-are-contained]
+
+- **Aislados.** Cada llamada se ejecuta en un motor de JavaScript nuevo y aislado, sin acceso al servidor,
+  a sus archivos ni a su red. Un plugin llega al exterior solo por HTTPS (puerto 443) a los hosts de
+  su `egress`, nunca a direcciones privadas.
+- **Limitados a ti.** Un plugin ve solo los datos de tu cuenta, solo a través de las capacidades que
+  concediste, y a lo que escribe se le aplica la misma validación que a la API. No puede eliminar clientes ni
+  productos.
+- **Firmados.** Un plugin se ejecuta solo cuando una clave de confianza firmó exactamente su manifiesto y su código. Cambiar
+  cualquiera de los dos rompe la firma y el plugin no se carga.
+- **Acotados.** Una llamada que se ejecuta durante más de 10 segundos se detiene.
+
+Los eventos de los plugins son los eventos de pago de arriba, entregados al plugin dentro de Cosmos Pay. Los plugins no te
+envían webhooks propios; tus [endpoints de webhook](/basics/webhooks) reciben los eventos de pago como
+siempre.
+
+## Errores importantes [#errors-that-matter]
+
+| Respuesta | Significado |
+| :--- | :--- |
+| `400 plugin_consent_mismatch` | `grantCapabilities` no es exactamente la lista declarada |
+| `400 plugin_rejected` | El plugin rechazó la entrada; el mensaje es del propio plugin |
+| `404` | No existe ese plugin en este despliegue, o se desinstaló un plugin que no has instalado |
+| `409 plugin_not_installed` | No está instalado para esta cuenta, o su consentimiento está desactualizado |
+| `409 plugin_quota_exceeded` | La instalación ya tiene todos los registros que puede tener (un comando) |
+| `429 rate_limited` | Demasiadas llamadas; respeta `Retry-After` |
+| `502 plugin_failed`, `504 plugin_failed` | El plugin falló, o superó los 10 segundos. El detalle se registra, nunca se devuelve |
+
+## Límites [#limits]
+
+| Límite | Valor |
+| :--- | :--- |
+| Llamadas de acción (consultas y comandos en conjunto) | 120 por minuto por cuenta |
+| Acciones en ejecución a la vez | 4 por cuenta (`429` con `Retry-After: 1`) |
+| Tamaño de `input` | 64 KiB |
+| Registros por instalación | 10.000, cada valor de hasta 16 KiB |
+| Tiempo de ejecución por llamada | 10 segundos |
+
+## Crea tu propio plugin [#build-your-own-plugin]
+
+Los equipos pueden escribir su propio plugin en TypeScript y proponerlo para todos los despliegues de Cosmos Pay. El
+[README de plugins](https://github.com/CosmosPay/CosmosPay-Community-Server/tree/main/plugins) del
+servidor comunitario lo explica paso a paso: crea uno desde la plantilla (`npm run plugins -- new my-plugin`),
+compruébalo (`npm run plugins -- check my-plugin`), ejecútalo en un servidor local y luego abre un pull request
+con su carpeta. Una vez revisado, el soporte de Cosmos Pay lo firma y se distribuye preinstalado.
+
+## Próximos pasos [#next-steps]
+
+<Cards>
+  <Card title="API de plugins" href="/api/plugins" description="Todos los campos y errores de las rutas de plugins." />
+  <Card title="Eventos de webhook" href="/basics/webhooks" description="Recibe los eventos de pago a los que reaccionan tus plugins." />
+  <Card title="Obtén tu clave de API" href="/api-keys" description="Crea una clave con los alcances de plugins." />
+</Cards>

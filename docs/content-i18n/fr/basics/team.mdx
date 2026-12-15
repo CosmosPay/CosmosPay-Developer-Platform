@@ -1,0 +1,136 @@
+---
+title: Organisations, équipe et rôles
+description: Travaillez en équipe dans le tableau de bord Cosmos Pay avec les organisations, les invitations, les rôles de propriétaire, d'administrateur et de membre, les permissions par action et les limites des plans.
+metaDescription: "Travaillez en équipe dans le tableau de bord Cosmos Pay : organisations, invitations, rôles, permissions par action et limites des plans."
+---
+
+Une **organisation** est votre entreprise ou votre projet dans le tableau de bord Cosmos Pay sur
+[dev.cosmospay.lat](https://dev.cosmospay.lat). Elle regroupe les personnes qui y travaillent, ce que chacune
+peut faire, les clés API qu'elles créent pour elle et les portefeuilles qui reçoivent ses paiements. Vous pouvez appartenir à
+plusieurs organisations et passer de l'une à l'autre à tout moment.
+
+Utilisez les organisations pour donner accès à vos collègues sans partager de connexion. Chaque organisation a ses propres
+membres, clés API, portefeuilles de réception et limites de plan.
+
+## Organisations [#organizations]
+
+Votre première organisation est configurée la première fois que vous ouvrez le tableau de bord. L'en-tête de la page affiche son nom
+après le nom de la vue : ouvrez ce menu pour passer à une autre organisation à laquelle vous appartenez. Pour en créer une,
+utilisez **Créer une organisation** dans l'en-tête de la page. Le nombre d'organisations dont vous pouvez être propriétaire dépend de votre plan (voir
+[plans et limites](#plans-and-limits)).
+
+Ce qui appartient à une organisation :
+
+| Appartient à l'organisation | Où le gérer |
+| :--- | :--- |
+| Les membres, leurs rôles et leurs permissions | **Paramètres > Organisation**, sous **Membres** |
+| Les clés API créées pour elle, dans les deux environnements | **Développeurs > Clés API** |
+| Ses portefeuilles de réception, chacun prouvé par une signature | **Paramètres > Organisation**, sous les portefeuilles |
+| Les apps qui connectent ses utilisateurs avec un portefeuille | **Auth** |
+| Ses limites de plan et sa commission de swap, toutes deux définies par le plan du propriétaire | **Paramètres > Organisation** |
+
+<Callout title="Les enregistrements appartiennent à la personne qui les crée">
+Dans l'API Payments, les intentions de paiement, les clients, les produits et les points de terminaison webhook appartiennent au compte
+de la personne dont la clé les a créés, pas à l'organisation. Toutes les clés d'une même personne, dans chaque
+organisation à laquelle elle appartient, partagent ces enregistrements : les intentions de paiement par environnement, et les clients,
+produits et points de terminaison webhook dans les deux. Deux membres d'une même organisation voient chacun les enregistrements
+créés par leurs propres clés. Les liens de paiement créés dans le tableau de bord
+doivent payer vers l'un des portefeuilles de l'organisation ; les requêtes faites avec une clé API ne sont pas vérifiées
+par rapport à cette liste.
+</Callout>
+
+Le commutateur **Sandbox / Production** dans l'en-tête de la page choisit l'environnement affiché par le tableau de bord et
+l'environnement des clés que vous créez. Voir [Environnements et réseaux](/basics/environments).
+
+## Rôles [#roles]
+
+Chaque membre a un rôle dans chaque organisation.
+
+| Rôle | Qui | Peut |
+| :--- | :--- | :--- |
+| **Propriétaire** | La personne qui a créé l'organisation | Tout, y compris supprimer l'organisation. Son plan définit les limites de l'organisation. Le propriétaire ne peut être ni modifié ni retiré |
+| **Administrateur** | Toute personne que le propriétaire ou un administrateur nomme administrateur | Tout dans l'organisation sauf la supprimer : créer des clés API, renommer l'organisation, inviter, modifier et retirer des membres |
+| **Membre** | Un collaborateur | Voir le tableau de bord, et uniquement les actions que vous lui accordez ci-dessous |
+
+Seul le propriétaire peut supprimer une organisation, et seulement tant qu'il appartient à une autre : vous en gardez toujours
+au moins une. Supprimer une organisation retire ses membres avec elle.
+
+## Permissions [#permissions]
+
+Les propriétaires et les administrateurs détiennent toutes les permissions. Un membre détient exactement celles que vous cochez : pour chaque ressource,
+**Créer**, **Modifier** et **Supprimer** sont accordées séparément. Un membre sans aucune est en **Lecture seule**.
+
+| Ressource | Couvre |
+| :--- | :--- |
+| Clés API de test | Les clés `dv_` |
+| Clés API de production | Les clés `prod_` |
+| Webhooks | Les points de terminaison webhook |
+| Produits | Les produits |
+| Clients | Les clients, leurs portefeuilles et leurs comptes privés |
+| Liens de paiement | Les liens de paiement. **Créer** couvre aussi les autres actions monétaires du tableau de bord : swaps, liquidité, paiements privés, on-ramp, off-ramp et demandes QR |
+| Portefeuilles | Les portefeuilles de réception de l'organisation |
+| Apps Auth | Les apps qui connectent vos utilisateurs avec un portefeuille |
+
+Séparer les clés de test et de production vous permet de donner à un développeur uniquement des clés de test. Modifier ou révoquer une clé
+exige la permission de modification ou de suppression de l'une ou l'autre ressource de clés. Le tableau de bord masque les contrôles qu'une personne
+ne peut pas utiliser.
+
+<Callout title="Les permissions du tableau de bord ne sont pas des portées d'API">
+Ces permissions déterminent ce qu'une personne peut faire dans le tableau de bord. Ce qu'une clé API peut faire dans l'API est
+défini par le rôle et les portées propres à la clé, quel que soit son créateur. Voir [Obtenez votre clé API](/api-keys#scopes).
+</Callout>
+
+## Inviter un membre [#invite-a-member]
+
+Les propriétaires et les administrateurs invitent des personnes par e-mail.
+
+1. Ouvrez **Paramètres > Organisation** et choisissez **Inviter un membre**.
+2. Saisissez l'adresse e-mail et choisissez un rôle : **Administrateur** ou **Membre**.
+3. Pour un membre, cochez les permissions dont il a besoin.
+4. Choisissez **Envoyer l'invitation**.
+
+La personne invitée reçoit un e-mail avec un lien qui expire au bout de **3 jours** et ne fonctionne qu'une fois. Elle l'ouvre et se connecte
+**avec l'adresse e-mail invitée** : un autre compte voit « Mauvais compte » et ne peut pas l'accepter.
+Une personne déjà connectée avec cette adresse voit aussi l'invitation dans le tableau de bord et peut
+**Rejoindre** depuis là.
+
+L'invitation est refusée lorsque la personne est déjà membre, lorsqu'une invitation à cet e-mail est
+encore en attente, ou lorsque toutes les places du plan sont prises. Les invitations en attente occupent une place jusqu'à ce qu'elles soient
+acceptées ou révoquées. Pour modifier une invitation en attente, **Révoquez**-la et invitez à nouveau.
+
+## Modifier ou retirer un membre [#change-or-remove-a-member]
+
+Dans le tableau **Membres**, choisissez **Modifier** sur un membre pour changer son rôle ou ses permissions, ou
+**Retirer** pour l'exclure de l'organisation. Un membre retiré perd l'accès immédiatement. Les propriétaires et les
+administrateurs peuvent modifier et retirer n'importe qui sauf le propriétaire.
+
+Retirer un membre ne révoque pas les clés API qu'il a créées, et chaque personne ne voit que ses propres clés
+sous **Développeurs > Clés API**. Demandez au membre de révoquer ses clés avant de le retirer.
+
+## Plans et limites [#plans-and-limits]
+
+Les limites d'une organisation viennent du plan de son **propriétaire**. Seul le propriétaire peut le changer.
+
+| Plan | Organisations dont vous pouvez être propriétaire | Places par organisation | Clés API par membre, par organisation |
+| :--- | :--- | :--- | :--- |
+| Starter | 1 | 2 | 2 |
+| Essentials | 3 | 10 | Illimitées |
+| Growth | 10 | Illimitées | Illimitées |
+| Enterprise | Sur mesure | Illimitées | Illimitées |
+
+- Les **places** comptent le propriétaire, chaque membre et chaque invitation en attente.
+- Les **clés API** comptent les clés qu'une personne détient dans l'organisation, test et production confondues.
+- Tous les plans peuvent créer des clés de production.
+- Les swaps réalisés avec une clé paient la commission de swap du plan de son organisation. Les taux et les prix figurent sur
+  la [page des tarifs](https://cosmospay.lat/pricing).
+
+Lorsque vous atteignez une limite, le tableau de bord indique laquelle et propose la boîte de dialogue des plans à qui peut changer
+le plan.
+
+## Étapes suivantes [#next-steps]
+
+<Cards>
+  <Card title="Obtenez votre clé API" href="/api-keys" description="Créez une clé pour votre organisation avec les portées dont elle a besoin." />
+  <Card title="Environnements et réseaux" href="/basics/environments" description="Ce qu'atteignent les environnements Sandbox et Production." />
+  <Card title="Checklist de mise en production" href="/basics/go-live" description="Ce qu'il faut vérifier avant d'accepter le trafic de production." />
+</Cards>

@@ -1,9 +1,9 @@
 ---
 title: "WebhookEndpoint"
-description: "A registered webhook endpoint. Note: the signing secret is only ever present on the instance returned by create() / rotateSecret() — list/get responses never…"
+description: "A registered webhook endpoint. Note: the signing secret is only ever present on the instance returned by create() / rotateSecret(): list/get responses never…"
 ---
 
-A registered webhook endpoint. Note: the signing `secret` is only ever present on the instance returned by `create()` / `rotateSecret()` — list/get responses never include it.
+A registered webhook endpoint. Note: the signing `secret` is only ever present on the instance returned by `create()` / `rotateSecret()`: list/get responses never include it.
 
 ## Constructor
 
@@ -58,7 +58,7 @@ updatedAt: Date
 
 ### secret
 
-HMAC signing secret — only set on create/rotate responses.
+HMAC signing secret, only set on create/rotate responses.
 
 ```ts
 readonly secret: string | null

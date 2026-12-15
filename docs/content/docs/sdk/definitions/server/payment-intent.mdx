@@ -68,7 +68,7 @@ amount: string | null
 
 ### asset
 
-Asset code, or `native` for the chain's coin (XLM, SOL or MON).
+Asset code, or `native` for the chain's coin (XLM, SOL or MON; Arc's intents name `USDC`).
 
 ```ts
 asset: string
@@ -188,7 +188,7 @@ get isPending(): boolean
 
 ### get
 
-Human-readable asset label (the chain's coin for native: `XLM`, `SOL` or `MON`).
+Human-readable asset label (the chain's coin for native: `XLM`, `SOL`, `MON` or Arc's `USDC`).
 
 ```ts
 get assetLabel(): string

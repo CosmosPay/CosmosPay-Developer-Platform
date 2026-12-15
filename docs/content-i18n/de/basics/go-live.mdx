@@ -1,0 +1,135 @@
+---
+title: Go-live-Checkliste
+description: Was Sie prüfen sollten, bevor Sie Ihre Cosmos Pay Integration von Testnetzen auf Mainnet umstellen, von Schlüsseln und Webhooks bis zu Status, Wiederholungen und Limits.
+metaDescription: "Was Sie vor dem Wechsel Ihrer Cosmos Pay Integration von Testnetzen auf Mainnet prüfen sollten: Schlüssel, Webhooks, Wiederholungen und Limits."
+---
+
+In die Produktion zu gehen heißt, einen `dv_`-Schlüssel gegen einen `prod_`-Schlüssel auszutauschen: Der Schlüssel allein verlegt jede Anfrage
+von Testnetzen auf Mainnet, wo echte Mittel bewegt werden. Ihre Anfragen bleiben gleich, geprüft werden muss also alles drumherum: Schlüssel, Empfangsadressen,
+Webhooks und Fehlerbehandlung. Gehen Sie diese Liste durch, bevor Sie echte Zahlungen annehmen, und führen Sie dann eine kleine echte Zahlung von Anfang bis Ende aus.
+
+## Den gesamten Ablauf zuerst auf Testnetzen testen [#test-the-whole-flow-on-test-networks-first]
+
+- Bauen Sie den vollständigen Ablauf mit einem `dv_`-Schlüssel und führen Sie ihn aus: die Zahlung oder den Swap erstellen, bezahlen, den
+  Webhook empfangen, die Bestellung erfüllen. Siehe [Umgebungen und Netzwerke](/basics/environments).
+- Lesen Sie `GET /v1/payment-intents/networks` mit Ihrem Testschlüssel, um zu sehen, auf welchen Netzwerken Sie testen können.
+  Auf Netzwerken, die über eine Einzahlungsadresse bezahlt werden, wickelt die Sandbox Links in einem Test-Stablecoin ab, ohne
+  Provision und ohne Händlergebühr.
+- Einige Produkte gibt es nur auf Mainnet: Swaps auf Solana und Monad, das Eröffnen von Cross-Chain-Swaps und die
+  USDT0- und USDC-Bridges. Testen Sie diese mit einem Produktionsschlüssel und einem kleinen Betrag.
+- Üben Sie auch die Fehlerpfade: einen abgelaufenen Link, eine fehlgeschlagene oder stornierte Zahlung, einen Webhook, den Ihr Server
+  ablehnt.
+
+## Einen Produktionsschlüssel mit minimalem Scope verwenden [#use-a-production-key-with-the-least-scope]
+
+- Stellen Sie das Dashboard auf **Produktion** und erstellen Sie für jeden Dienst, der die API aufruft, einen `prod_`-Schlüssel.
+  Siehe [API-Schlüssel holen](/api-keys).
+- Geben Sie jedem Schlüssel die Rolle **Benutzer** und nur die [Scopes](/api-keys#scopes), die er nutzt. Ein Server, der nur
+  Zahlungen erstellt und liest, braucht `payments:write` und `payments:read`. Behalten Sie **Administrator**-Schlüssel, die jeden
+  Scope haben, für das seltene Tool, das sie braucht.
+- Prüfen Sie, dass die Limits Ihres Tarifs Platz für die Schlüssel lassen, die Sie brauchen. Siehe
+  [Tarife und Limits](/basics/team#plans-and-limits).
+
+## Schlüssel und Secrets schützen [#protect-your-keys-and-secrets]
+
+- Bewahren Sie API-Schlüssel und Webhook-Secrets auf Ihrem Server auf, in Umgebungsvariablen oder einem Secret-Manager.
+  Legen Sie sie nie in eine Webseite, eine mobile App oder ein Repository.
+- Rufen Sie die API nur von Ihrem Server aus auf. Routen, die einen API-Schlüssel nehmen, beantworten keine Cross-Origin-Anfragen
+  Ihrer Webseiten.
+- Wenn ein Schlüssel durchsickert, widerrufen Sie ihn unter **Entwickler > API-Schlüssel** und erstellen Sie einen neuen. Ein widerrufener Schlüssel funktioniert
+  sofort nicht mehr.
+- Bevor jemand Ihr Team verlässt, lassen Sie ihn seine eigenen Schlüssel widerrufen: Jede Person sieht nur ihre eigenen
+  Schlüssel, und das Entfernen eines Mitglieds widerruft sie nicht.
+
+## Prüfen, wohin das Geld geht [#check-where-the-money-goes]
+
+- Stellen Sie sicher, dass jede Empfangsadresse eine ist, die Sie **auf diesem Netzwerk** kontrollieren. Zahlungen werden an
+  das `destination` geliefert, das Sie senden, und eine an eine falsche Adresse gesendete Zahlung lässt sich nicht zurückholen.
+- Verbinden Sie im Dashboard Ihre Empfangs-Wallets unter **Einstellungen > Organisation**. Jede Wallet wird
+  mit einer Signatur nachgewiesen, und im Dashboard erstellte Zahlungslinks können nur in sie einzahlen.
+- Auf Stellar muss ein Konto, das ein ausgegebenes Asset wie USDC empfängt, ihm zuerst vertrauen. Routen, die es
+  prüfen, antworten mit `400 trustline_missing` (zum Beispiel eine Stellar-Transaktionsabsicht), und nur dieses
+  Konto kann die Trustline hinzufügen. Geschützte Zahlungen verlangen, dass das Konto des Händlers USDC vertraut.
+
+## Einen Produktions-Webhook registrieren und verifizieren [#register-and-verify-a-production-webhook]
+
+- Registrieren Sie einen Endpunkt mit einer `https`-URL auf einem öffentlichen Host. Siehe [Webhook-Ereignisse](/basics/webhooks).
+- Speichern Sie sein Secret, verifizieren Sie den `X-Cosmos-Signature` jeder Zustellung gegen den rohen Body und lehnen Sie
+  alte Zeitstempel ab.
+- Antworten Sie innerhalb weniger Sekunden mit `2xx` und erledigen Sie langsame Arbeit aus einer Queue. Fehlgeschlagene Zustellungen werden
+  begrenzt oft wiederholt.
+- Deduplizieren Sie über die Ereignis-`id`: Die Zustellung erfolgt mindestens einmal und in keiner garantierten Reihenfolge.
+- Ihre Endpunkte empfangen auch Ereignisse Ihrer Testschlüssel. Prüfen Sie `network` im Datensatz (`public` auf
+  Mainnet), bevor Sie etwas erfüllen.
+- Senden Sie ein Testereignis mit **Test senden** im Dashboard oder `POST /v1/webhooks/{id}/ping` und prüfen Sie, ob
+  Ihr Server es akzeptiert hat.
+
+## Jeden Endstatus behandeln [#handle-every-final-status]
+
+Erfüllen Sie nach dem Status des Datensatzes, nie nach einem Browser-Ereignis oder einer Weiterleitung. Für Zahlungsabsichten:
+
+| Status | Was zu tun ist |
+| :--- | :--- |
+| `SUCCEEDED` | Die Bestellung erfüllen. Endgültig |
+| `FAILED` | Nicht erfüllen. Endgültig |
+| `CANCELLED` | Nicht erfüllen. Endgültig |
+| `EXPIRED` | Den Link nicht mehr anbieten, aber weiter lauschen: Eine später verifizierte Zahlung wickelt ihn noch als `SUCCEEDED` ab |
+
+Dasselbe gilt für andere Produkte: Eine Checkout-Sitzung kann nach ihrem Ablauf noch abgeschlossen werden, ein als
+fehlgeschlagen markierter Swap kann noch gelingen, wenn seine Transaktion eintrifft, und ein Cross-Chain-Swap kann erstattet enden. Jede
+Anleitung listet ihre Status auf: [Zahlungslinks](/guides/payment-links),
+[Checkout-Sitzungen](/guides/checkout-sessions), [Swaps](/guides/swaps) und
+[geschützte Zahlungen](/guides/protected-payments).
+
+## Jede Erstellung sicher wiederholbar machen [#make-every-create-safe-to-retry]
+
+- Senden Sie bei jeder Erstellung, die einen nimmt, einen `Idempotency-Key` und verwenden Sie ihn bei einer Wiederholung derselben
+  Operation erneut. Derselbe Key mit einer anderen Anfrage antwortet mit `409 idempotency_conflict`. Siehe
+  [Idempotency-Keys](/basics/requests#retry-safely-with-idempotency-keys).
+- Setzen Sie bei Zahlungsabsichten Ihr eigenes `memo` (numerisch), damit eine Wiederholung die bereits erstellte Absicht zurückgibt.
+  Lassen Sie es weg, erstellt jeder Aufruf eine neue Absicht.
+- Das SDK wiederholt Netzwerkfehler und Antworten mit `408`, `429`, `500`, `502`, `503` und `504` von selbst,
+  Erstellungen eingeschlossen. Übergeben Sie also auch beim Erstellen darüber einen Idempotency-Key oder ein Memo.
+
+## Mit Lesezugriffen abgleichen [#reconcile-with-reads]
+
+Webhooks sagen Ihnen, dass sich etwas geändert hat. Die API ist die maßgebliche Quelle.
+
+- Lesen Sie den Datensatz mit Ihrem Schlüssel, bevor Sie Waren freigeben, zum Beispiel
+  `GET /v1/payment-intents/{id}`, und prüfen Sie seinen `status`, `amount`, `asset` und `network`.
+- Führen Sie einen periodischen Job aus, der aktuelle Datensätze auflistet (`GET /v1/payment-intents?createdFrom=...`) und alle abwickelt,
+  die Ihr Webhook-Handler verpasst hat.
+- Suchen Sie nach einem Ausfall auf Ihrer Seite in `GET /v1/webhooks/{id}/deliveries` nach fehlgeschlagenen Zustellungen und
+  stellen Sie sie erneut zu, oder gleichen Sie anhand der Listen ab.
+
+## Rate Limits beachten und gut wiederholen [#respect-rate-limits-and-retry-well]
+
+- Lesen Sie `RateLimit-Remaining` und werden Sie langsamer, bevor Sie `0` erreichen. Warten Sie bei `429` `Retry-After` Sekunden.
+  Siehe [Rate Limits](/basics/requests#rate-limits).
+- Wiederholen Sie `502`, `503`, `504` und `500` mit exponentiellem Backoff und demselben Idempotency-Key.
+- Wiederholen Sie `misconfigured` (`503`) nicht: Es braucht den Support, keinen weiteren Versuch. Wiederholen Sie `4xx`-Antworten
+  außer `408` und `429` nicht, ohne die Anfrage zu ändern.
+- Verzweigen Sie auf den `code` des Fehlers, nie auf seine `message`.
+
+## Embed: Cosmos Pay in Ihrer Content Security Policy erlauben [#embed-allow-cosmos-pay-in-your-content-security-policy]
+
+Wenn Sie den [Bezahl-Button oder den eingebetteten Checkout](/embed) verwenden und Ihre Seite eine
+`Content-Security-Policy` sendet, erlauben Sie:
+
+| Direktive | Wert |
+| :--- | :--- |
+| `script-src` | `https://payments.cosmospay.lat` |
+| `connect-src` | `https://api.cosmospay.lat` |
+| `img-src` | `data:` |
+
+Wenn Ihre Seite `Cross-Origin-Opener-Policy: same-origin` sendet, verwenden Sie `same-origin-allow-popups`, damit der
+Bezahl-Button weiter Updates aus seinem Popup erhält. Behandeln Sie die Ereignisse der Elemente nur als Hinweise für Ihre Seite
+und bestätigen Sie jede Zahlung auf Ihrem Server.
+
+## Nächste Schritte [#next-steps]
+
+<Cards>
+  <Card title="Umgebungen und Netzwerke" href="/basics/environments" description="Was ein Produktionsschlüssel auf jedem Netzwerk erreicht." />
+  <Card title="Webhook-Ereignisse" href="/basics/webhooks" description="Jedes Ereignis, seine Signatur und seine Wiederholungen." />
+  <Card title="Anfragen, Fehler und Limits" href="/basics/requests" description="Fehlercodes, Rate Limits und Idempotenz im Detail." />
+</Cards>

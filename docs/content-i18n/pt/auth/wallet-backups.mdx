@@ -1,0 +1,205 @@
+---
+title: Backups de carteira
+description: Guarde as carteiras dos seus usuários como caixas criptografadas que só a senha ou a passkey deles abre, restaure-as em um novo dispositivo e mova uma carteira entre dois dispositivos.
+metaDescription: "Guarde as carteiras dos usuários em caixas criptografadas que só a senha ou a passkey abre, restaure-as em outro dispositivo e mova uma entre dois."
+---
+
+A chave da carteira fica no dispositivo do usuário. Para que ele possa recuperá-la em um novo
+celular ou navegador, sua página pode entregar ao Cosmos Pay uma **caixa criptografada** com a
+carteira dentro. O Cosmos Pay guarda uma caixa por carteira, devolve todas depois de cada login no
+seu app e não consegue abrir nenhuma delas: a caixa é selada no dispositivo com a senha ou a
+passkey do usuário, e nenhuma das duas chega ao Cosmos Pay.
+
+Os backups são opcionais. Sem um, um usuário que perde o dispositivo perde aquela carteira.
+
+## Como funciona [#how-it-works]
+
+1. **Selar.** No dispositivo, criptografe o segredo da carteira com uma chave de dados aleatória e
+   essa chave de dados com a senha do usuário (Argon2id) ou com a passkey. O resultado é a caixa,
+   uma string JSON.
+2. **Guardar.** Envie a caixa como `backup` com [`finish`](/auth/sign-in#5-finish-attach-the-wallet-and-get-the-identity-token).
+   O Cosmos Pay confere a estrutura dela, criptografa-a de novo em repouso e a arquiva sob a rede e
+   o endereço da carteira.
+3. **Restaurar.** Em um dispositivo novo, depois do login, a resposta `ready` traz `backups`: todas
+   as caixas que o usuário mantém no seu app, da mais recente para a mais antiga. Peça a senha,
+   abra a caixa e chame `finish` com essa carteira.
+
+Uma conta guarda até **20** caixas, uma por rede e endereço. Uma caixa de uma carteira que a conta
+já guarda a substitui; uma caixa de outra carteira é adicionada junto das demais. Nada é descartado
+para abrir espaço: uma 21ª carteira resulta em `400 wallet_backup_limit`.
+
+## A caixa [#the-box]
+
+O Cosmos Pay guarda apenas caixas com esta estrutura (qualquer outra coisa resulta em
+`400 wallet_backup_invalid`):
+
+```json
+{
+  "v": 4,
+  "iv": "<12 bytes, base64>",
+  "data": "<the wallet's secret, AES-256-GCM under the data key, base64>",
+  "slots": [
+    {
+      "kind": "password",
+      "kdf": "argon2id",
+      "salt": "<16 bytes or more, base64>",
+      "m": 65536,
+      "t": 3,
+      "p": 1,
+      "iv": "<12 bytes, base64>",
+      "data": "<the 32-byte data key, AES-256-GCM under the password key: 48 bytes, base64>"
+    },
+    {
+      "kind": "passkey",
+      "id": "<the passkey credential id, base64url>",
+      "iv": "<12 bytes, base64>",
+      "data": "<the data key, AES-256-GCM under the passkey's 32-byte PRF output: 48 bytes, base64>"
+    }
+  ]
+}
+```
+
+| Regra | Valor |
+| :--- | :--- |
+| Tamanho | No máximo 8.192 caracteres |
+| Codificação | base64 padrão para `iv`, `data` e `salt`; base64url para o `id` de uma passkey |
+| Slots | De 1 a 8, cada um uma forma de abrir a mesma caixa. Todo slot sela a mesma chave de dados. |
+| Slot de senha | Somente Argon2id: `m` (memória, KiB) de 19.456 a 262.144, `t` (passagens) de 2 a 10, `p` (paralelismo) de 1 a 4, salt de 16 bytes ou mais |
+| Slot de passkey | Protegido pela saída PRF do WebAuthn da credencial indicada por `id` (no máximo 1.364 caracteres) |
+
+O Cosmos Pay confere apenas a estrutura e o custo mínimo. Quem pudesse ler as caixas armazenadas
+poderia testar senhas offline, então esse mínimo é o que impede uma derivação fraca. O que você
+coloca dentro de `data` é escolha sua: a chave secreta ou a seed da carteira, na forma que seu app
+lê de volta.
+
+### Sele e abra uma caixa [#seal-and-open-a-box]
+
+Uma porta de senha completa com Web Crypto e `@noble/hashes`:
+
+```ts
+import { argon2idAsync } from '@noble/hashes/argon2.js';
+
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const ARGON2 = { m: 65536, t: 3, p: 1 }; // 64 MiB, 3 passes
+
+async function seal(plain: Uint8Array, rawKey: Uint8Array) {
+  const key = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain));
+  return { iv: b64(iv), data: b64(data) };
+}
+
+async function open(sealed: { iv: string; data: string }, rawKey: Uint8Array) {
+  const key = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['decrypt']);
+  const iv = unb64(sealed.iv);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, unb64(sealed.data)));
+}
+
+const passwordKey = (password: string, salt: Uint8Array, cost = ARGON2) =>
+  argon2idAsync(new TextEncoder().encode(password), salt, { ...cost, dkLen: 32 });
+
+export async function sealBox(secret: string, password: string): Promise<string> {
+  const dataKey = crypto.getRandomValues(new Uint8Array(32));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const slot = { kind: 'password', kdf: 'argon2id', salt: b64(salt), ...ARGON2, ...(await seal(dataKey, await passwordKey(password, salt))) };
+  return JSON.stringify({ v: 4, ...(await seal(new TextEncoder().encode(secret), dataKey)), slots: [slot] });
+}
+
+export async function openBox(box: string, password: string): Promise<string> {
+  const parsed = JSON.parse(box);
+  const slot = parsed.slots.find((s: { kind: string }) => s.kind === 'password');
+  const key = await passwordKey(password, unb64(slot.salt), { m: slot.m, t: slot.t, p: slot.p });
+  const dataKey = await open(slot, key); // throws on a wrong password
+  return new TextDecoder().decode(await open(parsed, dataKey));
+}
+```
+
+```ts
+// New user on Stellar: make the wallet, seal it, and store the box with finish.
+const keypair = Keypair.random();
+const backup = await sealBox(keypair.secret(), password);
+const done = await finish(ready, keypair, backup);
+
+// Returning user on a new device: open the newest Stellar box.
+const box = ready.backups.find((b) => b.chain === 'stellar');
+const restored = Keypair.fromSecret(await openBox(box!.box, password));
+await finish(ready, restored);
+```
+
+O Argon2id com 64 MiB leva um instante em um celular; execute-o depois que o usuário enviar a senha
+e mostre o progresso. Guarde dentro do slot os parâmetros com que você sela, como acima, para que
+uma caixa selada hoje continue abrindo depois que você aumentar o custo.
+
+## Altere a senha [#change-the-password]
+
+Sele a caixa de novo no dispositivo e substitua-a com `PUT /v1/wallet/backup`. Nenhuma sessão é
+necessária: a carteira assina o SHA-256 da nova caixa, de modo que uma assinatura guarda exatamente
+essa caixa.
+
+```text
+Cosmos Pay Wallet backup
+app: {appId}
+account: {address}
+box: {SHA-256 of the box, lowercase hex}
+at: {signedAt}
+```
+
+Uma linha `chain: {chain}` vem depois da linha `app:` na Solana, Monad e Arc, e a assinatura é feita
+como no [login](/auth/sign-in#signing-on-each-network).
+
+```ts
+const box = await sealBox(keypair.secret(), newPassword);
+const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(box))))
+  .map((b) => b.toString(16).padStart(2, '0'))
+  .join('');
+const signedAt = new Date().toISOString();
+const message = ['Cosmos Pay Wallet backup', `app: ${APP_ID}`, `account: ${keypair.publicKey()}`, `box: ${hash}`, `at: ${signedAt}`].join('\n');
+
+await fetch(`${API}/v1/wallet/backup`, {
+  method: 'PUT',
+  headers: { Authorization: `Bearer ${publicKey}`, 'X-Cosmos-App': APP_ID, 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    address: keypair.publicKey(),
+    box,
+    signedAt,
+    signature: toBase64(keypair.sign(new TextEncoder().encode(message) as Buffer)),
+  }),
+});
+```
+
+Ele responde `{ "status": "ok", "chain", "address", "updatedAt" }`. Só é substituída uma caixa que
+a conta já guarda para aquela carteira no seu app: uma carteira sem caixa ali resulta em
+`404 wallet_account_mismatch`.
+
+## Registre os outros endereços da carteira [#record-the-wallets-other-addresses]
+
+Uma carteira que deriva endereços em várias redes a partir de uma única seed pode registrá-los ao
+lado da sua conta com `PUT /v1/wallet/addresses`: a conta e cada endereço listado assinam a mesma
+mensagem, cada um com a sua própria chave. É opcional e não altera o token de identidade, que lista
+a carteira da própria conta e as carteiras de que ela guarda uma caixa. A mensagem exata está na
+[referência do Wallet Sign-in](/api/wallet-auth).
+
+## Mova uma carteira entre dois dispositivos [#move-a-wallet-between-two-devices]
+
+Quando o usuário ainda tem o dispositivo antigo, seu app pode entregar a carteira ao novo sem
+nenhuma senha, por meio de uma caixa postal de cinco minutos que o Cosmos Pay não consegue abrir
+(`/v1/wallet/easy-recovery`, com a chave pública compartilhada):
+
+| Etapa | Dispositivo | O que acontece |
+| :--- | :--- | :--- |
+| 1 | Novo | Cria um novo par de chaves X25519, abre uma sessão com a chave pública dele (`POST /v1/wallet/easy-recovery/sessions`) e mostra um QR com o `id` da sessão e essa chave. |
+| 2 | Antigo | Escaneia o QR, desbloqueia a carteira, sela-a para essa chave no dispositivo, gera um código aleatório de cinco dígitos, envia os dois (`POST …/sessions/{id}/offer`) e mostra o código. |
+| 3 | Novo | Faz polling da sessão (`GET …/sessions/{id}`) até `offered`, pede o código e reivindica a carteira selada (`POST …/sessions/{id}/claim`), e então a abre com a chave privada dele. |
+
+A primeira oferta vale (`409 easy_recovery_already_offered` para qualquer outra). Um código errado
+resulta em `422 easy_recovery_code_invalid` com `details.attemptsLeft`, e o quinto exclui a sessão
+(`410 easy_recovery_burned`). A carteira selada é entregue uma única vez. Todas as rotas estão na
+[referência do Wallet Easy Recovery](/api/wallet-easy-recovery).
+
+## Próximos passos [#next-steps]
+
+<Cards>
+  <Card title="Construa o login" href="/auth/sign-in" description="Onde a caixa é guardada e de onde os backups voltam." />
+  <Card title="Tokens de identidade" href="/auth/identity-tokens" description="Verifique e renove o token no seu backend." />
+</Cards>

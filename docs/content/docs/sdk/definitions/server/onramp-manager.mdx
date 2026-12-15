@@ -1,9 +1,9 @@
 ---
 title: "OnrampManager"
-description: "Fiat → stablecoin — client.onramp. Three steps, in this order and no other: quote (a price, valid for about five minutes), payin…"
+description: "Fiat → stablecoin, client.onramp. Three steps, in this order and no other: quote (a price, valid for about five minutes), payin…"
 ---
 
-Fiat → stablecoin — `client.onramp`. Three steps, in this order and no other: **quote** (a price, valid for about five minutes), **payin** (created FROM that quote, and what returns the funding instructions the payer acts on), then the money arrives off-band and the payin status moves on its own. There is no structure class here on purpose. A payin has no action of its own — it is a mirror of the provider's record, read and re-read — so an object with a client back-reference would carry a `fetch()` and nothing else.
+Fiat → stablecoin, `client.onramp`. Three steps, in this order and no other: **quote** (a price, valid for about five minutes), **payin** (created FROM that quote, and what returns the funding instructions the payer acts on), then the money arrives off-band and the payin status moves on its own. There is no structure class here on purpose. A payin has no action of its own: it is a mirror of the provider's record, read and re-read, so an object with a client back-reference would carry a `fetch()` and nothing else.
 
 ## Constructor
 
@@ -31,7 +31,7 @@ readonly client: Client
 
 ### quote()
 
-Price a payin. The quote expires — check `expires_at` before using it.
+Price a payin. The quote expires, check `expires_at` before using it.
 
 ```ts
 quote(options: CreatePayinQuoteOptions): Promise<PayinQuoteData>
@@ -73,7 +73,7 @@ payins(options?: ListPayinsOptions): Promise<PayinPage>
 
 ### payin()
 
-One payin. Served from the local mirror, refreshed from the provider when it is stale — so this is the right call to poll, not the provider's own API.
+One payin. Served from the local mirror, refreshed from the provider when it is stale, so this is the right call to poll, not the provider's own API.
 
 ```ts
 payin(id: string): Promise<PayinData>
@@ -87,7 +87,7 @@ payin(id: string): Promise<PayinData>
 
 ### createTrustline()
 
-Build the unsigned trustline transaction an address needs before it can hold the stablecoin the ramp pays out in. The envelope comes from the gateway, so a wallet signing it must decode and bound it first — the issuer it names is the one the payout will use, and it is not known to the caller in advance.
+Build the unsigned trustline transaction an address needs before it can hold the stablecoin the ramp pays out in. The envelope comes from the gateway, so a wallet signing it must decode and bound it first: the issuer it names is the one the payout will use, and it is not known to the caller in advance.
 
 ```ts
 createTrustline(options: CreateTrustlineOptions): Promise<TrustlineData>

@@ -1,15 +1,15 @@
 ---
 title: "CrossChainSwapManager"
-description: "Swaps between Stellar, Solana and Monad, settled by NEAR Intents — client.crossChainSwaps."
+description: "Swaps between any two of about 35 networks, settled through a deposit address made for the swap, client.crossChainSwaps."
 ---
 
-Swaps between Stellar, Solana and Monad, settled by NEAR Intents — `client.crossChainSwaps`. Mainnet only: a `dev` key can list assets and quote, but creating answers `400 network_unsupported`. Both legs on one chain is `client.swaps` with `chain`.
+Swaps between any two of about 35 networks, settled through a deposit address made for the swap, `client.crossChainSwaps`. Quoting works with a test key (`dev`); opening a swap needs a production key, and creating with a test key answers `400 network_unsupported`. Both legs on one chain is `client.swaps` with `chain`.
 
 ## Methods
 
 ### assets()
 
-The tokens NEAR Intents can swap on Stellar, Solana and Monad.
+The tokens a cross-chain swap can use.
 
 ```ts
 assets(): Promise<CrossChainAssetData[]>

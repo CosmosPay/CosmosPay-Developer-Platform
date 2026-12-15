@@ -1,0 +1,153 @@
+---
+title: Create an app
+description: Register an app in the dashboard or through the API, choose its wallet, networks, sign-in methods and domains, and find its App ID and key set.
+---
+
+An **app** is one product that signs its users in with Cosmos Pay. It has its own users, its own
+signing keys and its own settings. An organization can have up to **20 apps**. Create one per
+product, and a separate one per environment if you want test users kept apart from real ones.
+
+## Create it in the dashboard
+
+1. Sign in at [dev.cosmospay.lat](https://dev.cosmospay.lat) and open **Auth** in the sidebar.
+2. Press **New app** and fill in the five steps:
+
+| Step | Field | What to enter |
+| :--- | :--- | :--- |
+| **App** | App name | Up to 60 characters. Your users see it on the sign-in screen and in the code email ("Your Acme sign-in code" for an app named Acme). |
+| | Logo URL (optional) | A square `https` image, at least 128 px. Shown in the dashboard only, never in emails. |
+| **Wallet** | Which wallet do your users get? | **One wallet per app** (`isolated`) or **Cosmos Pay Wallet** (`shared`). Fixed once the app exists. See [Two kinds of wallet](/auth/overview#two-kinds-of-wallet). |
+| **Networks** | Which networks do your users hold wallets on? | At least one of Arc, Monad, Solana and Stellar. New wallets are made only on these, and the identity token lists only the wallets on them. |
+| **Sign-in** | How do your users sign in? | Any of Google, GitHub, Email code, X and Discord. |
+| **Domains** | Allowed domains | The exact origins your pages run on, for example `https://app.example.com` and `http://localhost:5173`. |
+| | Return URLs (optional) | Pages the provider sends the user back to after signing in. Leave it empty to use a popup. See [Return URLs](#return-urls-optional). |
+
+3. Press **Create app**. The dashboard confirms the app is ready and it opens on its own view.
+
+A **Cosmos Pay Wallet** app also asks what the app is and why it needs your users' own wallet (20
+to 1000 characters). Cosmos Pay reads it before approving the app, and nobody can sign in to it
+until it is approved.
+
+## Allowed domains
+
+The sign-in routes compare the browser's `Origin` header with this list, exactly. A page on any
+other origin gets `403 wallet_app_origin_not_allowed`.
+
+- Write the origin only: scheme, host and an optional port. No path and no trailing slash
+  (`https://app.example.com`, not `https://app.example.com/`).
+- `https` everywhere, and plain `http` only on `localhost`, `127.0.0.1` and `[::1]` for development.
+- Every subdomain is its own origin. There are no wildcards.
+- Up to 20 origins per app.
+
+## Return URLs (optional)
+
+By default, when a person finishes at Google or GitHub, the provider's callback shows a short page
+that closes the popup by itself, and your page learns the result by polling. List a **return URL**
+only if you want the callback to send the browser to one of your pages instead (for example in a
+mobile app with a custom scheme, or a sign-in that runs in the same tab):
+
+- Up to 20 per app, each an absolute URL with no query and no fragment.
+- `https`, a custom scheme (`myapp://auth/done`), or `http` on the loopback interface (the port of
+  a `127.0.0.1` entry is not compared).
+- The callback redirects to it with `?state=…`, plus `&error=<reason>` when the sign-in failed.
+  Your page then redeems the sign-in exactly as after a popup.
+- The page must keep its URL fragment to itself (no analytics or redirects that read it): a
+  one-time value can arrive there.
+
+Set them in the **Domains** step, or as `returnUrls` through the API.
+
+## Integration values
+
+The app's view has an **Integration** panel with what your code needs:
+
+| Value | Example | Used by |
+| :--- | :--- | :--- |
+| **Header** | `X-Cosmos-App: app_3f9a2c71d04e8b5a6c1f2e90` | Your pages, on every sign-in request. The App ID is public. |
+| **Key set (JWKS)** | `https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/app_3f9a…` | Your backend, to verify identity tokens. |
+
+The view also lists the app's users, its [signing keys](/auth/identity-tokens#signing-keys) and
+its [Google and GitHub clients](/auth/oauth-clients).
+
+## Change, disable or delete
+
+- **Edit** changes the name, logo, networks, sign-in methods and domains. Changing the name, logo
+  or domains of an approved Cosmos Pay Wallet app sends it back to review.
+- **Removing a network** never locks anyone out: users keep the wallets they made there, and your
+  app simply stops receiving them in the identity token.
+- **Disable** stops every sign-in and token renewal at once and keeps the users and their backups.
+  **Enable** brings everything back.
+- **Delete** removes the app for good: its sign-in stops, its App ID never works again, and in a
+  One wallet per app app every account is deleted with the cloud backups of its wallets (the
+  wallets themselves stay on the users' devices). This cannot be undone. Disable the app instead
+  to keep everything.
+
+In an organization, members need the **Auth** permissions (create, edit, delete) that an owner or
+admin grants them. See [Organizations, team and roles](/basics/team).
+
+## Manage apps with the API
+
+The same registry is available with a secret key that holds the `wallet-apps:write` scope (reads
+need `wallet-apps:read`). The key's organization owns the app.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/wallet-apps \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Acme Rewards",
+    "mode": "isolated",
+    "chains": ["stellar", "solana"],
+    "methods": ["google", "github", "email"],
+    "allowedOrigins": ["https://app.acme.example", "http://localhost:5173"]
+  }'
+```
+
+```json
+{
+  "id": "app_3f9a2c71d04e8b5a6c1f2e90",
+  "name": "Acme Rewards",
+  "logoUrl": null,
+  "mode": "isolated",
+  "allowedOrigins": ["https://app.acme.example", "http://localhost:5173"],
+  "returnUrls": [],
+  "methods": ["google", "github", "email"],
+  "chains": ["stellar", "solana"],
+  "status": "active",
+  "review": null,
+  "jwksUrl": "https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/app_3f9a2c71d04e8b5a6c1f2e90",
+  "createdAt": "2026-12-06T20:00:00.000Z",
+  "updatedAt": "2026-12-06T20:00:00.000Z"
+}
+```
+
+| Operation | Route |
+| :--- | :--- |
+| Create | `POST /v1/wallet-apps` (a `shared` app also sends `reviewRequest`) |
+| List | `GET /v1/wallet-apps` |
+| Read one, with user counts, keys and OAuth clients | `GET /v1/wallet-apps/{id}` |
+| Change, disable (`"status": "disabled"`) or enable | `PATCH /v1/wallet-apps/{id}` |
+| Delete | `DELETE /v1/wallet-apps/{id}` |
+| Ask for review again (shared apps) | `POST /v1/wallet-apps/{id}/review` |
+| List users (`take` up to 100, `skip`) | `GET /v1/wallet-apps/{id}/users` |
+
+Omitting `chains` on create gives Stellar only. A key that belongs to no organization gets
+`403 wallet_app_organization_required`, and a 21st app gets `409 wallet_app_limit`. Another
+organization's app answers `404`. Every field is in the [Wallet Apps reference](/api/wallet-apps).
+
+## Users
+
+**Users** in the app's view, or `GET /v1/wallet-apps/{id}/users`, lists everyone who signed in,
+most recently seen first. Each user has an `id` (the `sub` of their identity tokens in this app),
+email, name, avatar, the method they last signed in with, their wallets on the app's networks, and
+when they were created and last seen. The app's own read adds `users.total` and `users.active30d`
+(signed in or renewed a token in the last 30 days).
+
+The same person has a **different id in each app**, so two apps cannot correlate their users by id.
+
+## Next steps
+
+<Cards>
+  <Card title="Build the sign-in" href="/auth/sign-in" description="Call the sign-in routes from your pages." />
+  <Card title="Your own OAuth clients" href="/auth/oauth-clients" description="Show your app's name on Google's and GitHub's screens." />
+  <Card title="Wallet Apps reference" href="/api/wallet-apps" description="Every field and response of the registry." />
+</Cards>

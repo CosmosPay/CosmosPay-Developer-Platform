@@ -1,0 +1,72 @@
+---
+title: Seus próprios clientes Google e GitHub
+description: Mostre o nome do seu app nas telas de consentimento do Google e do GitHub salvando seu próprio cliente OAuth para cada um, e volte ao login do Cosmos Pay quando quiser.
+metaDescription: "Mostre o nome do seu app nas telas de consentimento do Google e do GitHub com seu próprio cliente OAuth e volte ao login do Cosmos Pay quando quiser."
+---
+
+De fábrica, seus usuários entram com Google e GitHub pelo **login do Cosmos Pay**: funciona sem
+nada para configurar, e a tela de consentimento do provedor mostra o nome do Cosmos Pay. Para
+mostrar **o nome e o logo do seu app** na tela do Google ou do GitHub, crie um cliente OAuth no
+console desse provedor e salve-o no seu app. As contas dos seus usuários continuam as mesmas em
+qualquer caso: uma conta é um e-mail no seu app, qualquer que seja o cliente que o comprovou.
+
+X, Discord e o código por e-mail sempre usam o login do Cosmos Pay.
+
+## Salve um cliente no painel [#save-a-client-in-the-dashboard]
+
+1. Abra **Auth** e depois o seu app. A tabela **Google e GitHub** mostra o status de cada método.
+2. Pressione **Usar seu próprio cliente** no Google ou no GitHub. A janela mostra o **URI de
+   redirecionamento** a registrar, por exemplo:
+
+   ```text
+   https://auth.cosmospay.lat/source/oauth/callback/wa-3f9a2c71d04e8b5a6c1f2e90-google
+   ```
+
+3. No console do provedor, crie o cliente:
+   - **Google:** console do Google Cloud, **APIs & Services → Credentials → Create credentials → OAuth
+     client ID**, tipo **Web application**. Adicione o URI de redirecionamento em **Authorized redirect URIs**.
+     Sua tela de consentimento OAuth mostra o nome e o logo do app que você definir ali.
+   - **GitHub:** **Settings → Developer settings → OAuth Apps → New OAuth App**. Use o URI de
+     redirecionamento como **Authorization callback URL** e depois gere um client secret.
+4. Cole o **Client ID** e o **Client secret** e pressione **Salvar cliente**.
+
+O segredo vai para o provedor de login e nunca é armazenado pelo painel nem exibido de novo. Para
+alterar o cliente, cole os dois valores novamente.
+
+| Status | Significado |
+| :--- | :--- |
+| **Login da Cosmos Pay** | O método está ativado e usa o cliente do Cosmos Pay. |
+| **Seu cliente** | O método está ativado e usa o seu cliente. |
+| **Salvo, fora do login** | Seu cliente está salvo, mas o método não é um dos métodos de login do app. Edite o app para ativá-lo. |
+| **Fora do login** | O método está desativado para este app. |
+
+**Remover cliente** devolve o método ao login do Cosmos Pay. Se a visualização do app disser que
+seus próprios clientes não estão disponíveis nesta implantação, o app continua usando o login do
+Cosmos Pay para Google e GitHub.
+
+## Com a API [#with-the-api]
+
+Com uma chave que tenha `wallet-apps:write`:
+
+```bash
+curl -X PUT https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/$APP_ID/oauth/google \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "clientId": "1234567890-abc123.apps.googleusercontent.com", "clientSecret": "GOCSPX-..." }'
+```
+
+- `method` é `google` ou `github`.
+- A leitura do app (`GET /v1/wallet-apps/{id}`) lista `oauthClients`: para cada método, seu
+  `clientId` (ou `null`), o `redirectUri` a registrar (conhecido antes de você salvar um cliente) e
+  `updatedAt`.
+- `DELETE /v1/wallet-apps/{id}/oauth/{method}` remove o cliente.
+- `502 provider_unavailable` significa que não foi possível alcançar o provedor de login: tente de
+  novo. Uma implantação que não consegue guardar clientes de apps responde `503 misconfigured` e um
+  `redirectUri` `null`.
+
+## Próximos passos [#next-steps]
+
+<Cards>
+  <Card title="Construa o login" href="/auth/sign-in" description="Os botões vêm dos provedores que seu app oferece." />
+  <Card title="Crie um app" href="/auth/create-app" description="Ative e desative métodos de login." />
+</Cards>

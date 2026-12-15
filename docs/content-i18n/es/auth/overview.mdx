@@ -1,0 +1,86 @@
+---
+title: Inicia sesión de tus usuarios
+description: Dale a tus usuarios una billetera y un inicio de sesión con Google, GitHub, X, Discord o un código por email, y recibe un token de identidad verificado en tu backend.
+metaDescription: "Dale a tus usuarios una billetera y un inicio de sesión social o con código por email, y recibe un token de identidad verificado en tu backend."
+---
+
+**Auth** permite que tu app inicie sesión de sus propios usuarios con una cuenta social o un código enviado por email y le da
+una billetera a cada uno, sin que tengas que operar un proveedor de identidad ni custodiar las claves de nadie. Tu
+backend recibe un **token de identidad** firmado que indica quién es la persona (su email verificado,
+nombre y foto) y qué billeteras tiene en tu app.
+
+Registras tu app una sola vez en el panel (**Auth → Nueva app**). Tus páginas llaman entonces a las rutas de inicio de sesión
+de la API de pagos con la clave pública compartida y tu **App ID**, y tu backend verifica
+los tokens con el conjunto de claves propio de tu app.
+
+## Qué obtienes [#what-you-get]
+
+- **Inicio de sesión federado, listo para usar.** Tu app habilita los métodos que quiera entre Google, GitHub,
+  X, Discord y un código de seis dígitos enviado por email. Los métodos sociales pasan por el inicio de sesión de Cosmos Pay, sin
+  nada que configurar, y tu página muestra exactamente los que la API lista para tu app, de modo que un botón
+  nunca lleva a un método que no se ofrece. Para mostrar el nombre de tu propia app en la pantalla de consentimiento de Google o GitHub,
+  agrega [tu propio cliente OAuth](/auth/oauth-clients).
+- **Una billetera por usuario, creada en su dispositivo.** La clave se crea en tu página, en el
+  navegador del usuario, y nunca llega a Cosmos Pay. Tú eliges las redes en las que tus usuarios tienen billeteras:
+  Arc, Monad, Solana y Stellar.
+- **Copia de seguridad en la nube sin custodia.** La billetera puede guardarse como una caja cifrada que solo se abre con la
+  contraseña o la passkey del usuario. Cosmos Pay conserva la caja y no puede abrirla. Consulta
+  [Copias de seguridad de billeteras](/auth/wallet-backups).
+- **Un token de identidad para tu backend.** Un JWT EdDSA (Ed25519), firmado con claves que pertenecen solo a
+  tu app, válido por una hora y renovado por la billetera del usuario sin un nuevo email. Consulta
+  [Tokens de identidad](/auth/identity-tokens).
+- **Una lista de usuarios.** Cada persona que inició sesión, con su email, método de inicio de sesión, billeteras y
+  última actividad, en el panel y a través de la API.
+
+## Dos tipos de billetera [#two-kinds-of-wallet]
+
+Eliges uno al crear la app. No se puede cambiar después.
+
+| Billetera | `mode` | Qué reciben tus usuarios |
+| :--- | :--- | :--- |
+| **Una wallet por app** | `isolated` | Una billetera nueva que vive solo en tu app. Las demás apps nunca la ven. El inicio de sesión se ejecuta en tus propias páginas. |
+| **Cosmos Pay Wallet** | `shared` | La Cosmos Pay Wallet que ya tienen, la misma en todas las apps. Cosmos Pay aprueba cada app compartida antes de que alguien pueda iniciar sesión en ella. |
+
+Construye con **Una wallet por app**: es lo que describen estas guías. Una app compartida se crea con una
+solicitud que Cosmos Pay revisa, y sus usuarios inician sesión dentro de la Cosmos Pay Wallet, nunca desde
+tu página; el panel marca esa opción como **Pronto** hasta que se habilite.
+
+## Cómo funciona un inicio de sesión [#how-a-sign-in-works]
+
+| Paso | Quién | Qué ocurre |
+| :--- | :--- | :--- |
+| 1 | Tu página | Lee qué métodos de inicio de sesión y qué redes ofrece tu app (`GET /v1/wallet/auth/providers`). |
+| 2 | El usuario | Elige una cuenta social (una ventana emergente hacia el proveedor) o escribe su email y el código que recibe. |
+| 3 | Tu página | Canjea el inicio de sesión y recibe un token de sesión de corta duración, junto con las copias de seguridad de billeteras que el usuario ya tenga en tu app. |
+| 4 | Tu página | Crea la billetera en el dispositivo (o abre la copia de seguridad del usuario), firma con ella un mensaje fijo y llama a `finish`. |
+| 5 | Cosmos Pay | Responde con el id del usuario en tu app y un token de identidad. |
+| 6 | Tu backend | Verifica el token con el conjunto de claves de tu app e inicia su propia sesión. |
+
+Una persona que inicia sesión en tu app con Google y más tarde con un código por email es el mismo usuario: una
+cuenta es un email por app. Una persona que ya tiene una cuenta e inicia sesión mediante un proveedor
+también prueba su bandeja de entrada con un código enviado por email, porque un proveedor prueba quién dio su consentimiento, no quién
+abrió el inicio de sesión.
+
+<Callout title="Cosmos Pay nunca guarda una clave">
+La clave de la billetera se crea y se conserva en el dispositivo del usuario. Cada solicitud que crea una cuenta,
+asocia una billetera, guarda una copia de seguridad o renueva un token está firmada por esa clave. Cosmos Pay almacena
+el email comprobado, las direcciones de las billeteras y, si la envías, una copia de seguridad cifrada que no puede abrir.
+</Callout>
+
+## Dónde vive cada pieza [#where-each-piece-lives]
+
+| Pieza | Dónde |
+| :--- | :--- |
+| App ID (`app_…`) | Panel, vista de la app, **Integración**. Es público: tus páginas lo envían como `X-Cosmos-App`. También es el `aud` de tus tokens. |
+| Clave pública compartida | `GET /v1/public-key?env=prod` (o `env=dev`). Es pública: el navegador la envía como clave de API. Nunca pongas tu clave secreta en una página. |
+| Conjunto de claves (JWKS) | Panel, **Integración**, o `jwksUrl` en la app. Tu backend lo lee. |
+| Dominios permitidos | Los orígenes desde los que tus páginas llaman al inicio de sesión. Una solicitud desde cualquier otro origen se rechaza. |
+
+## Próximos pasos [#next-steps]
+
+<Cards>
+  <Card title="Crear una app" href="/auth/create-app" description="Registra la app y elige su billetera, redes, métodos de inicio de sesión y dominios." />
+  <Card title="Construir el inicio de sesión" href="/auth/sign-in" description="El flujo del navegador, paso a paso, con código completo." />
+  <Card title="Verificar tokens de identidad" href="/auth/identity-tokens" description="Comprueba el token en tu backend y renuévalo." />
+  <Card title="Copias de seguridad de billeteras" href="/auth/wallet-backups" description="Guarda la billetera sellada y restáurala en un dispositivo nuevo." />
+</Cards>
