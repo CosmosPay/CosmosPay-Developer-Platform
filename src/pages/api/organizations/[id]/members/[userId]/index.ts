@@ -3,6 +3,7 @@ import { requestSession } from "@/lib/request-session";
 import { jsonError, jsonForbidden, jsonNotFound, jsonSuccess, jsonUnauthorized, parseJson } from "@/lib/http";
 import { canManageOrg, getMembership, removeMember, updateMember } from "@/lib/organizations";
 import { sanitizePermissions } from "@/lib/org-permissions";
+import { revokeMembersAccess } from "@/lib/member-access-server";
 import type { APIRoute } from "astro";
 
 const paramsSchema = z.object({ id: z.string().min(1), userId: z.string().min(1) });
@@ -44,7 +45,13 @@ export const PATCH: APIRoute = async (ctx) => {
   return jsonSuccess({ data: { userId, role: updated.role, permissions: updated.permissions }, message: "Member updated" });
 };
 
-/* DELETE /api/organizations/:id/members/:userId: remove a member (owner/admin; never the owner). */
+/* DELETE /api/organizations/:id/members/:userId: remove a member (owner/admin; never the owner).
+
+   The member's API keys for this organization and the Discord servers they linked to it go with
+   them (src/lib/member-access.ts): their keys live on their own gateway consumer and kept calling
+   the Payments API as the organization after the membership row was gone. Fail closed: when any
+   of it cannot be revoked the member stays, so the removal can be asked again. A second pass after
+   the row is deleted catches a key minted while the first one ran. */
 export const DELETE: APIRoute = async (ctx) => {
   const session = await requestSession(ctx.request.headers);
   if (!session) return jsonUnauthorized("Session required");
@@ -61,7 +68,24 @@ export const DELETE: APIRoute = async (ctx) => {
   if (!target) return jsonNotFound("Member not found");
   if (target.role === "owner") return jsonForbidden("The organization owner can't be removed");
 
+  const revoked = await revokeMembersAccess(id, [userId]);
+  if (!revoked.ok) {
+    return jsonError({
+      message: "Failed to revoke the member's API keys or Discord links. The member was not removed; try again.",
+      code: 502,
+      status: "bad_gateway",
+    });
+  }
+
   const removed = await removeMember(id, userId).catch(() => null);
   if (!removed) return jsonError({ message: "Failed to remove member", code: 500, status: "internal_error" });
-  return jsonSuccess({ data: null, message: "Member removed" });
+
+  const late = await revokeMembersAccess(id, [userId]);
+  return jsonSuccess({
+    data: {
+      keysRevoked: revoked.keysRevoked + late.keysRevoked,
+      discordUnlinked: revoked.discordUnlinked + late.discordUnlinked,
+    },
+    message: "Member removed",
+  });
 };

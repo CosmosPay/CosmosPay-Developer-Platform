@@ -53,7 +53,8 @@ Cada miembro tiene un rol en cada organización.
 | **Miembro** | Un colaborador | Ver el panel, y solo las acciones que le concedas a continuación |
 
 Solo el propietario puede eliminar una organización, y solo mientras pertenezca a otra: siempre
-conservas al menos una. Eliminar una organización elimina también a sus miembros.
+conservas al menos una. Eliminar una organización elimina también a sus miembros, revoca todas las claves de API creadas
+para ella y desvincula sus servidores de Discord.
 
 ## Permisos [#permissions]
 
@@ -104,8 +105,11 @@ En la tabla **Miembros**, elige **Editar** en un miembro para cambiar su rol o s
 **Quitar** para sacarlo de la organización. Un miembro quitado pierde el acceso de inmediato. Los propietarios y
 administradores pueden editar y quitar a cualquiera menos al propietario.
 
-Quitar a un miembro no revoca las claves de API que creó, y cada persona ve solo sus propias claves
-en **Desarrolladores > Claves de API**. Pide al miembro que revoque sus claves antes de quitarlo.
+Quitar a un miembro también revoca las claves de API que creó para la organización y desvincula los servidores de
+Discord que vinculó a ella, así que todo lo que funciona con esas claves deja de funcionar de inmediato. Cada persona ve
+solo sus propias claves en **Desarrolladores > Claves de API**: pasa a una clave tuya cualquier integración que use la
+clave de un miembro antes de quitarlo. Si alguna de sus claves no se puede revocar, el miembro se queda y el panel avisa
+que no se pudo quitar: inténtalo de nuevo.
 
 ## Planes y límites [#plans-and-limits]
 

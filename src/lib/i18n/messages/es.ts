@@ -2247,7 +2247,7 @@ export default {
       memberUpdateError: "No se pudo actualizar el miembro.",
       adminAllNote: "Los admins pueden hacer todo en la organización.",
       removeMemberTitle: "Quitar miembro",
-      removeMemberBody: "¿Quitar a {name} de {org}? Perderá el acceso de inmediato.",
+      removeMemberBody: "¿Quitar a {name} de {org}? Perderá el acceso de inmediato: las claves de API que creó para esta organización dejan de funcionar y se desvinculan los servidores de Discord que vinculó.",
       removeMemberConfirm: "Quitar",
       join: "Unirme",
       joined: "Te uniste a la organización",
