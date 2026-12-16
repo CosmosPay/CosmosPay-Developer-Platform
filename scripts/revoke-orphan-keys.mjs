@@ -57,7 +57,14 @@ try {
   for (const item of consumers) {
     const username = item?.value?.username;
     if (typeof username !== "string" || !username.startsWith(KEY_PREFIX) || username.startsWith(CS_CONSUMER_PREFIX)) continue;
-    const credentials = (await admin("GET", `/consumers/${encodeURIComponent(username)}/credentials`))?.list ?? [];
+    // A consumer with no keys answers 404 ("Key not found") here: nothing to check.
+    const credentials = await admin("GET", `/consumers/${encodeURIComponent(username)}/credentials`).then(
+      (body) => body?.list ?? [],
+      (err) => {
+        if (err.status === 404) return [];
+        throw err;
+      },
+    );
     const keys = [];
     for (const credential of credentials) {
       const id = credential?.value?.id;
