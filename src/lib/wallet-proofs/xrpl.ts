@@ -4,8 +4,8 @@
    (0xED ++ 32 bytes) sign the message itself. The account is the key's when its classic address
    is base58check(0x00 ++ RIPEMD-160(SHA-256(public key))) in the ledger's alphabet. A regular key
    or a multisigning list proves nothing here: only the master key of the address. Server-only, pure. */
-import { ed25519 } from "@noble/curves/ed25519";
-import { secp256k1 } from "@noble/curves/secp256k1";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { sha256, sha512 } from "@noble/hashes/sha2.js";
 import { ripemd160 } from "@noble/hashes/legacy.js";
 import { base58xrp } from "@scure/base";
@@ -36,7 +36,7 @@ export function verifyXrpl(address: string, message: string, publicKeyHex: strin
     if (key[0] !== 0x02 && key[0] !== 0x03) return false;
     const digest = sha512(body).slice(0, 32);
     // rippled requires canonical (low-S) signatures; the keypairs library makes only those.
-    return secp256k1.verify(secp256k1.Signature.fromDER(sig), digest, key, { prehash: false, lowS: true });
+    return secp256k1.verify(sig, digest, key, { prehash: false, lowS: true, format: "der" });
   } catch {
     return false;
   }

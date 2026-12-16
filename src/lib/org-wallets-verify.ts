@@ -18,7 +18,7 @@
    ProofNetworkError (src/lib/wallet-proofs/rpc.ts). */
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { Keypair } from "@stellar/stellar-sdk";
-import { secp256k1 } from "@noble/curves/secp256k1";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import type { NetworkId } from "@/lib/chains";
 import { PROOF_MAX_SKEW_MS, WALLET_PROVIDERS, walletProofMessage, type WalletChallenge, type WalletProvider } from "@/lib/org-wallets";
@@ -95,8 +95,8 @@ export function recoverEvmSigner(message: string, signature: string): string | n
   const text = new TextEncoder().encode(message);
   const digest = keccak_256(new Uint8Array([...new TextEncoder().encode(`\x19Ethereum Signed Message:\n${text.length}`), ...text]));
   try {
-    const point = secp256k1.Signature.fromCompact(sig.slice(0, 64)).addRecoveryBit(recovery).recoverPublicKey(digest);
-    const uncompressed = point.toRawBytes(false);
+    const point = secp256k1.Signature.fromBytes(sig.slice(0, 64), "compact").addRecoveryBit(recovery).recoverPublicKey(digest);
+    const uncompressed = point.toBytes(false);
     return `0x${Buffer.from(keccak_256(uncompressed.slice(1)).slice(-20)).toString("hex")}`;
   } catch {
     return null;
