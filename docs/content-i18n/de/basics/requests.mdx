@@ -41,7 +41,7 @@ erhält `403 insufficient_scope`, und die Meldung nennt den fehlenden Scope. Sie
   für KYC) nehmen `multipart/form-data` und sagen das in der Referenz.
 - **Beträge sind Dezimal-Strings** in den Einheiten des Assets, etwa `"25.5"`, sowohl in Anfragen als auch in
   Antworten. Senden Sie sie als Strings, um jede Dezimalstelle zu erhalten. Einige Routen nehmen stattdessen ganzzahlige kleinste Einheiten
-  (Angebote des Fiat-Partners und Einzahlungen in Yield-Vaults); ihre Felder sagen das.
+  (Angebote des Fiat-Partners<WhenLive product="yieldVaults"> und Einzahlungen in Yield-Vaults</WhenLive>); ihre Felder sagen das.
 - **Zeitstempel sind ISO-8601-Strings in UTC**, etwa `"2026-06-21T12:34:56.000Z"`. Query-Filter,
   die ein Datum nehmen (`createdFrom`), nehmen dasselbe Format.
 - **IDs sind opake Strings.** Speichern Sie sie, wie sie kommen, und parsen Sie sie nie.
@@ -181,9 +181,9 @@ Diese Erstellungen nehmen einen `Idempotency-Key`:
 | `POST /v1/liquidity-pools/deposit`, `POST /v1/liquidity-pools/withdraw` | Eine Liquiditätsoperation |
 | `POST /v1/usdt0/transfers` | Eine USDT0-Überweisung |
 | `POST /v1/zk-payments` | Eine private Zahlung |
-| `POST /v1/protected-payments` | Eine geschützte Zahlung |
+| <WhenLive product="protectedPayments">`POST /v1/protected-payments`</WhenLive> | Eine geschützte Zahlung |
 | `POST /v1/checkout/sessions` | Eine Checkout-Sitzung |
-| `POST /v1/local-payments/ramps` | Eine Ramp für lokale Zahlungen |
+| <WhenLive product="localPayments">`POST /v1/local-payments/ramps`</WhenLive> | Eine Ramp für lokale Zahlungen |
 
 Zahlungsabsichten verwenden ihr `memo` auf dieselbe Weise: Eine Wiederholung mit demselben `memo` und denselben Konditionen
 liefert die gespeicherte Absicht, andere Konditionen ergeben `409 idempotency_conflict`. Lassen Sie `memo` weg,

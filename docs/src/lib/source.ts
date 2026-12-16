@@ -1,19 +1,48 @@
-import { docs } from 'collections/server';
-import { loader } from 'fumadocs-core/source';
-import { openapiPlugin } from 'fumadocs-openapi/server';
+import { defineDocs } from 'fumadocs-mdx/macro';
+import { loader, type LoaderPlugin } from 'fumadocs-core/source';
+import { metaSchema, pageSchema } from 'fumadocs-core/source/schema';
+import { openapi } from '@/lib/openapi';
+import { isHiddenPage } from '@/lib/products';
 import { docsContentRoute, docsImageRoute, docsOrigin, docsRoute } from '@/lib/shared';
 import { DEFAULT_DOCS_LANGUAGE, DOCS_LANGUAGES, type DocsLanguage, i18n, isDocsLanguage } from '@/lib/i18n-config';
 
+// The pages under content/docs. Their content (body, toc) loads when a page renders:
+// `await page.data.load()`; the frontmatter is there before it.
+const docs = defineDocs({
+  dir: 'content/docs',
+  docs: {
+    // metaDescription: the search-result description, for a page whose `description` (the intro
+    // under its title) runs longer or shorter than a result shows; src/lib/seo.ts prefers it. It
+    // has description's own type: an optional string.
+    schema: pageSchema.extend({ metaDescription: pageSchema.shape.description }),
+  },
+  meta: {
+    schema: metaSchema,
+  },
+});
+
+/** Drops the pages of products that are not live in production (lib/products.ts), in every
+ *  language, before the page tree, the search and the export see them. */
+function liveProductsOnly(): LoaderPlugin {
+  return {
+    name: 'cosmos:live-products',
+    transformStorage({ storage }) {
+      for (const file of storage.getFiles()) {
+        if (isHiddenPage(file)) storage.delete(file);
+      }
+    },
+  };
+}
+
 // See https://fumadocs.dev/docs/headless/source-api for more info
-export const source = loader({
+export const source = loader(docs.toFumadocsSource(), {
   baseUrl: docsRoute,
   // URL-based localization: en stays at the root, other locales under /<lang>/ (see
   // lib/i18n-config.ts). Pages without a translation fall back to English.
   i18n,
-  source: docs.toFumadocsSource(),
   // Adds HTTP method badges to API pages in the sidebar (reads the `_openapi` frontmatter
   // that scripts/generate-api.mjs bakes into each generated tag page).
-  plugins: [openapiPlugin()],
+  plugins: [openapi.loaderPlugin(), liveProductsOnly()],
 });
 
 export type DocsPage = (typeof source)['$inferPage'];

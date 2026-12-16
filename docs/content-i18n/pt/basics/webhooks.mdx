@@ -85,6 +85,8 @@ armazenado quando o evento foi enviado.
 | `CHECKOUT_SESSION_COMPLETED` | O pagamento da sessão é liquidado. Pode vir depois de `CHECKOUT_SESSION_EXPIRED` quando um pagamento chega tarde |
 | `CHECKOUT_SESSION_EXPIRED` | A sessão alcança `expiresAt` sem pagamento |
 
+<WhenLive product="protectedPayments">
+
 ### Pagamentos protegidos [#protected-payments]
 
 | Evento | Enviado quando |
@@ -99,6 +101,8 @@ armazenado quando o evento foi enviado.
 | `PROTECTED_PAYMENT_DEADLINE_PASSED` | O prazo de entrega passa em um pagamento não liberado. Enviado uma vez; o status não muda |
 | `PROTECTED_PAYMENT_EXPIRED` | Ele não foi financiado antes de a janela de financiamento fechar |
 | `PROTECTED_PAYMENT_CANCELLED` | Ele é cancelado |
+
+</WhenLive>
 
 ### Pagamentos privados [#private-payments]
 

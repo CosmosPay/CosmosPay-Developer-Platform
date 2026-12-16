@@ -124,7 +124,7 @@ largest, `api/kyc/`, was 469 KB when the budget was set). What keeps them there:
   `tests/unit/docsOpenapiPrune.test.ts`), not the whole API.
 - **`src/components/api-page.tsx` swaps parts of fumadocs-openapi's UI** through its own extension
   points (`components`, `content.render*`), each in `src/components/api/`:
-  - `schema-ui.tsx` is fumadocs-openapi 12.5.6's schema UI with the property's copy-link button
+  - `schema-ui.tsx` is fumadocs-openapi's schema UI (12.5.6, checked against 13.0.0) with the property's copy-link button
     and the breadcrumbs' hidden measuring copy rendered after hydration, and short classes for the
     property rows (`.api-prop`... in `src/app/global.css`). Compare it with upstream's
     `packages/shared-api` schema client when upgrading fumadocs-openapi.

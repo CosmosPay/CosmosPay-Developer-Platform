@@ -5,7 +5,7 @@ description: Charge customers in local money with a QR that settles to your wall
 
 Your customers pay in pesos and other local currencies; you receive a token in your own EVM account.
 A **charge** (a payment request) is an amount in local money shown as a QR and a payment page. The
-payer pays it by bank transfer or with a local payment method, and the token is delivered straight
+payer pays it <WhenLive product="bankTransfers">by bank transfer or </WhenLive>with a local payment method, and the token is delivered straight
 to the account you named. Cosmos Pay never holds the funds.
 
 The same P2P market also lets a person **buy** a token with local money or **sell** one for it,
@@ -91,8 +91,7 @@ The charge is created when at least one payment method accepts its terms; otherw
 
 - `url`, the payer's page (`https://payments.cosmospay.lat/fiat/{id}`), and `qr`, a PNG data URL of it.
   Show either one.
-- `methods`, how it can be paid, in the order the page offers them: `transfer` (a bank transfer)
-  and `p2p` (other local methods).
+- `methods`, how it can be paid, in the order the page offers them: <WhenLive product="bankTransfers">`transfer` (a bank transfer) and </WhenLive>`p2p` (other local methods).
 - `estimatedAmountOut`, about how much of the token the amount buys at the market price. The payer is
   quoted the firm figure, fees included, before paying.
 
@@ -120,8 +119,8 @@ To stop new payments, call `POST /v1/onramp/p2p/payment-requests/{id}/cancel`. A
 
 The payer opens the page, picks how to pay, and never needs an account with you.
 
-- **Bank transfer** (`transfer`, ARS). The payer types their CUIT/CUIL or DNI and gets an alias, a
-  CVU and the exact amount to send from an account in their own name. Details below.
+- <WhenLive product="bankTransfers">**Bank transfer** (`transfer`, ARS). The payer types their CUIT/CUIL or DNI and gets an alias, a
+  CVU and the exact amount to send from an account in their own name. Details below.</WhenLive>
 - **Another local method** (`p2p`). The page opens the marketplace's hosted window in a new tab, where
   the payer verifies their identity and pays a P2P seller, who delivers the token to your address.
 - **A transfer to a verified person, inside the page.** When the charge's `p2pDirect` is `true` (ARS
@@ -131,6 +130,8 @@ The payer opens the page, picks how to pay, and never needs an account with you.
   If the order is canceled, the charge opens again; if it is disputed, it stays `processing`; if
   nobody answers within a day of its due time, it opens again. A payer has at most two payments in
   progress.
+
+<WhenLive product="bankTransfers">
 
 ## Accept bank transfers
 
@@ -175,6 +176,8 @@ and all of it is converted. A deposit that matches nothing (another document, a 
 converted, and Cosmos Pay returns it. The charge reads `processing` from the deposit until the token
 is delivered, then `paid` with `paidMethod: "transfer"`.
 
+</WhenLive>
+
 ## Buy and sell with P2P sessions
 
 A **session** is one purchase or sale in the marketplace's hosted window. Both sides take the same
@@ -198,14 +201,14 @@ order: `currency`, `paymentMethod` (from the market), `chainId`, `token`, `amoun
 | Status and `code` | When |
 | --- | --- |
 | `400 validation_failed` | The order or charge does not fit the market (currency, method, chain, token, decimals or minimum), with the reason. |
-| `400 invalid_tax_id` | The CUIT/CUIL does not verify, or does not fit the account type. |
-| `403 account_required` | The shared public key cannot hold a bank transfer account. |
+| <WhenLive product="bankTransfers">`400 invalid_tax_id`</WhenLive> | The CUIT/CUIL does not verify, or does not fit the account type. |
+| <WhenLive product="bankTransfers">`403 account_required`</WhenLive> | The shared public key cannot hold a bank transfer account. |
 | `404 not_found` | The record is not yours, is on the other network, or is the other side. |
 | `409 request_closed` | The charge is not `open`. |
-| `409 account_exists` | A bank transfer account exists and is not rejected. |
+| <WhenLive product="bankTransfers">`409 account_exists`</WhenLive> | A bank transfer account exists and is not rejected. |
 | `429 rate_limited` | A budget below was exceeded; wait for `Retry-After`. |
 | `503 misconfigured` | Firm quotes are not available on this deployment. The market and sessions still work. |
-| `503 transfer_unavailable` | Bank transfer accounts cannot be opened right now. |
+| <WhenLive product="bankTransfers">`503 transfer_unavailable`</WhenLive> | Bank transfer accounts cannot be opened right now. |
 
 ## Limits
 
@@ -214,7 +217,7 @@ order: `currency`, `paymentMethod` (from the market), `chainId`, `token`, `amoun
 | Charges created | 20 a minute |
 | Quotes | 30 a minute per side |
 | Sessions | 20 a minute per side |
-| Bank transfer account | 5 requests a minute |
+| <WhenLive product="bankTransfers">Bank transfer account</WhenLive> | 5 requests a minute |
 | Token pages | `take` up to 200; record lists up to 100 |
 
 ## Next steps

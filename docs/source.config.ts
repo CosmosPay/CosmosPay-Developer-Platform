@@ -1,26 +1,12 @@
-import { defineConfig, defineDocs } from 'fumadocs-mdx/config';
-import { metaSchema, pageSchema } from 'fumadocs-core/source/schema';
+import { defineConfig } from 'fumadocs-mdx/config';
+import { remarkLiveProducts } from '@/lib/remark-live-products';
 
-// You can customize Zod schemas for frontmatter and `meta.json` here
-// see https://fumadocs.dev/docs/mdx/collections
-export const docs = defineDocs({
-  dir: 'content/docs',
-  docs: {
-    // metaDescription: the search-result description, for a page whose `description` (the intro
-    // under its title) runs longer or shorter than a result shows; src/lib/seo.ts prefers it. It
-    // has description's own type: an optional string.
-    schema: pageSchema.extend({ metaDescription: pageSchema.shape.description }),
-    postprocess: {
-      includeProcessedMarkdown: true,
-    },
-  },
-  meta: {
-    schema: metaSchema,
-  },
-});
-
+// Global MDX options only. The docs collection is defined where it is used, with the macro API
+// of fumadocs-mdx 16 (`defineDocs` from 'fumadocs-mdx/macro' in src/lib/source.ts).
 export default defineConfig({
   mdxOptions: {
-    // MDX options
+    // Ahead of Fumadocs' structure plugin (search), its table of contents and the processed
+    // Markdown (llms), so what a product that is not live holds reaches none of them.
+    remarkPlugins: [remarkLiveProducts],
   },
 });

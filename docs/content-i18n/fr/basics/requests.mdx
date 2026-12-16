@@ -41,7 +41,7 @@ reçoit `403 insufficient_scope`, et le message nomme la portée manquante. Voir
   d'identité pour le KYC) acceptent `multipart/form-data` et l'indiquent dans la référence.
 - **Les montants sont des chaînes décimales** dans les unités de l'actif, comme `"25.5"`, aussi bien dans les requêtes que dans les
   réponses. Envoyez-les sous forme de chaînes pour conserver toutes les décimales. Quelques routes acceptent à la place des unités mineures
-  entières (cotations du partenaire fiat et dépôts dans les vaults de rendement) ; leurs champs le précisent.
+  entières (cotations du partenaire fiat<WhenLive product="yieldVaults"> et dépôts dans les vaults de rendement</WhenLive>) ; leurs champs le précisent.
 - **Les horodatages sont des chaînes ISO 8601 en UTC**, comme `"2026-06-21T12:34:56.000Z"`. Les filtres de requête
   qui acceptent une date (`createdFrom`) utilisent le même format.
 - **Les identifiants sont des chaînes opaques.** Stockez-les tels quels et ne les analysez jamais.
@@ -182,9 +182,9 @@ Ces créations acceptent un `Idempotency-Key` :
 | `POST /v1/liquidity-pools/deposit`, `POST /v1/liquidity-pools/withdraw` | Une opération de liquidité |
 | `POST /v1/usdt0/transfers` | Un transfert USDT0 |
 | `POST /v1/zk-payments` | Un paiement privé |
-| `POST /v1/protected-payments` | Un paiement protégé |
+| <WhenLive product="protectedPayments">`POST /v1/protected-payments`</WhenLive> | Un paiement protégé |
 | `POST /v1/checkout/sessions` | Une session de checkout |
-| `POST /v1/local-payments/ramps` | Un ramp de paiements locaux |
+| <WhenLive product="localPayments">`POST /v1/local-payments/ramps`</WhenLive> | Un ramp de paiements locaux |
 
 Les intentions de paiement utilisent leur `memo` de la même façon : une nouvelle tentative avec le même `memo` et les mêmes conditions
 renvoie l'intention stockée, et d'autres conditions répondent `409 idempotency_conflict`. Lorsque vous omettez `memo`,

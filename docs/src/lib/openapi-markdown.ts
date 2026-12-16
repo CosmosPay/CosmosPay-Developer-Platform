@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { slug } from 'github-slugger';
+import { isHiddenRoute } from '@/lib/products';
 
 // The API reference pages are generated per OpenAPI tag (scripts/generate-api.mjs) and render
 // the spec client-side through <OpenAPIPage>, so their MDX body is only a generated comment.
@@ -72,13 +74,48 @@ const PARAMETER_GROUPS: [string, string][] = [
   ['header', 'Headers'],
 ];
 
+let cachedFull: OpenAPIDocument | undefined;
 let cached: OpenAPIDocument | undefined;
 
-/** docs/openapi.json, the spec the API reference renders (`next build` runs in docs/, as
+/** docs/openapi.json as committed: the server's whole spec (`next build` runs in docs/, as
  *  `createOpenAPI({ input: ['./openapi.json'] })` in lib/openapi.ts assumes too). */
+function readFullOpenAPIDocument(): OpenAPIDocument {
+  cachedFull ??= JSON.parse(fs.readFileSync(path.join(process.cwd(), 'openapi.json'), 'utf8')) as OpenAPIDocument;
+  return cachedFull;
+}
+
+function tagsOf(paths: OpenAPIDocument['paths']): Set<string> {
+  return new Set(Object.values(paths).flatMap((item) => Object.values(item).flatMap((op) => op.tags ?? [])));
+}
+
+/** The spec the docs publish: docs/openapi.json without the routes of products that are not
+ *  live in production (lib/products.ts), and without the tags only those routes used. Its
+ *  schemas stay whole. */
 export function readOpenAPIDocument(): OpenAPIDocument {
-  cached ??= JSON.parse(fs.readFileSync(path.join(process.cwd(), 'openapi.json'), 'utf8')) as OpenAPIDocument;
+  if (cached) return cached;
+  const full = readFullOpenAPIDocument();
+  const paths = Object.fromEntries(Object.entries(full.paths).filter(([route]) => !isHiddenRoute(route)));
+  const before = tagsOf(full.paths);
+  const after = tagsOf(paths);
+  const tags = full.tags?.filter((tag) => after.has(tag.name) || !before.has(tag.name));
+  cached = { ...full, paths, ...(tags ? { tags } : {}) };
   return cached;
+}
+
+/** The anchors (`#get-bank-transfer-instructions-...`) of the operations of products that are
+ *  not live. A generated API page names each of its operations in its table of contents and
+ *  its search data by its summary's slug; a page that lists one beside live operations drops
+ *  them (the docs page and the search route). */
+export function hiddenOperationAnchors(): Set<string> {
+  const anchors = new Set<string>();
+  for (const [route, item] of Object.entries(readFullOpenAPIDocument().paths)) {
+    if (!isHiddenRoute(route)) continue;
+    for (const method of METHODS) {
+      const summary = item[method]?.summary;
+      if (summary) anchors.add(slug(summary));
+    }
+  }
+  return anchors;
 }
 
 function refName(ref: string): string {
