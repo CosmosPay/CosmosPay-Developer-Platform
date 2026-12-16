@@ -2,6 +2,11 @@
 
 All notable changes to the Cosmos Pay Developer Platform are documented here.
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by [git-cliff](https://git-cliff.org).
+## [0.42.0] - 2026-12-16
+
+### Features
+- Show whether the app's logo is in the sign-in email (21d9b38)
+
 ## [0.41.1] - 2026-12-16
 
 ### Bug Fixes
