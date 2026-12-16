@@ -995,7 +995,7 @@ export function AdminWalletAppsView() {
             <td className="cust" title={(app.allowedOrigins || []).join("\n")}>
               {(app.allowedOrigins || [])[0] || "-"}{(app.allowedOrigins || []).length > 1 && <span className="wa-more"> {fmt(w.originsMore, { n: app.allowedOrigins.length - 1 })}</span>}
             </td>
-            <td><ChainChips chains={chainsOf(app)} /></td>
+            <td><ChainChips chains={chainsOf(app)} max={6} /></td>
             <td><MethodChips w={w} methods={app.methods} /></td>
             <td>{reviewPill(app)}</td>
             <td className="cust">{fmtDateTime(app.updatedAt)}</td>
