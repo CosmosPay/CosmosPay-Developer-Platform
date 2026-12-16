@@ -51,7 +51,9 @@ export const PATCH: APIRoute = async (ctx) => {
    them (src/lib/member-access.ts): their keys live on their own gateway consumer and kept calling
    the Payments API as the organization after the membership row was gone. Fail closed: when any
    of it cannot be revoked the member stays, so the removal can be asked again. A second pass after
-   the row is deleted catches a key minted while the first one ran. */
+   the row is deleted catches a key minted while the first one ran, and the routes that mint a key
+   or a Discord link read the membership again afterwards and revoke what a former member got
+   (keepIfMember in src/lib/member-access-server.ts), so a key minted after this pass goes too. */
 export const DELETE: APIRoute = async (ctx) => {
   const session = await requestSession(ctx.request.headers);
   if (!session) return jsonUnauthorized("Session required");

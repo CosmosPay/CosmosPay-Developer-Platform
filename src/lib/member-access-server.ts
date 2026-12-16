@@ -4,6 +4,7 @@ import { discordConfig } from "@/lib/discord-env";
 import { storedDiscordLinks, type StoredDiscordLink } from "@/lib/discord-links-store";
 import { unlinkDiscordServer } from "@/lib/discord-unlink";
 import { revokeOrgAccess, type RevokeOutcome } from "@/lib/member-access";
+import { getMembership } from "@/lib/organizations";
 import { apiKeyPresence, deleteApiKey, keyPrefix, listUserApiKeysOrNull } from "@/utils/apisix";
 
 const withPrefix = (id: string) => (id.startsWith(keyPrefix) ? id : `${keyPrefix}${id}`);
@@ -48,4 +49,23 @@ export async function revokeMembersAccess(orgId: string, userIds: readonly strin
     );
   }
   return outcome;
+}
+
+/** What `keepIfMember` found: still a member, removed (the key revoked), or unreadable (revoked too). */
+export type MintCheck = "member" | "removed" | "unknown";
+
+/**
+ * Called by a route right after it minted `keyId` for `orgId` on `userId`'s consumer. A removal
+ * that ran while the key was being minted may have listed this member's keys before it existed
+ * and deleted the membership after: the key would outlive the member. So the membership is read
+ * again, and when it is gone, or cannot be read, the key is revoked. Fails closed.
+ */
+export async function keepIfMember(orgId: string, userId: string, keyId: string): Promise<MintCheck> {
+  const membership = await getMembership(orgId, userId).catch(() => undefined);
+  if (membership) return "member";
+  const revoked =
+    (await deleteApiKey(keyId, userId).catch(() => null)) ||
+    (await apiKeyPresence(keyId, userId).catch(() => "unknown")) === "absent";
+  if (!revoked) console.error(`[members] org ${orgId}: key ${keyId} was minted for a former member and could not be revoked`);
+  return membership === null ? "removed" : "unknown";
 }
