@@ -24,6 +24,7 @@ import {
 import { mockStore } from "@/lib/mock/store";
 import { ApiStatus, jsonError } from "@/lib/http";
 import { MOCK_ORG_SEEDS } from "@/lib/mock/shared";
+import { tronAddress } from "@/lib/mock/fixtures";
 import {
   WALLET_APP_CHAINS,
   WALLET_APP_MAX_PER_ORG,
@@ -32,6 +33,7 @@ import {
   WALLET_APP_REVIEW_NOTE_MIN,
   WALLET_APP_REVIEW_REQUEST_MAX,
   WALLET_APP_REVIEW_REQUEST_MIN,
+  chainsProblem,
   isOauthMethod,
   originProblem,
 } from "@/schemas/wallet-apps";
@@ -126,7 +128,7 @@ function seed(org: string): OrgApps {
     allowedOrigins: ["https://rewards.acme.example", "http://localhost:5173"],
     returnUrls: ["https://rewards.acme.example/auth/done"],
     methods: ["google", "github", "email"],
-    chains: ["solana", "stellar"],
+    chains: ["stellar", "solana", "base", "tron"],
     status: "active",
     review: null,
     jwksUrl: `${JWKS_BASE}${rewardsId}`,
@@ -172,10 +174,13 @@ function seed(org: string): OrgApps {
     name,
     avatar: null,
     method,
-    // Every other person also holds a Solana wallet; Diego's Monad one is on a chain the app does not offer, so it is never listed.
+    // Every other person also holds a Solana wallet, Bruno signs in with a Base wallet and Carla
+    // with a Tron one; Diego's Monad one is on a chain the app does not offer, so it is never listed.
     wallets: [
       { chain: "stellar", address: `GA${hex(54, s + 20 + i).toUpperCase().replace(/[0189]/g, "Q")}` },
       ...(i % 2 === 0 ? [{ chain: "solana", address: solanaAddress(s + 30 + i) }] : []),
+      ...(i === 1 ? [{ chain: "base", address: `0x${hex(40, s + 50 + i)}` }] : []),
+      ...(i === 2 ? [{ chain: "tron", address: tronAddress(`wallet-app:${org}:${i}`) }] : []),
       ...(i === 3 ? [{ chain: "monad", address: `0x${hex(40, s + 40 + i)}` }] : []),
     ],
     createdAt: new Date(now - (daysAgo + 3) * day).toISOString(),
@@ -228,7 +233,7 @@ const findApp = (req: MockRequest): { o: OrgApps; app: StoredApp } | null => {
   return app ? { o, app } : null;
 };
 
-function problems(body: Record<string, unknown>): string | null {
+function problems(body: Record<string, unknown>, mode: string): string | null {
   const origins = body.allowedOrigins;
   if (origins !== undefined) {
     if (!Array.isArray(origins) || !origins.length) return "allowedOrigins must name at least one origin";
@@ -241,12 +246,12 @@ function problems(body: Record<string, unknown>): string | null {
   if (methods !== undefined && (!Array.isArray(methods) || !methods.length || methods.some((m) => !(WALLET_APP_METHODS as readonly string[]).includes(String(m))))) {
     return "methods must be some of google, github, email, x, discord";
   }
+  // A shared app's users sign in with the Cosmos Pay Wallet, which holds keys on the four chains only.
   const chains = body.chains;
-  if (
-    chains !== undefined &&
-    (!Array.isArray(chains) || !chains.length || new Set(chains).size !== chains.length || chains.some((c) => !(WALLET_APP_CHAINS as readonly string[]).includes(String(c))))
-  ) {
-    return "chains must be some of stellar, solana, monad, arc, each once";
+  if (chains !== undefined) {
+    if (!Array.isArray(chains)) return "chains must be a list";
+    const problem = chainsProblem(mode, chains.map(String));
+    if (problem) return problem;
   }
   return null;
 }
@@ -264,7 +269,7 @@ function memCreate(req: MockRequest): Response {
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (!name) return badRequest("name is required");
   if (body.mode !== "isolated" && body.mode !== "shared") return badRequest("mode must be isolated or shared");
-  const problem = problems(body);
+  const problem = problems(body, body.mode);
   if (problem) return badRequest(problem);
   const request = typeof body.reviewRequest === "string" ? body.reviewRequest.trim() : "";
   if (body.mode === "shared" && (request.length < WALLET_APP_REVIEW_REQUEST_MIN || request.length > WALLET_APP_REVIEW_REQUEST_MAX)) {
@@ -308,12 +313,12 @@ function memUpdate(req: MockRequest): Response {
   if (!req.org) return badRequest("An organization is required");
   const body = req.body ?? {};
   if (body.mode !== undefined) return badRequest("mode is fixed at creation");
-  const problem = problems(body);
-  if (problem) return badRequest(problem);
   const o = orgApps(req.org);
   const i = o.apps.findIndex((a) => a.id === req.params.id);
   if (i < 0) return notFound("Wallet app not found");
   const cur = o.apps[i];
+  const problem = problems(body, cur.mode);
+  if (problem) return badRequest(problem);
   // What was approved is what people see: a changed name, logo or origins asks again.
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
   const seen =

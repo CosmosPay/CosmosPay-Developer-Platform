@@ -142,7 +142,7 @@ export function WalletAppsView({ canCreate = true, canEdit = true, canDelete = t
                   </span>
                 </td>
                 <td className="cust">{w.modes[a.mode]}</td>
-                <td><ChainChips chains={chainsOf(a)} /></td>
+                <td><ChainChips chains={chainsOf(a)} max={6} /></td>
                 <td><MethodChips w={w} methods={a.methods} /></td>
                 <td className="cust" title={(a.allowedOrigins || []).join("\n")}>
                   {(a.allowedOrigins || [])[0]}{(a.allowedOrigins || []).length > 1 && <span className="wa-more"> {fmt(w.originsMore, { n: a.allowedOrigins.length - 1 })}</span>}
