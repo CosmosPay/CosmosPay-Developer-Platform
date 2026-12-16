@@ -2,6 +2,11 @@
 
 All notable changes to the Cosmos Pay Developer Platform are documented here.
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by [git-cliff](https://git-cliff.org).
+## [0.40.4] - 2026-12-16
+
+### Bug Fixes
+- Keys:orphans skips a consumer with no keys (4ef23fa)
+
 ## [0.40.3] - 2026-12-16
 
 ### Bug Fixes
