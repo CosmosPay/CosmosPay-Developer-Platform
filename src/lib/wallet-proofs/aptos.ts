@@ -5,7 +5,7 @@
    Ed25519: SHA3-256(key ++ 0x00); single-key: SHA3-256(bcs(AnyPublicKey::Ed25519) ++ 0x02)). An
    account not on chain yet has its address as its authentication key. Movement is an Aptos-VM
    network with the same standard. Server-only; the account read is a parameter. */
-import { ed25519 } from "@noble/curves/ed25519";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha3_256 } from "@noble/hashes/sha3.js";
 import { concat, fromHex, str, toHex, utf8 } from "@/lib/wallet-proofs/bytes";
 

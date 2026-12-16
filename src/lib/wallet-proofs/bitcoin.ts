@@ -11,7 +11,7 @@
    Each coin's magic and address versions are the ones its own node software uses. Bitcoin Cash
    keeps Bitcoin's magic and is addressed in CashAddr; a Zcash transparent address has two version
    bytes. Multisig (P2SH, P2WSH) and Zcash unified addresses cannot sign a simple message. */
-import { secp256k1, schnorr } from "@noble/curves/secp256k1";
+import { secp256k1, schnorr } from "@noble/curves/secp256k1.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { ripemd160 } from "@noble/hashes/legacy.js";
 import { base58check, bech32, bech32m } from "@scure/base";
@@ -153,12 +153,12 @@ export function verifyCompactSignature(coin: BitcoinFamily, address: string, mes
   const recovery = (header - 27) & 3;
   let point;
   try {
-    point = secp256k1.Signature.fromCompact(sig.slice(1)).addRecoveryBit(recovery).recoverPublicKey(messageDigest(coin, message));
+    point = secp256k1.Signature.fromBytes(sig.slice(1), "compact").addRecoveryBit(recovery).recoverPublicKey(messageDigest(coin, message));
   } catch {
     return false;
   }
   const compressed = header >= 31;
-  const pub = point.toRawBytes(compressed);
+  const pub = point.toBytes(compressed);
   const pkh = hash160(pub);
   const nestedHash = hash160(concat(Uint8Array.of(0x00, 0x14), pkh));
   const kindsFor = header < 31 ? ["p2pkh"] : header < 35 ? ["p2pkh", "p2sh", "p2wpkh"] : header < 39 ? ["p2sh"] : ["p2wpkh"];
@@ -215,7 +215,7 @@ export function verifyBip322Simple(address: string, message: string, signatureB6
       const tx = virtualTxs(message, scriptFor(decoded));
       const scriptCode = OutScript.encode({ type: "pkh", hash: pkh });
       const digest = tx.preimageWitnessV0(0, scriptCode, 0x01, 0n);
-      return secp256k1.verify(secp256k1.Signature.fromDER(sigWithType.slice(0, -1)), digest, pub, { prehash: false, lowS: false });
+      return secp256k1.verify(sigWithType.slice(0, -1), digest, pub, { prehash: false, lowS: false, format: "der" });
     }
     if (decoded.kind === "p2tr") {
       if (witness.length !== 1) return false;

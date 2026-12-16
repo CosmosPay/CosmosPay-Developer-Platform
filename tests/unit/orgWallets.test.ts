@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { Keypair } from "@stellar/stellar-sdk";
-import { secp256k1 } from "@noble/curves/secp256k1";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { readFileSync } from "node:fs";
 import { verify as starkVerify, Signature as StarkSignature } from "@scure/starknet";
@@ -11,6 +11,12 @@ import { decodeBase58, recoverEvmSigner, verifyOwnershipProof, verifyWalletProof
 import { ORG_PERMISSIONS } from "@/lib/org-permissions";
 import { PAYMENT_NETWORK_IDS, type NetworkId } from "@/lib/chains";
 import { connectWalletBodySchema, walletChallengeBodySchema } from "@/schemas/org-wallets";
+
+/** A personal_sign signature over a digest as an EVM wallet returns it: r, s, then v (27 or 28). */
+function evmSign(digest: Uint8Array, priv: Uint8Array): string {
+  const sig = secp256k1.sign(digest, priv, { prehash: false, format: "recovered" });
+  return `0x${Buffer.from(sig.slice(1)).toString("hex")}${(27 + sig[0]).toString(16)}`;
+}
 
 /* The organization's wallets: the challenge's message, its life, and the signature check on each
    network, against signatures made here and against published vectors (so the prefixes are the
@@ -95,12 +101,11 @@ test("base58 keeps leading zeros and refuses what is not base58", () => {
 });
 
 test("Monad (EVM): personal_sign recovers the signer, in any letter case", () => {
-  const priv = secp256k1.utils.randomPrivateKey();
+  const priv = secp256k1.utils.randomSecretKey();
   const address = `0x${Buffer.from(keccak_256(secp256k1.getPublicKey(priv, false).slice(1)).slice(-20)).toString("hex")}`;
   const text = new TextEncoder().encode(message);
   const digest = keccak_256(new Uint8Array([...new TextEncoder().encode(`\x19Ethereum Signed Message:\n${text.length}`), ...text]));
-  const s = secp256k1.sign(digest, priv);
-  const signature = `0x${Buffer.from(s.toCompactRawBytes()).toString("hex")}${(27 + s.recovery).toString(16)}`;
+  const signature = evmSign(digest, priv);
   assert.equal(recoverEvmSigner(message, signature), address);
   assert.equal(verifyWalletProof("monad", address.toUpperCase().replace("0X", "0x"), message, signature), true);
   assert.equal(verifyWalletProof("monad", "0x0000000000000000000000000000000000000001", message, signature), false);
@@ -204,12 +209,11 @@ test("every network proves its wallets with a signature; only addresses that can
 });
 
 test("an EVM signature proves the same key on every EVM network, and on no other", () => {
-  const priv = secp256k1.utils.randomPrivateKey();
+  const priv = secp256k1.utils.randomSecretKey();
   const address = `0x${Buffer.from(keccak_256(secp256k1.getPublicKey(priv, false).slice(1)).slice(-20)).toString("hex")}`;
   const text = new TextEncoder().encode(message);
   const digest = keccak_256(new Uint8Array([...new TextEncoder().encode(`\x19Ethereum Signed Message:\n${text.length}`), ...text]));
-  const s = secp256k1.sign(digest, priv);
-  const signature = `0x${Buffer.from(s.toCompactRawBytes()).toString("hex")}${(27 + s.recovery).toString(16)}`;
+  const signature = evmSign(digest, priv);
   assert.equal(verifyWalletProof("base", address, message, signature), true);
   assert.equal(verifyWalletProof("arb", address, message, signature), true);
   assert.equal(verifyWalletProof("arc", address, message, signature), true);
@@ -304,14 +308,13 @@ for (const c of CASES) {
    it, as a browser wallet would, on Monad, Arc and an EVM network of the route alike. */
 for (const chain of ["monad", "arc", "base"] as NetworkId[]) {
   test(`dispatcher: ${chain} (EVM) proves its address over the challenge, and nothing else`, async () => {
-    const priv = secp256k1.utils.randomPrivateKey();
+    const priv = secp256k1.utils.randomSecretKey();
     const address = `0x${Buffer.from(keccak_256(secp256k1.getPublicKey(priv, false).slice(1)).slice(-20)).toString("hex")}`;
     const challenge = challengeOf(chain, address);
     const text = new TextEncoder().encode(walletProofMessage({ ...challenge, address }));
     const digest = keccak_256(new Uint8Array([...new TextEncoder().encode(`Ethereum Signed Message:
 ${text.length}`), ...text]));
-    const s = secp256k1.sign(digest, priv);
-    const input = { provider: "evm" as const, signature: `0x${Buffer.from(s.toCompactRawBytes()).toString("hex")}${(27 + s.recovery).toString(16)}` };
+    const input = { provider: "evm" as const, signature: evmSign(digest, priv) };
     assert.equal(await verifyOwnershipProof(challenge, address, input, ctx), true);
     assert.match(walletProofMessage({ ...challenge, address }), new RegExp(`Network: ${chain === "arc" ? "Arc" : chain === "monad" ? "Monad" : "Base"}`));
     assert.equal(await verifyOwnershipProof({ ...challenge, nonce: "1".repeat(64) }, address, input, ctx), false, "another nonce");

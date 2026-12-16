@@ -41,7 +41,7 @@
     "@astrojs/react": "^7.1.2",
     "@cosmosapp/pay_sdk": "^2.6.0",
     "@lobstrco/signer-extension-api": "2.1.0",
-    "@noble/curves": "1.9.7",
+    "@noble/curves": "2.5.0",
     "@noble/hashes": "2.5.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",

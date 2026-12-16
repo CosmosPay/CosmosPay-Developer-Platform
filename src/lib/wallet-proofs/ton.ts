@@ -5,7 +5,7 @@
    TON address IS that hash), and the key must be the one in its data (wallets v1 to v5 keep it at
    one of three offsets). The payload is the challenge's nonce, the domain this dashboard's host,
    and the timestamp inside the challenge's life. Server-only. */
-import { ed25519 } from "@noble/curves/ed25519";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { Address, Cell, loadStateInit } from "@ton/core";
 import { concat, equalBytes, fromBase64, fromHex, str, utf8 } from "@/lib/wallet-proofs/bytes";
