@@ -41,8 +41,7 @@ recebe `403 insufficient_scope`, e a mensagem nomeia o escopo que falta. Veja [e
   referência.
 - **Os valores são strings decimais** nas unidades do ativo, como `"25.5"`, tanto nas requisições
   quanto nas respostas. Envie-os como strings para manter todas as casas decimais. Algumas rotas
-  aceitam, em vez disso, unidades menores inteiras (cotações do parceiro fiat e depósitos em vaults
-  de rendimento); os campos delas dizem isso.
+  aceitam, em vez disso, unidades menores inteiras (cotações do parceiro fiat<WhenLive product="yieldVaults"> e depósitos em vaults de rendimento</WhenLive>); os campos delas dizem isso.
 - **Os timestamps são strings ISO 8601 em UTC**, como `"2026-06-21T12:34:56.000Z"`. Os filtros de
   consulta que aceitam uma data (`createdFrom`) usam o mesmo formato.
 - **Os IDs são strings opacas.** Guarde-os como chegam e nunca os interprete.
@@ -186,9 +185,9 @@ Estas criações aceitam uma `Idempotency-Key`:
 | `POST /v1/liquidity-pools/deposit`, `POST /v1/liquidity-pools/withdraw` | Uma operação de liquidez |
 | `POST /v1/usdt0/transfers` | Uma transferência USDT0 |
 | `POST /v1/zk-payments` | Um pagamento privado |
-| `POST /v1/protected-payments` | Um pagamento protegido |
+| <WhenLive product="protectedPayments">`POST /v1/protected-payments`</WhenLive> | Um pagamento protegido |
 | `POST /v1/checkout/sessions` | Uma sessão de checkout |
-| `POST /v1/local-payments/ramps` | Uma rampa de pagamentos locais |
+| <WhenLive product="localPayments">`POST /v1/local-payments/ramps`</WhenLive> | Uma rampa de pagamentos locais |
 
 As intenções de pagamento usam o `memo` delas da mesma forma: uma repetição com o mesmo `memo` e os
 mesmos termos retorna a intenção armazenada, e outros termos respondem `409 idempotency_conflict`.

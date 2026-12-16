@@ -85,6 +85,8 @@ Senden des Ereignisses gespeichert war.
 | `CHECKOUT_SESSION_COMPLETED` | Die Zahlung der Sitzung abgewickelt wird. Kann auf `CHECKOUT_SESSION_EXPIRED` folgen, wenn eine Zahlung verspätet eintrifft |
 | `CHECKOUT_SESSION_EXPIRED` | Die Sitzung `expiresAt` unbezahlt erreicht |
 
+<WhenLive product="protectedPayments">
+
 ### Geschützte Zahlungen [#protected-payments]
 
 | Ereignis | Gesendet, wenn |
@@ -99,6 +101,8 @@ Senden des Ereignisses gespeichert war.
 | `PROTECTED_PAYMENT_DEADLINE_PASSED` | Die Lieferfrist bei einer nicht freigegebenen Zahlung verstreicht. Wird einmal gesendet; der Status ändert sich nicht |
 | `PROTECTED_PAYMENT_EXPIRED` | Sie nicht finanziert wurde, bevor ihr Finanzierungsfenster endete |
 | `PROTECTED_PAYMENT_CANCELLED` | Sie storniert wird |
+
+</WhenLive>
 
 ### Private Zahlungen [#private-payments]
 

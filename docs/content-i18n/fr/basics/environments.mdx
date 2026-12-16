@@ -56,7 +56,7 @@ lisent et écrivent les mêmes, et un point de terminaison webhook reçoit les �
 | Swaps sur Solana et Monad | Non disponible | Mainnet |
 | Swaps inter-chaînes | Cotations uniquement, aux prix du mainnet. En ouvrir un répond `400 network_unsupported` | Mainnet |
 | Pont USDT0 (`/v1/usdt0`) et pont USDC (`/v1/cctp`) | Non disponible : leurs routes répondent `available: false` | Mainnet |
-| Pools de liquidité, vaults de rendement, paiements privés et paiements protégés (tous sur Stellar) | Stellar testnet | Mainnet |
+| Pools de liquidité<WhenLive product="yieldVaults">, vaults de rendement</WhenLive><WhenLive product="protectedPayments">, paiements protégés</WhenLive> et paiements privés (tous sur Stellar) | Stellar testnet | Mainnet |
 | On-ramp et off-ramp fiat via le partenaire fiat | L'instance de développement du partenaire, sans argent réel | Production |
 
 Sur l'un ou l'autre niveau, Arc n'est disponible que là où le déploiement émet des adresses de dépôt Arc. Le catalogue

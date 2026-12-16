@@ -71,7 +71,7 @@ html > body[data-scroll-locked] {
     @apply font-mono text-xs text-fd-muted-foreground;
   }
   .api-desc {
-    @apply flex flex-col gap-2 text-fd-muted-foreground;
+    @apply flex flex-col gap-2 wrap-break-word text-fd-muted-foreground;
   }
 
   /* The responses of an operation (components/api/responses.tsx), one row per status: its

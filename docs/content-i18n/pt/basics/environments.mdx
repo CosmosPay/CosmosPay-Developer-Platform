@@ -57,7 +57,7 @@ campo `network` do registro em cada evento (`testnet` ou `public`) antes de agir
 | Swaps na Solana e na Monad | Não disponível | Mainnet |
 | Swaps entre redes | Somente cotações, a preços da mainnet. Abrir um responde `400 network_unsupported` | Mainnet |
 | Ponte USDT0 (`/v1/usdt0`) e ponte USDC (`/v1/cctp`) | Não disponível: as rotas respondem `available: false` | Mainnet |
-| Pools de liquidez, vaults de rendimento, pagamentos privados e pagamentos protegidos (todos na Stellar) | Stellar testnet | Mainnet |
+| Pools de liquidez<WhenLive product="yieldVaults">, vaults de rendimento</WhenLive><WhenLive product="protectedPayments">, pagamentos protegidos</WhenLive> e pagamentos privados (todos na Stellar) | Stellar testnet | Mainnet |
 | On-ramp e off-ramp fiat pelo parceiro fiat | A instância de desenvolvimento do parceiro, sem dinheiro real | Produção |
 
 Em qualquer nível, a Arc só está disponível onde a implantação emite endereços de depósito da Arc.

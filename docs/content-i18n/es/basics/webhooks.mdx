@@ -84,6 +84,8 @@ envió el evento.
 | `CHECKOUT_SESSION_COMPLETED` | El pago de la sesión se liquida. Puede seguir a `CHECKOUT_SESSION_EXPIRED` cuando un pago llega tarde |
 | `CHECKOUT_SESSION_EXPIRED` | La sesión llega a `expiresAt` sin pagar |
 
+<WhenLive product="protectedPayments">
+
 ### Pagos protegidos [#protected-payments]
 
 | Evento | Se envía cuando |
@@ -98,6 +100,8 @@ envió el evento.
 | `PROTECTED_PAYMENT_DEADLINE_PASSED` | Vence el plazo de entrega de un pago no liberado. Se envía una vez; el estado no cambia |
 | `PROTECTED_PAYMENT_EXPIRED` | No se fondeó antes de que se cerrara su ventana de fondeo |
 | `PROTECTED_PAYMENT_CANCELLED` | Se cancela |
+
+</WhenLive>
 
 ### Pagos privados [#private-payments]
 

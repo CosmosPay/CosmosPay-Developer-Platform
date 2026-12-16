@@ -94,7 +94,12 @@ function toPortableMarkdown(markdown: string): string {
       const description = attribute(attrs, 'description');
       return `- [${title}](${href})${description ? `: ${description}` : ''}`;
     })
-    .replace(/(\]\(|href=")(\/(?!\/)[^)"\s]*)/g, (_, lead: string, target: string) => `${lead}${absoluteDocsLink(target)}`);
+    .replace(/(\]\(|href=")(\/(?!\/)[^)"\s]*)/g, (_, lead: string, target: string) => `${lead}${absoluteDocsLink(target)}`)
+    .split(/(^```[^\n]*\n[\s\S]*?^```[ \t]*\r?$)/m)
+    // fumadocs-mdx 16 leaves the blank lines around a component it drops: one blank line
+    // between blocks, as the source has, except inside fenced code.
+    .map((part, i) => (i % 2 ? part : part.replace(/\n(?:[ \t]*\r?\n){2,}/g, '\n\n')))
+    .join('');
 }
 
 /** One page as Markdown: its title and canonical URL, its description, then its content. */

@@ -6,7 +6,7 @@ metaDescription: "Cobra en dinero local con un QR que se liquida en tu billetera
 
 Tus clientes pagan en pesos y otras monedas locales; tú recibes un token en tu propia cuenta EVM.
 Un **cobro** (una solicitud de pago) es un monto en dinero local que se muestra como un QR y una página de pago. El
-pagador lo paga por transferencia bancaria o con un medio de pago local, y el token se entrega directamente
+pagador lo paga <WhenLive product="bankTransfers">por transferencia bancaria o </WhenLive>con un medio de pago local, y el token se entrega directamente
 a la cuenta que indicaste. Cosmos Pay nunca retiene los fondos.
 
 El mismo mercado P2P también permite que una persona **compre** un token con dinero local o **venda** uno a cambio de él,
@@ -92,8 +92,7 @@ El cobro se crea cuando al menos un medio de pago acepta sus términos; si no, l
 
 - `url`, la página del pagador (`https://payments.cosmospay.lat/fiat/{id}`), y `qr`, un data URL PNG de ella.
   Muestra cualquiera de los dos.
-- `methods`, cómo se puede pagar, en el orden en que la página los ofrece: `transfer` (una transferencia bancaria)
-  y `p2p` (otros medios locales).
+- `methods`, cómo se puede pagar, en el orden en que la página los ofrece: <WhenLive product="bankTransfers">`transfer` (una transferencia bancaria) y </WhenLive>`p2p` (otros medios locales).
 - `estimatedAmountOut`, aproximadamente cuánto del token compra el monto al precio de mercado. Al pagador
   se le cotiza la cifra firme, con las comisiones incluidas, antes de pagar.
 
@@ -121,8 +120,8 @@ Para detener nuevos pagos, llama a `POST /v1/onramp/p2p/payment-requests/{id}/ca
 
 El pagador abre la página, elige cómo pagar y nunca necesita una cuenta contigo.
 
-- **Transferencia bancaria** (`transfer`, ARS). El pagador escribe su CUIT/CUIL o DNI y recibe un alias, un
-  CVU y el monto exacto que debe enviar desde una cuenta a su nombre. Detalles más abajo.
+- <WhenLive product="bankTransfers">**Transferencia bancaria** (`transfer`, ARS). El pagador escribe su CUIT/CUIL o DNI y recibe un alias, un
+  CVU y el monto exacto que debe enviar desde una cuenta a su nombre. Detalles más abajo.</WhenLive>
 - **Otro medio local** (`p2p`). La página abre la ventana alojada del marketplace en una pestaña nueva, donde
   el pagador verifica su identidad y paga a un vendedor P2P, que entrega el token a tu dirección.
 - **Una transferencia a una persona verificada, dentro de la página.** Cuando el `p2pDirect` del cobro es `true` (cobros
@@ -132,6 +131,8 @@ El pagador abre la página, elige cómo pagar y nunca necesita una cuenta contig
   Si se cancela la orden, el cobro vuelve a abrirse; si entra en disputa, sigue en `processing`; si
   nadie responde en un día desde su hora de vencimiento, vuelve a abrirse. Un pagador tiene como máximo dos pagos en
   curso.
+
+<WhenLive product="bankTransfers">
 
 ## Aceptar transferencias bancarias [#accept-bank-transfers]
 
@@ -176,6 +177,8 @@ y se convierte todo. Un depósito que no coincide con nada (otro documento, un m
 convierte, y Cosmos Pay lo devuelve. El cobro pasa a `processing` desde el depósito hasta que el token
 se entrega, y luego a `paid` con `paidMethod: "transfer"`.
 
+</WhenLive>
+
 ## Comprar y vender con sesiones P2P [#buy-and-sell-with-p2p-sessions]
 
 Una **sesión** es una compra o una venta en la ventana alojada del marketplace. Ambos lados toman la misma
@@ -199,14 +202,14 @@ orden: `currency`, `paymentMethod` (del mercado), `chainId`, `token`, `amount` y
 | Estado y `code` | Cuándo |
 | --- | --- |
 | `400 validation_failed` | La orden o el cobro no se ajusta al mercado (moneda, medio, cadena, token, decimales o mínimo), con el motivo. |
-| `400 invalid_tax_id` | El CUIT/CUIL no se verifica, o no corresponde al tipo de cuenta. |
-| `403 account_required` | La clave pública compartida no puede tener una cuenta de transferencia bancaria. |
+| <WhenLive product="bankTransfers">`400 invalid_tax_id`</WhenLive> | El CUIT/CUIL no se verifica, o no corresponde al tipo de cuenta. |
+| <WhenLive product="bankTransfers">`403 account_required`</WhenLive> | La clave pública compartida no puede tener una cuenta de transferencia bancaria. |
 | `404 not_found` | El registro no es tuyo, está en la otra red, o es del otro lado. |
 | `409 request_closed` | El cobro no está `open`. |
-| `409 account_exists` | Ya existe una cuenta de transferencia bancaria y no está rechazada. |
+| <WhenLive product="bankTransfers">`409 account_exists`</WhenLive> | Ya existe una cuenta de transferencia bancaria y no está rechazada. |
 | `429 rate_limited` | Se superó uno de los presupuestos de abajo; espera el `Retry-After`. |
 | `503 misconfigured` | Las cotizaciones firmes no están disponibles en este despliegue. El mercado y las sesiones siguen funcionando. |
-| `503 transfer_unavailable` | No se pueden abrir cuentas de transferencia bancaria en este momento. |
+| <WhenLive product="bankTransfers">`503 transfer_unavailable`</WhenLive> | No se pueden abrir cuentas de transferencia bancaria en este momento. |
 
 ## Límites [#limits]
 
@@ -215,7 +218,7 @@ orden: `currency`, `paymentMethod` (del mercado), `chainId`, `token`, `amount` y
 | Cobros creados | 20 por minuto |
 | Cotizaciones | 30 por minuto por lado |
 | Sesiones | 20 por minuto por lado |
-| Cuenta de transferencia bancaria | 5 solicitudes por minuto |
+| <WhenLive product="bankTransfers">Cuenta de transferencia bancaria</WhenLive> | 5 solicitudes por minuto |
 | Páginas de tokens | `take` hasta 200; listas de registros hasta 100 |
 
 ## Próximos pasos [#next-steps]

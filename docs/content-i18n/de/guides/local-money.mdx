@@ -6,7 +6,7 @@ metaDescription: "Belasten Sie Kunden in lokalem Geld per QR-Code, abgewickelt a
 
 Ihre Kunden zahlen in Pesos und anderen lokalen Währungen; Sie erhalten einen Token auf Ihrem eigenen EVM-Konto.
 Eine **Abrechnung** (eine Zahlungsanforderung) ist ein Betrag in lokalem Geld, dargestellt als QR-Code und Zahlungsseite. Der
-Zahler bezahlt sie per Banküberweisung oder mit einer lokalen Zahlungsmethode, und der Token wird direkt an das
+Zahler bezahlt sie <WhenLive product="bankTransfers">per Banküberweisung oder </WhenLive>mit einer lokalen Zahlungsmethode, und der Token wird direkt an das
 von Ihnen genannte Konto geliefert. Cosmos Pay hält die Gelder nie.
 
 Derselbe P2P-Markt lässt eine Person außerdem einen Token mit lokalem Geld **kaufen** oder gegen lokales Geld **verkaufen**,
@@ -92,8 +92,7 @@ Die Abrechnung wird erstellt, wenn mindestens eine Zahlungsmethode ihre Bedingun
 
 - `url`, die Seite des Zahlers (`https://payments.cosmospay.lat/fiat/{id}`), und `qr`, eine PNG-Data-URL davon.
   Zeigen Sie eines von beiden an.
-- `methods`, wie bezahlt werden kann, in der Reihenfolge, in der die Seite sie anbietet: `transfer` (eine Banküberweisung)
-  und `p2p` (andere lokale Methoden).
+- `methods`, wie bezahlt werden kann, in der Reihenfolge, in der die Seite sie anbietet: <WhenLive product="bankTransfers">`transfer` (eine Banküberweisung) und </WhenLive>`p2p` (andere lokale Methoden).
 - `estimatedAmountOut`, etwa wie viel vom Token der Betrag zum Marktpreis kauft. Dem Zahler wird vor der Zahlung
   die verbindliche Zahl genannt, Gebühren inklusive.
 
@@ -121,8 +120,8 @@ Um neue Zahlungen zu stoppen, rufen Sie `POST /v1/onramp/p2p/payment-requests/{i
 
 Der Zahler öffnet die Seite, wählt die Zahlungsart und braucht nie ein Konto bei Ihnen.
 
-- **Banküberweisung** (`transfer`, ARS). Der Zahler gibt seine CUIT/CUIL oder DNI ein und erhält einen Alias, eine
-  CVU und den genauen Betrag, den er von einem Konto auf seinen eigenen Namen senden soll. Details unten.
+- <WhenLive product="bankTransfers">**Banküberweisung** (`transfer`, ARS). Der Zahler gibt seine CUIT/CUIL oder DNI ein und erhält einen Alias, eine
+  CVU und den genauen Betrag, den er von einem Konto auf seinen eigenen Namen senden soll. Details unten.</WhenLive>
 - **Eine andere lokale Methode** (`p2p`). Die Seite öffnet das gehostete Fenster des Marktplatzes in einem neuen Tab, in dem
   der Zahler seine Identität verifiziert und einen P2P-Verkäufer bezahlt, der den Token an Ihre Adresse liefert.
 - **Eine Überweisung an eine verifizierte Person, innerhalb der Seite.** Ist `p2pDirect` der Abrechnung `true` (ARS-
@@ -132,6 +131,8 @@ Der Zahler öffnet die Seite, wählt die Zahlungsart und braucht nie ein Konto b
   Wird der Auftrag storniert, öffnet sich die Abrechnung wieder; wird er angefochten, bleibt sie `processing`; antwortet
   innerhalb eines Tages nach seiner Fälligkeit niemand, öffnet sie sich wieder. Ein Zahler hat höchstens zwei Zahlungen
   gleichzeitig laufen.
+
+<WhenLive product="bankTransfers">
 
 ## Banküberweisungen akzeptieren [#accept-bank-transfers]
 
@@ -176,6 +177,8 @@ und sie wird vollständig umgewandelt. Eine Einzahlung, die nichts zuordnet (ein
 umgewandelt, und Cosmos Pay erstattet sie zurück. Die Abrechnung zeigt `processing` ab der Einzahlung, bis der Token
 geliefert ist, dann `paid` mit `paidMethod: "transfer"`.
 
+</WhenLive>
+
 ## Mit P2P-Sitzungen kaufen und verkaufen [#buy-and-sell-with-p2p-sessions]
 
 Eine **Sitzung** ist ein Kauf oder Verkauf im gehosteten Fenster des Marktplatzes. Beide Seiten nehmen denselben
@@ -199,14 +202,14 @@ Auftrag entgegen: `currency`, `paymentMethod` (aus dem Markt), `chainId`, `token
 | Status und `code` | Wann |
 | --- | --- |
 | `400 validation_failed` | Der Auftrag oder die Abrechnung passt nicht zum Markt (Währung, Methode, Chain, Token, Nachkommastellen oder Minimum), mit dem Grund. |
-| `400 invalid_tax_id` | Die CUIT/CUIL lässt sich nicht verifizieren oder passt nicht zum Kontotyp. |
-| `403 account_required` | Der gemeinsame öffentliche Schlüssel kann kein Konto für Banküberweisungen halten. |
+| <WhenLive product="bankTransfers">`400 invalid_tax_id`</WhenLive> | Die CUIT/CUIL lässt sich nicht verifizieren oder passt nicht zum Kontotyp. |
+| <WhenLive product="bankTransfers">`403 account_required`</WhenLive> | Der gemeinsame öffentliche Schlüssel kann kein Konto für Banküberweisungen halten. |
 | `404 not_found` | Der Datensatz gehört nicht Ihnen, liegt im anderen Netzwerk oder gehört zur anderen Seite. |
 | `409 request_closed` | Die Abrechnung ist nicht `open`. |
-| `409 account_exists` | Ein Konto für Banküberweisungen existiert und ist nicht abgelehnt. |
+| <WhenLive product="bankTransfers">`409 account_exists`</WhenLive> | Ein Konto für Banküberweisungen existiert und ist nicht abgelehnt. |
 | `429 rate_limited` | Ein Budget unten wurde überschritten; warten Sie auf `Retry-After`. |
 | `503 misconfigured` | Verbindliche Angebote sind in dieser Bereitstellung nicht verfügbar. Markt und Sitzungen funktionieren weiterhin. |
-| `503 transfer_unavailable` | Konten für Banküberweisungen können derzeit nicht eröffnet werden. |
+| <WhenLive product="bankTransfers">`503 transfer_unavailable`</WhenLive> | Konten für Banküberweisungen können derzeit nicht eröffnet werden. |
 
 ## Limits [#limits]
 
@@ -215,7 +218,7 @@ Auftrag entgegen: `currency`, `paymentMethod` (aus dem Markt), `chainId`, `token
 | Erstellte Abrechnungen | 20 pro Minute |
 | Angebote | 30 pro Minute je Seite |
 | Sitzungen | 20 pro Minute je Seite |
-| Konto für Banküberweisungen | 5 Anfragen pro Minute |
+| <WhenLive product="bankTransfers">Konto für Banküberweisungen</WhenLive> | 5 Anfragen pro Minute |
 | Token-Seiten | `take` bis 200; Datensatzlisten bis 100 |
 
 ## Nächste Schritte [#next-steps]

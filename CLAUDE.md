@@ -2428,7 +2428,18 @@ consumer headers.
   operations of the spec (`docs/src/lib/openapi-prune.ts`), and `docs/src/components/api/`
   replaces the parts of fumadocs-openapi's UI that wrote the most (a fork of its schema UI to
   re-check on upgrades, responses opened on demand, controls rendered after hydration). What stays
-  in the server HTML and what to do over budget: `docs/README.md`, "API reference page size".
+  in the server HTML and what to do over budget: `docs/README.md`, "API reference page size".
+- **The docs publish only products that are live in production** (product owner, 2026-12-16).
+  `LIVE_PRODUCTS` in `docs/src/lib/products.ts` lists the ones the Payments API does not serve
+  there yet (protected payments, yield vaults, local payments, bank transfers: their routes
+  answered 404 in production). While one is `false` its pages (every language) leave the
+  sidebar, search, sitemap, llms files and export, its routes leave the published
+  `/docs/openapi.json` and the API pages, and other pages lose what is wrapped in
+  `<WhenLive product="...">` (`docs/src/lib/remark-live-products.ts`, ahead of the search index,
+  the table of contents and the Markdown). Wrap a sentence, a table row's first cell or a whole
+  section in it, in English and in the four translations, whenever a page mentions one of
+  those products. Nothing is deleted: `docs/openapi.json` stays the whole spec (the portal's
+  tests read it), and setting the product to `true` brings everything back.
 - **Two OpenAPI documents, not one.** `docs/openapi.json` is the community server's Payments API
   spec, committed and checked by `npm run check:api-spec`. `/api/openapi.json` is THIS app's own
   API, generated from `src/schemas/**/openapi.ts` and checked by `npm run check:openapi`. The
