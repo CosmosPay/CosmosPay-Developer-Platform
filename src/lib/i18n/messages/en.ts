@@ -1482,7 +1482,7 @@ export default {
       memberUpdateError: "Couldn’t update the member.",
       adminAllNote: "Admins can do everything in the organization.",
       removeMemberTitle: "Remove member",
-      removeMemberBody: "Remove {name} from {org}? They’ll lose access immediately.",
+      removeMemberBody: "Remove {name} from {org}? They’ll lose access immediately: the API keys they made for this organization stop working and the Discord servers they linked are unlinked.",
       removeMemberConfirm: "Remove",
       join: "Join",
       joined: "Joined the organization",

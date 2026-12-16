@@ -53,7 +53,8 @@ Chaque membre a un rôle dans chaque organisation.
 | **Membre** | Un collaborateur | Voir le tableau de bord, et uniquement les actions que vous lui accordez ci-dessous |
 
 Seul le propriétaire peut supprimer une organisation, et seulement tant qu'il appartient à une autre : vous en gardez toujours
-au moins une. Supprimer une organisation retire ses membres avec elle.
+au moins une. Supprimer une organisation retire ses membres avec elle, révoque toutes les clés API créées pour elle et
+dissocie ses serveurs Discord.
 
 ## Permissions [#permissions]
 
@@ -104,8 +105,11 @@ Dans le tableau **Membres**, choisissez **Modifier** sur un membre pour changer 
 **Retirer** pour l'exclure de l'organisation. Un membre retiré perd l'accès immédiatement. Les propriétaires et les
 administrateurs peuvent modifier et retirer n'importe qui sauf le propriétaire.
 
-Retirer un membre ne révoque pas les clés API qu'il a créées, et chaque personne ne voit que ses propres clés
-sous **Développeurs > Clés API**. Demandez au membre de révoquer ses clés avant de le retirer.
+Retirer un membre révoque aussi les clés API qu'il a créées pour l'organisation et dissocie les serveurs Discord qu'il
+y a liés : tout ce qui fonctionne avec ces clés s'arrête immédiatement. Chaque personne ne voit que ses propres clés sous
+**Développeurs > Clés API** : passez sur une clé à vous toute intégration qui utilise la clé d'un membre avant de le
+retirer. Si l'une de ses clés ne peut pas être révoquée, le membre reste et le tableau de bord indique que le retrait a
+échoué : réessayez.
 
 ## Plans et limites [#plans-and-limits]
 

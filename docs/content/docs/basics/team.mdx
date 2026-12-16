@@ -52,7 +52,8 @@ Every member has one role in each organization.
 | **Member** | A collaborator | View the dashboard, and only the actions you grant them below |
 
 Only the owner can delete an organization, and only while they belong to another one: you always
-keep at least one. Deleting an organization removes its members along with it.
+keep at least one. Deleting an organization removes its members along with it, revokes every API key made for it and
+unlinks its Discord servers.
 
 ## Permissions
 
@@ -103,8 +104,10 @@ In the **Members** table, choose **Edit** on a member to change their role or pe
 **Remove** to take them out of the organization. A removed member loses access immediately. Owners and
 admins can edit and remove anyone but the owner.
 
-Removing a member does not revoke the API keys they created, and each person sees only their own keys
-under **Developers > API keys**. Ask the member to revoke their keys before you remove them.
+Removing a member also revokes the API keys they made for the organization and unlinks the Discord servers they
+linked to it, so anything running on those keys stops working at once. Each person sees only their own keys under
+**Developers > API keys**: move an integration that runs on a member's key to a key of your own before you remove them.
+If one of their keys cannot be revoked, the member stays and the dashboard says the removal failed: try again.
 
 ## Plans and limits
 

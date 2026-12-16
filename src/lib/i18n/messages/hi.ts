@@ -1472,7 +1472,7 @@ export default {
       memberUpdateError: "सदस्य अपडेट नहीं हो सका।",
       adminAllNote: "एडमिन संगठन में सब कुछ कर सकते हैं।",
       removeMemberTitle: "सदस्य हटाएँ",
-      removeMemberBody: "{name} को {org} से हटाएँ? उनका एक्सेस तुरंत ख़त्म हो जाएगा।",
+      removeMemberBody: "{name} को {org} से हटाएँ? उनका एक्सेस तुरंत ख़त्म हो जाएगा: इस संगठन के लिए बनाई गई उनकी API कुंजियाँ काम करना बंद कर देंगी और उनके लिंक किए गए Discord सर्वर अनलिंक हो जाएँगे।",
       removeMemberConfirm: "हटाएँ",
       join: "जुड़ें",
       joined: "संगठन से जुड़ गए",
