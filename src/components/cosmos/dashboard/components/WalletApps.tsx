@@ -113,6 +113,17 @@ export function ChainChips({ chains, max = 0 }) {
   );
 }
 
+/* The file the logo's domain serves so the sign-in code email shows the logo: the community
+   server reads it at the logo's origin when the app is saved with that logo. Null for a logo
+   that cannot have one (not an https URL). */
+export const LOGO_PROOF_PATH = "/.well-known/cosmos-pay.json";
+export function logoProofOf(app: { id: string; logoUrl: string | null }) {
+  let url: URL;
+  try { url = new URL(app.logoUrl || ""); } catch { return null; }
+  if (url.protocol !== "https:" || url.username || url.password) return null;
+  return { url: `${url.origin}${LOGO_PROOF_PATH}`, body: JSON.stringify({ walletApps: [app.id] }) };
+}
+
 export function CopyRow({ t, label, value }) {
   return (
     <div className="wa-copy">

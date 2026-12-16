@@ -50118,7 +50118,7 @@
           "logoUrl": {
             "type": "string",
             "example": "https://acme.example/logo.png",
-            "description": "An https image the developer platform shows for the app. Never put into an email."
+            "description": "An https image the developer platform shows for the app. The sign-in code email shows it beside the app's name only once its domain proves the app is its own: `/.well-known/cosmos-pay.json` on the logo's origin listing the app's id in `walletApps`, read whenever an update sends the logo (`logoInEmail`)."
           },
           "mode": {
             "type": "string",
@@ -50383,6 +50383,11 @@
             "nullable": true,
             "example": "https://acme.example/logo.png"
           },
+          "logoInEmail": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether the sign-in code email shows the logo beside the app's name. It does once the logo's domain serves `/.well-known/cosmos-pay.json` with this app's id in `walletApps` and the app is saved with that logo; any other logo stays on the developer platform."
+          },
           "mode": {
             "type": "string",
             "enum": [
@@ -50536,6 +50541,7 @@
           "id",
           "name",
           "logoUrl",
+          "logoInEmail",
           "mode",
           "allowedOrigins",
           "returnUrls",
@@ -50579,7 +50585,7 @@
           "logoUrl": {
             "type": "string",
             "example": "https://acme.example/logo.png",
-            "description": "An https image the developer platform shows for the app. Never put into an email."
+            "description": "An https image the developer platform shows for the app. The sign-in code email shows it beside the app's name only once its domain proves the app is its own: `/.well-known/cosmos-pay.json` on the logo's origin listing the app's id in `walletApps`, read whenever an update sends the logo (`logoInEmail`)."
           },
           "mode": {
             "type": "string",

@@ -16,7 +16,7 @@ um por ambiente.
 | Etapa | Campo | O que informar |
 | :--- | :--- | :--- |
 | **App** | Nome do app | Até 60 caracteres. Seus usuários o veem na tela de login e no e-mail com o código ("Your Acme sign-in code" para um app chamado Acme). |
-| | URL do logo (opcional) | Uma imagem `https` quadrada, com pelo menos 128 px. Exibida apenas no painel, nunca nos e-mails. |
+| | URL do logo (opcional) | Uma imagem `https` quadrada, com pelo menos 128 px. O e-mail com o código a mostra ao lado do nome quando o domínio dela serve `/.well-known/cosmos-pay.json` com o id do app (veja [seu logo no e-mail de login](#your-logo-in-the-sign-in-email)). |
 | **Carteira** | Qual carteira seus usuários recebem? | **Uma carteira por app** (`isolated`) ou **Cosmos Pay Wallet** (`shared`). Não muda depois que o app é criado. Veja [Dois tipos de carteira](/auth/overview#two-kinds-of-wallet). |
 | **Redes** | Em quais redes seus usuários têm carteiras? | Com uma carteira por app, qualquer rede em que pagamentos são liquidados, exceto Aleo; com a Cosmos Pay Wallet, pelo menos uma entre Arc, Monad, Solana e Stellar, as redes que ela tem. Seus usuários entram só com carteiras nessas redes, e o token de identidade lista apenas as carteiras nelas. |
 | **Login** | Como seus usuários entram? | Qualquer um entre Google, GitHub, Código por e-mail, X e Discord. |
@@ -69,6 +69,25 @@ A visualização do app tem um painel **Integração** com o que seu código pre
 
 A visualização também lista os usuários do app, suas [chaves de assinatura](/auth/identity-tokens#signing-keys)
 e seus [clientes Google e GitHub](/auth/oauth-clients).
+
+## Seu logo no e-mail de login [#your-logo-in-the-sign-in-email]
+
+O e-mail com o código de login mostra seu logo ao lado do nome do app só quando o domínio do logo
+prova que o app é seu. Ninguém revisa um app, então um logo em qualquer outro domínio fica no
+painel.
+
+1. Sirva este arquivo em `/.well-known/cosmos-pay.json` no domínio do logo. A tela do app mostra o
+   endereço e o conteúdo para copiar, e um mesmo arquivo pode listar vários apps:
+
+   ```json
+   { "walletApps": ["app_3f9a…"] }
+   ```
+
+2. Salve o app de novo com o mesmo logo. A Cosmos Pay lê o arquivo nesse momento, por `https`, sem
+   seguir redirecionamentos.
+
+A tela do app diz **Logo no email do código: Aparece** quando passou. Cada salvamento que envia o
+logo lê o arquivo de novo; enquanto ele não puder ser lido, o e-mail mostra só o nome.
 
 ## Alterar, desativar ou excluir [#change-disable-or-delete]
 

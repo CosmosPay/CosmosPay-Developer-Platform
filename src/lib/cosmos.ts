@@ -449,6 +449,9 @@ export interface WalletApp {
   id: string;
   name: string;
   logoUrl: string | null;
+  /** Whether the sign-in code email shows the logo: its domain serves `/.well-known/cosmos-pay.json`
+      naming the app, read when the app was last saved with that logo. Absent on an older server. */
+  logoInEmail?: boolean;
   mode: "isolated" | "shared";
   allowedOrigins: string[];
   returnUrls: string[];

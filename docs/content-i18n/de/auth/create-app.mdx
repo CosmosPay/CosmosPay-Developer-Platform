@@ -16,7 +16,7 @@ Produkt und, wenn Sie Testnutzer von echten trennen möchten, zusätzlich eine p
 | Schritt | Feld | Was einzugeben ist |
 | :--- | :--- | :--- |
 | **App** | App-Name | Bis zu 60 Zeichen. Ihre Nutzer sehen ihn auf dem Anmeldebildschirm und in der Code-E-Mail („Your Acme sign-in code“ bei einer App namens Acme). |
-| | Logo-URL (optional) | Ein quadratisches `https`-Bild, mindestens 128 px. Wird nur im Dashboard angezeigt, nie in E-Mails. |
+| | Logo-URL (optional) | Ein quadratisches `https`-Bild, mindestens 128 px. Die E-Mail mit dem Code zeigt es neben dem Namen, sobald seine Domain `/.well-known/cosmos-pay.json` mit der ID der App ausliefert (siehe [Ihr Logo in der Anmelde-E-Mail](#your-logo-in-the-sign-in-email)). |
 | **Wallet** | Welche Wallet erhalten Ihre Benutzer? | **Eine Wallet pro App** (`isolated`) oder **Cosmos Pay Wallet** (`shared`). Nach dem Erstellen der App nicht mehr änderbar. Siehe [Zwei Arten von Wallet](/auth/overview#two-kinds-of-wallet). |
 | **Netzwerke** | Auf welchen Netzwerken haben Ihre Benutzer Wallets? | Mit einer Wallet pro App jedes Netzwerk, auf dem Zahlungen abgewickelt werden, außer Aleo; mit der Cosmos Pay Wallet mindestens eines von Arc, Monad, Solana und Stellar, den Netzwerken, die sie hält. Ihre Nutzer melden sich nur mit Wallets auf diesen an, und das Identitätstoken listet nur die Wallets auf ihnen. |
 | **Anmeldung** | Wie melden sich Ihre Benutzer an? | Beliebige von Google, GitHub, E-Mail-Code, X und Discord. |
@@ -68,6 +68,27 @@ Die Ansicht der App hat ein **Integration**-Panel mit dem, was Ihr Code braucht:
 
 Die Ansicht listet außerdem die Nutzer der App, ihre [Signaturschlüssel](/auth/identity-tokens#signing-keys) und
 ihre [Google- und GitHub-Clients](/auth/oauth-clients).
+
+## Ihr Logo in der Anmelde-E-Mail [#your-logo-in-the-sign-in-email]
+
+Die E-Mail mit dem Anmeldecode zeigt Ihr Logo neben dem Namen der App erst, wenn die Domain des
+Logos belegt, dass die App Ihnen gehört. Niemand prüft eine App, also bleibt ein Logo auf einer
+anderen Domain im Dashboard.
+
+1. Liefern Sie diese Datei unter `/.well-known/cosmos-pay.json` auf der Domain des Logos aus. Die
+   Ansicht der App zeigt Adresse und Inhalt zum Kopieren, und eine Datei kann mehrere Apps
+   auflisten:
+
+   ```json
+   { "walletApps": ["app_3f9a…"] }
+   ```
+
+2. Speichern Sie die App erneut mit demselben Logo. Cosmos Pay liest die Datei dann über `https`,
+   ohne Weiterleitungen zu folgen.
+
+Die Ansicht der App zeigt **Logo in der Code-E-Mail: Angezeigt**, sobald der Nachweis bestanden
+ist. Jedes Speichern, das das Logo sendet, liest die Datei erneut; solange sie nicht gelesen
+werden kann, zeigt die E-Mail nur den Namen.
 
 ## Ändern, deaktivieren oder löschen [#change-disable-or-delete]
 
