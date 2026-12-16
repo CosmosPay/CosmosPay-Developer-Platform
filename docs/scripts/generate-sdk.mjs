@@ -22,7 +22,8 @@ const CATEGORY = {
   overview: 'server', installation: 'server', authentication: 'server', quickstart: 'server',
   client: 'server', 'payment-intents': 'server', webhooks: 'server', 'products-customers': 'server',
   'analytics-health': 'server', 'errors-observability': 'server', configuration: 'server', recipes: 'server',
-  'web-client': 'web', 'assets-wallets-addresses': 'web',
+  'web-client': 'web', 'assets-wallets-addresses': 'web', wallets: 'web',
+  swaps: 'server', 'private-payments': 'server', usdt0: 'server', 'checkout-sessions': 'server',
   'types-reference': 'definitions',
 };
 
@@ -62,6 +63,8 @@ const META = {
   configuration: { description: 'The full option reference and the advanced overrides for self-hosting the gateway.', intro: 'Most integrations need none of this. It documents every option and the advanced overrides for self-hosting or local development.' },
   'types-reference': { description: 'The enums, input option types and entity payload shapes exported by the SDK.', intro: 'A quick lookup for the enums, input option types and response payload shapes, so you can wire up TypeScript with confidence.' },
   recipes: { description: 'Practical end-to-end recipes: checkout, donations, idempotent webhooks, reconciliation and testnet/mainnet.', intro: 'Copy-paste solutions for common scenarios, assembled from the pieces documented across the rest of these docs.' },
+  wallets: { description: 'Find every wallet in the browser, Stellar, EVM and Solana, and sign or send with the one the person picks, through one small shape.' },
+  'checkout-sessions': { description: 'Create a checkout session: one purchase paid to your wallet in every way you can be paid, reported with one webhook.' },
 };
 
 const yaml = (s) => JSON.stringify(String(s ?? ''));
@@ -224,10 +227,23 @@ function parseMember(sig, doc) {
   return { kind: 'property', name: (sig.match(/^[A-Za-z0-9_]+/) || ['member'])[0], signature: sig, type: '', doc };
 }
 
-function extractClasses(dtsPath, entry) {
+function extractClasses(dtsPath, entry, follow = true) {
   if (!fs.existsSync(dtsPath)) return [];
-  const lines = fs.readFileSync(dtsPath, 'utf8').split(/\r?\n/);
+  const text = fs.readFileSync(dtsPath, 'utf8');
+  const lines = text.split(/\r?\n/);
   const classes = [];
+  // A bundler that splits typings re-exports classes shared by several entry points from a
+  // chunk (`export { a as WalletError } from '../errors-<hash>.js'`): read the class there,
+  // under its public name, so it keeps its definition page.
+  if (follow) {
+    for (const m of text.matchAll(/^export\s*\{([^}]*)\}\s*from\s*['"](\.{1,2}\/[^'"]+)\.js['"];?\s*$/gm)) {
+      const publicNames = new Set(
+        m[1].split(',').map((part) => part.trim().split(/\s+as\s+/).pop().trim()).filter(Boolean),
+      );
+      const chunk = path.join(path.dirname(dtsPath), `${m[2]}.d.ts`);
+      for (const c of extractClasses(chunk, entry, false)) if (publicNames.has(c.name)) classes.push(c);
+    }
+  }
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(/^\s*(?:export\s+)?(?:declare\s+)?(?:abstract\s+)?class\s+([A-Za-z0-9_]+)([^{]*)\{/);
     if (!m) continue;

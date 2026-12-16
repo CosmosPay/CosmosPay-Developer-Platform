@@ -1,9 +1,9 @@
 ---
 title: "Receiver"
-description: "A verified identity — the thing both ramps hang off. Everything a receiver owns is reachable from the instance (receiver.addBankAccount(…), receiver.wallets())…"
+description: "A verified identity, the thing both ramps hang off. Everything a receiver owns is reachable from the instance (receiver.addBankAccount(…), receiver.wallets())…"
 ---
 
-A verified identity — the thing both ramps hang off. Everything a receiver owns is reachable from the instance (`receiver.addBankAccount(…)`, `receiver.wallets()`), because the alternative is carrying a receiver id and a manager reference side by side through a KYC flow that already has enough moving parts.
+A verified identity, the thing both ramps hang off. Everything a receiver owns is reachable from the instance (`receiver.addBankAccount(…)`, `receiver.wallets()`), because the alternative is carrying a receiver id and a manager reference side by side through a KYC flow that already has enough moving parts.
 
 ## Constructor
 
@@ -162,7 +162,7 @@ delete(): Promise<void>
 
 ### approve()
 
-Approve it out of review (admin-only). Pinned to the dossier THIS instance holds: `expected_version` defaults to &#123;@link Receiver.dossierVersion&#125;, so approving a receiver that was edited since you read it is a `409 kyc_state_invalid` rather than a silent approval of data you never saw. Call &#123;@link Receiver.fetch&#125; and review again, or pass `expected_version` yourself — including `undefined`, which approves whatever is stored now.
+Approve it out of review (admin-only). Pinned to the dossier THIS instance holds: `expected_version` defaults to &#123;@link Receiver.dossierVersion&#125;, so approving a receiver that was edited since you read it is a `409 kyc_state_invalid` rather than a silent approval of data you never saw. Call &#123;@link Receiver.fetch&#125; and review again, or pass `expected_version` yourself, including `undefined`, which approves whatever is stored now.
 
 ```ts
 approve(options?: ApproveReceiverOptions): Promise<ReceiverData>
@@ -246,7 +246,7 @@ wallets(options?: ListKycOptions): Promise<ReceiverWalletPage>
 
 ### addBankAccount()
 
-Add a fiat bank account — where an off-ramp pays out.
+Add a fiat bank account, where an off-ramp pays out.
 
 ```ts
 addBankAccount(options: CreateBankAccountOptions): Promise<BankAccountData>

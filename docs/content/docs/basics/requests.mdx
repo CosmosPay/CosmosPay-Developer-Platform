@@ -1,0 +1,237 @@
+---
+title: Requests, errors and limits
+description: How to authenticate and format requests, read the error envelope, handle rate limits, retry safely with idempotency keys and page through lists.
+---
+
+The Cosmos Pay API is a JSON API over HTTPS. Every request goes to
+`https://api.cosmospay.lat/cosmos-api`, carries your API key, and every failure answers the same error
+envelope with a stable `code` you can branch on. This page covers the conventions every route shares.
+Each operation's page in the [API reference](/api/payment-intents) adds its own fields, scopes,
+limits and error codes.
+
+## Authenticate
+
+Send your secret API key in the `Authorization` header as a Bearer token:
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/payment-intents \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+The gateway also accepts the key in an `apikey` header, but use `Authorization: Bearer` everywhere.
+The key decides the environment (`dv_` keys run on test networks, `prod_` keys on mainnet), so no
+request ever names a network tier. See [Environments and networks](/basics/environments).
+
+A request with a missing or unknown key is refused by the gateway with `401` before it reaches the
+API. Branch on the status for that case, not on the body. With the SDK the key goes in once:
+
+```ts
+import { Client } from '@cosmosapp/pay_sdk';
+
+const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
+```
+
+Each route needs a scope, named at the end of its description in the API reference. A key without it
+gets `403 insufficient_scope`, and the message names the missing scope. See [scopes](/api-keys#scopes).
+
+## Send JSON
+
+- Send request bodies as JSON with `Content-Type: application/json`. The few upload routes (identity
+  documents for KYC) take `multipart/form-data` and say so in the reference.
+- **Amounts are decimal strings** in the asset's units, such as `"25.5"`, both in requests and in
+  answers. Send them as strings to keep every decimal. A few routes take integer minor units instead
+  (fiat partner quotes and yield vault deposits); their fields say so.
+- **Timestamps are ISO 8601 strings in UTC**, such as `"2026-06-21T12:34:56.000Z"`. Query filters
+  that take a date (`createdFrom`) take the same format.
+- **IDs are opaque strings.** Store them as they come and never parse them.
+
+## Errors
+
+Every failure answers the same envelope:
+
+```json
+{
+  "statusCode": 400,
+  "code": "validation_failed",
+  "error": "Bad Request",
+  "message": [
+    "amount must be a positive decimal string",
+    "destination must be a valid Stellar public key"
+  ],
+  "path": "/v1/swaps",
+  "timestamp": "2026-06-21T12:34:56.000Z"
+}
+```
+
+| Field | Meaning |
+| :--- | :--- |
+| `statusCode` | The HTTP status of the response |
+| `code` | A stable, machine-readable code. **Branch on this.** Codes are never renamed once published |
+| `error` | The HTTP reason phrase |
+| `message` | A human-readable explanation. A string, or an array of strings for `validation_failed`. It may be reworded, so never branch on it |
+| `details` | Present on a few codes only, with structured data the reference describes |
+| `path` | The path you called |
+| `timestamp` | When the error was produced |
+
+### Common error codes
+
+| Status | `code` | What it means | What to do |
+| :--- | :--- | :--- | :--- |
+| 400 | `validation_failed` | The body, query or headers failed validation | Fix the fields listed in `message` |
+| 400 | `invalid_state_transition` | The record cannot move to that state from its current one | Read the record and act on its status |
+| 400 | `network_unsupported` | The operation does not exist on your key's tier, such as a cross-chain swap with a test key | Use a production key |
+| 400 | `trustline_missing` | A Stellar account does not trust the asset, and this request cannot add the trustline | The account adds the trustline, then retry |
+| 400 | `insufficient_balance` | The source account cannot cover the amount or its reserve | Fund the account or lower the amount |
+| 401 | `no_authenticated_consumer` | The route needs an API key and got none | Send your key |
+| 403 | `insufficient_scope` | The key lacks a scope the route requires | Create a key with that scope |
+| 404 | `not_found` | No such record, or it belongs to another account | Check the id and the key |
+| 409 | `idempotency_conflict` | The idempotency key (or payment memo) was already used for a different request | Use a new key for a new operation |
+| 409 | `operation_in_flight` | A conflicting operation on the same record is still settling | Wait for it to settle, then retry |
+| 413 | `payload_too_large` | The upload is larger than the route accepts | Send a smaller file |
+| 429 | `rate_limited` | This route's budget for you is spent | Wait for `Retry-After`, then retry |
+| 400, 502 | `provider_error` | A network or partner behind the route refused the request | On `400`, change the request; on `502`, retry later |
+| 502, 503, 504 | `provider_unavailable` | A network or partner behind the route could not be reached | Retry with backoff |
+| 503 | `misconfigured` | A server-side configuration problem | Do not retry; contact support |
+| 500 | `internal_error` | An unexpected server error | Retry with backoff; contact support if it persists |
+
+This is not the full list. Each operation's page in the API reference lists exactly the statuses and
+codes it can return, and the OpenAPI document publishes the full enum of `code` values.
+
+With the SDK, an error answer throws `CosmosPayAPIError` (`status`, `code`, `body`), and a request
+that never got an answer throws `CosmosPayRequestError`. See
+[Errors and observability](/sdk/server/errors-observability).
+
+## Rate limits
+
+Many routes, mostly quotes, creates, submits and calls to partners, have a request budget per fixed
+window. Unless a route says otherwise, the budget counts **per API account and client
+address**, so your servers behind different addresses do not share one. Some routes add a ceiling per
+account, whatever the address.
+
+Every answer from a limited route carries the budget closest to running out:
+
+| Header | Meaning |
+| :--- | :--- |
+| `RateLimit-Limit` | Requests allowed in the window |
+| `RateLimit-Remaining` | Requests left in the window |
+| `RateLimit-Reset` | Seconds until the window resets |
+| `Retry-After` | Only on `429`: seconds to wait before you retry |
+
+When a budget is spent the API answers `429 rate_limited`:
+
+```json
+{
+  "statusCode": 429,
+  "code": "rate_limited",
+  "error": "Too Many Requests",
+  "message": "Too many requests. Retry in 42s.",
+  "path": "/v1/swaps",
+  "timestamp": "2026-06-21T12:34:56.000Z"
+}
+```
+
+Wait the number of seconds in `Retry-After`, then retry. The SDK does this on its own: it retries
+`408`, `429`, `500`, `502`, `503` and `504` answers twice by default and honors `Retry-After`.
+
+Each route's budgets are published in the [OpenAPI document](https://dev.cosmospay.lat/docs/openapi.json)
+as `x-cosmos-rate-limit`, a list of `{ name, limit, windowMs, per }` (`per: "consumer"` marks a ceiling
+per account). Some examples:
+
+| Route | Budget |
+| :--- | :--- |
+| `POST /v1/payment-intents/pay` and `POST /v1/payment-intents/tx` | 30 per minute, shared |
+| `POST /v1/swaps/quote` | 60 per minute |
+| `POST /v1/swaps` | 20 per minute |
+| `POST /v1/onramp/quotes` | 30 per minute, and 60 per minute per account |
+| `POST /v1/webhooks/{id}/ping` | 20 per 10 minutes |
+| `POST /v1/webhooks/{id}/deliveries/{deliveryId}/redeliver` | 30 per 10 minutes |
+
+## Retry safely with idempotency keys
+
+A network error can leave you unsure whether a create went through. Send an `Idempotency-Key` header
+on creates and retry with the same key: you get the record already made instead of a second one.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/swaps \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 6f1c2b8e-4a7d-4d0e-9a51-2c3f8e7b1d40" \
+  -d '{
+    "source": "G...",
+    "amount": "100",
+    "destAssetCode": "USDC",
+    "destAssetIssuer": "G..."
+  }'
+```
+
+- **Same key, same request:** the API answers the stored record (same id), and no second `CREATED`
+  webhook is sent.
+- **Same key, different request:** `409 idempotency_conflict`.
+- Keys belong to your Cosmos Pay account, not to one API key, and on most routes not to one
+  environment either. Use a fresh value for every new operation, such as a UUID, and never reuse one
+  between test and production.
+- Most of these routes also take `idempotencyKey` in the body. When both are present the header wins.
+
+These creates take an `Idempotency-Key`:
+
+| Route | Creates |
+| :--- | :--- |
+| `POST /v1/swaps` | A swap |
+| `POST /v1/cross-chain-swaps` | A cross-chain swap |
+| `POST /v1/liquidity-pools/deposit`, `POST /v1/liquidity-pools/withdraw` | A liquidity operation |
+| `POST /v1/usdt0/transfers` | A USDT0 transfer |
+| `POST /v1/zk-payments` | A private payment |
+| `POST /v1/protected-payments` | A protected payment |
+| `POST /v1/checkout/sessions` | A checkout session |
+| `POST /v1/local-payments/ramps` | A local payments ramp |
+
+Payment intents use their `memo` the same way: a retry with the same `memo` and the same terms
+returns the stored intent, and other terms answer `409 idempotency_conflict`. When you omit `memo`,
+the API generates one, so set your own if you want retries to be safe.
+
+## Pagination
+
+List routes take `take` (page size) and `skip` (how many to skip) and answer one envelope:
+
+```json
+{
+  "data": [],
+  "total": 134,
+  "take": 20,
+  "skip": 40
+}
+```
+
+`total` is the number of matching records, not the size of the page. Keep asking with `skip` increased
+by `take` until `skip` reaches `total`. The default and maximum page sizes depend on the route (most
+default to 20 or 100 and accept at most 100); the reference gives each route's bounds.
+
+```bash
+curl "https://api.cosmospay.lat/cosmos-api/v1/payment-intents?status=SUCCEEDED&take=100&skip=0" \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+A few routes page differently and say so: `GET /v1/liquidity-pools` takes `limit` and the `cursor`
+its previous answer returned.
+
+## Browsers and CORS
+
+Call the API from your server. Routes that take an API key do not answer cross-origin requests from
+your web pages, and your secret key must never reach a browser anyway. The routes a payer's browser
+needs (payment links, the embed) take no key and accept any origin. See
+[routes that take no key](/basics/environments#routes-that-take-no-key).
+
+## Tracing a request
+
+The API does not return a request id. Log the method, path, status and time of every failed call on
+your side, together with the `path` and `timestamp` of the error envelope. The dashboard lists your
+recent requests under **Developers > Logs**.
+
+## Next steps
+
+<Cards>
+  <Card title="Environments and networks" href="/basics/environments" description="What test and production keys reach on every network." />
+  <Card title="Webhook events" href="/basics/webhooks" description="Get notified instead of polling, and verify every delivery." />
+  <Card title="Errors and observability (SDK)" href="/sdk/server/errors-observability" description="Error classes, automatic retries and request events in the SDK." />
+  <Card title="API reference" href="/api/payment-intents" description="Every route with its scopes, limits and error codes." />
+</Cards>

@@ -1,0 +1,5 @@
+{
+  "title": "Auth",
+  "description": "Melden Sie Ihre Nutzer mit Google, GitHub, X, Discord oder einem E-Mail-Code an und geben Sie jedem eine Wallet.",
+  "pages": ["overview", "create-app", "sign-in", "identity-tokens", "wallet-backups", "oauth-clients"]
+}

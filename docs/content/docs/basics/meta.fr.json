@@ -1,0 +1,5 @@
+{
+  "title": "Bases",
+  "description": "Comment fonctionne chaque requête : environnements, erreurs et limites, webhooks, votre équipe et le passage en production.",
+  "pages": ["environments", "requests", "webhooks", "team", "go-live"]
+}

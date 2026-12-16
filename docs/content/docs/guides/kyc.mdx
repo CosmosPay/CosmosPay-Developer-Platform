@@ -1,0 +1,259 @@
+---
+title: Verify customers (KYC)
+description: Register the people and businesses behind your fiat on-ramp and off-ramp, take them through review and the terms, then add their wallets and bank accounts.
+---
+
+Before a customer can buy stablecoins with a bank transfer or sell them to a bank account, they
+must be verified. In Cosmos Pay that customer is a **receiver**: a person (`individual`, KYC) or a
+company (`business`, KYB). An on-ramp payin delivers to one of the receiver's **wallets**, and an
+off-ramp payout settles to one of its **bank accounts**.
+
+Verification runs at the fiat partner. Cosmos Pay stores the registration first, has it reviewed,
+collects the customer's acceptance of the fiat partner's terms of service, and only then creates
+the receiver at the fiat partner. Use this guide before you follow [On-ramp and off-ramp](/guides/fiat-ramps).
+
+## Before you start
+
+- **Scopes.** Reads need `kyc:read`; every write needs `kyc:write`.
+- **Environment.** A `dv_` key works against the fiat partner's development instance and a `prod_`
+  key against production. Receivers, wallets and bank accounts of one are not found with the other.
+- **Redirect allow-list.** The terms-of-service page sends the customer back to a `redirect_url`
+  you choose. It must be an `https` URL with no credentials, no fragment (`#...`) and no backslash,
+  whitespace or control character, on a host allow-listed for your account (the exact host, or a
+  subdomain of it). With no allow-listed host, every request that carries a `redirect_url` answers
+  `400 validation_failed`. Contact Cosmos Pay to add your hosts.
+
+## The verification lifecycle
+
+A receiver's `kycStatus` tells you where it stands. The first three statuses belong to Cosmos Pay;
+once the receiver is enabled, `kycStatus` mirrors the fiat partner's status.
+
+| `kycStatus` | Meaning | What moves it |
+| --- | --- | --- |
+| `inactive` | A registration with no KYC data yet. | Adding KYC data with `PATCH` moves it to `pending_review`. |
+| `pending_review` | KYC data submitted, waiting for review. | Approval moves it to `pending_user`. |
+| `pending_user` | Approved; the customer must accept the fiat partner's terms. | Enabling with a `tos_id` creates it at the fiat partner. Editing its data sends it back to `pending_review`. |
+| `verifying` | Created at the fiat partner, which is verifying it. | The fiat partner. |
+| `approved` | Verified by the fiat partner. | Final. |
+| `rejected` | Refused by the fiat partner. | Final. |
+
+## Step 1: Collect the terms of service
+
+The fiat partner will not create a receiver without the customer's acceptance of its terms. Ask
+for the hosted page, send the customer there, and keep the `tos_id` it returns.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/terms-of-service \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "redirect_url": "https://yourapp.com/kyc/return" }'
+```
+
+The answer is `{ "url": "..." }`, the hosted page. After accepting, the customer lands on
+`https://yourapp.com/kyc/return?tos_id=to_...`: store that `tos_id` for step 5. `idempotency_key`
+is optional. To have an enabled receiver accept updated terms, add `receiver_id` (its `blindpayId`).
+
+## Step 2: Upload the documents
+
+Upload each identity document first and keep the `file_url` it returns. The receiver's `*_file`
+fields take those URLs, never file bytes.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/upload \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -F "file=@passport.jpg;type=image/jpeg" \
+  -F "bucket=onboarding"
+```
+
+The answer is `{ "file_url": "..." }`. The form takes one `file` (JPEG, PNG, WebP, HEIC/HEIF or PDF,
+up to 10 MB, its bytes checked against the declared type) and an optional `bucket`: `onboarding`
+(the default), `avatar` or `limit_increase`. The fiat partner stores the file; Cosmos Pay keeps nothing.
+
+## Step 3: Create the receiver
+
+`type`, `kyc_type` (`light`, `standard` or `enhanced`), `email` and `country` are required. Add the
+KYC fields the verification level needs: the [API reference](/api/kyc) lists every field.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/receivers \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "individual",
+    "kyc_type": "standard",
+    "email": "jane@acme.com",
+    "country": "US",
+    "first_name": "Jane",
+    "last_name": "Doe",
+    "date_of_birth": "1985-04-12T00:00:00.000Z",
+    "tax_id": "123-45-6789",
+    "id_doc_country": "US",
+    "id_doc_type": "PASSPORT",
+    "id_doc_front_file": "https://files.partner.example/uploads/onboarding/doc_example.pdf",
+    "external_id": "cust_001"
+  }'
+```
+
+```ts
+// Same body as above
+const receiver = await client.kyc.createReceiver({ type: 'individual', kyc_type: 'standard', ...kycFields });
+```
+
+- `country` and `id_doc_country` are upper-case ISO 3166-1 alpha-2 codes.
+- `date_of_birth` and `formation_date` are ISO 8601 date-times with an offset: a date-only value is refused.
+- A business sends `legal_name`, its company fields, its documents and its `owners`.
+- A body with KYC data (`tax_id`, `date_of_birth`, `id_doc_front_file`, `selfie_file`, `legal_name`,
+  `formation_date` or `owners`) starts in `pending_review`; a bare registration starts in `inactive`.
+
+Nothing reaches the fiat partner yet. The answer is the receiver (`id`, `blindpayId`, `type`,
+`kycType`, `kycStatus`, `email`, `name`, `country`, `externalId`, `disabled`, `dossierVersion`,
+`reviewedVersion`, `createdAt`, `updatedAt`) and never echoes the KYC data back. Use `id` in every
+receiver route; `blindpayId` is a `local_` placeholder until the receiver is enabled.
+
+**Editing.** Before it is enabled, `PATCH /v1/kyc/receivers/{id}` merges your changes and bumps
+`dossierVersion`. Editing a `pending_user` receiver, or adding KYC data to an `inactive` one, moves
+it to `pending_review`. Once the receiver exists at the fiat partner, your API key may change only
+`external_id` and `image_url`: any other field is `403 kyc_review_required`, because that edit would
+rewrite the identity at the fiat partner without review. `tos_id` is always ignored on an edit.
+
+## Step 4: Review and approval
+
+A second party reviews every receiver before it reaches the fiat partner. A key may submit KYC data
+or approve it, not both: `POST /v1/kyc/receivers/{id}/approve` with an API key from your dashboard
+answers `403 kyc_review_required`. An owner or admin of your organization approves the receiver on
+the developer platform. The approval is pinned to the reviewed `dossierVersion` (data changed since
+is `409 kyc_state_invalid`). It moves the receiver to `pending_user`, records `reviewedVersion`, and
+the developer platform emails the customer the fiat partner's terms link.
+
+## Step 5: Enable the receiver
+
+Send the accepted `tos_id` to create the receiver at the fiat partner:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/receivers/clz9xreceiver01/enable \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "tos_id": "to_a1b2c3d4e5f6g7h" }'
+```
+
+```ts
+await client.kyc.enableReceiver('clz9xreceiver01', { tos_id: 'to_a1b2c3d4e5f6g7h' });
+```
+
+Cosmos Pay sends the reviewed registration with the `tos_id`, `blindpayId` becomes the fiat
+partner's id (`re_...`), and `kycStatus` becomes the fiat partner's status. Only a `pending_user`
+receiver whose `dossierVersion` equals its `reviewedVersion` can be enabled; anything else, or a
+second enable running at the same time, is `409 kyc_state_invalid`. Enabling a receiver that already
+exists at the fiat partner refreshes it and returns it.
+
+For a fresh terms link to your own `redirect_url`, call `POST /v1/kyc/receivers/{id}/tos` on a
+`pending_user` receiver with `redirect_url` and `channel`; it answers `{ url, email, channel }` and
+emails nothing. With `channel: "code"` (the default) you show the link; with `"email"` the send is
+recorded, once per 24 hours per receiver (`400 validation_failed` inside that window), and you email it.
+
+## Follow the status
+
+`GET /v1/kyc/receivers/{id}` reads an enabled receiver from the fiat partner first, so `kycStatus`
+is current; when the fiat partner cannot be reached, you get the stored record. `GET /v1/kyc/receivers`
+reads Cosmos Pay's records only, newest first (`take` up to 100, `skip`).
+
+The `RECEIVER_UPDATED` webhook fires when the fiat partner reports a change. It carries identity and
+state only, never personal data: `data` holds `id` (the receiver's `blindpayId`), `external_id`,
+`type`, `kyc_type`, `kyc_status`, `country`, `created_at` and `updated_at`. Register endpoints as
+described in [Webhooks](/sdk/server/webhooks).
+
+## Disable a fiat account
+
+A receiver has a kill-switch, `disabled`, independent of its KYC status. While it is on, on-ramp and
+off-ramp quotes for its wallets and bank accounts, and new wallets, bank accounts or virtual accounts
+for it, answer `403 account_disabled`. Owners and admins of your organization switch it on the developer
+platform. `PATCH /v1/kyc/receivers/{id}/access` with an API key answers `403 insufficient_scope`,
+so a key cannot lift a switch an operator set. The switch is local: nothing is sent to the fiat partner.
+
+## Register wallets
+
+Once the receiver is enabled, register the wallets its on-ramp delivers to and its off-ramp sends
+from. `name` and `network` are required. `network` is `ethereum`, `base`, `arbitrum`, `polygon`,
+`stellar`, `solana` or `tron`, or a test network: `sepolia`, `base_sepolia`, `arbitrum_sepolia`,
+`polygon_amoy`, `stellar_testnet` or `solana_devnet`.
+
+Prove the wallet in one of two ways:
+
+- **By address.** Send `address`, and `is_account_abstraction: true` for an account-abstraction wallet.
+- **By signed message (secure flow, for a wallet the customer holds the key of).**
+  `GET /v1/kyc/receivers/{receiverId}/wallets/sign-message` returns the message, the customer signs
+  it in their own wallet, and you send `signature_tx_hash` instead of `address`.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/receivers/clz9xreceiver01/wallets \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "Primary wallet", "network": "base", "address": "0x..." }'
+```
+
+The answer's `id` is the `blockchain_wallet_id` of on-ramp quotes and virtual accounts. List wallets
+with `GET .../wallets`; `DELETE .../wallets/{id}` is safe to repeat.
+
+## Add bank accounts
+
+Off-ramp payouts settle to a receiver's bank account. `type` names the rail and decides which
+fields apply; `name` is a label.
+
+| Rail (`type`) | Where | Main fields |
+| --- | --- | --- |
+| `ach`, `wire`, `rtp` | United States | `account_number`, `routing_number`, `account_class`, `account_type` |
+| `pix` | Brazil | `pix_key` |
+| `pix_safe` | Brazil | `pix_safe_bank_code`, `pix_safe_branch_code`, `pix_safe_cpf_cnpj` |
+| `ted` | Brazil | `ted_bank_code`, `ted_branch_code`, `ted_cpf_cnpj` |
+| `spei_bitso` | Mexico | `spei_clabe`, `spei_institution_code`, `spei_protocol` |
+| `transfers_bitso` | Argentina | `transfers_account`, `transfers_type` (`CVU`, `CBU` or `ALIAS`) |
+| `ach_cop_bitso` | Colombia | `ach_cop_*` beneficiary and bank fields |
+| `international_swift` | International | `swift_*` account, bank and beneficiary fields |
+| `sepa` | Euro area | `sepa_iban`, `sepa_beneficiary_*` |
+
+Read the exact schema at runtime rather than hard-coding it: `GET /v1/kyc/rails` returns the rail
+catalog and `GET /v1/kyc/bank-details?rail=ach` the fields one rail needs, both as the fiat partner
+answers them.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/receivers/clz9xreceiver01/bank-accounts \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "type": "pix", "name": "Jane BRL", "pix_key": "jane@acme.com" }'
+```
+
+The answer carries identifiers only (`id`, `blindpayId`, `rail`, `name`, `country`), never account
+numbers. Its `id` is the `bank_account_id` of off-ramp quotes.
+
+## Errors
+
+| Status and `code` | When |
+| --- | --- |
+| `400 validation_failed` | A field failed validation, a `redirect_url` was refused, or a terms email was asked for twice within 24 hours. |
+| `403 kyc_review_required` | Approving with an API key, or changing identity fields of a receiver that exists at the fiat partner. |
+| `403 account_disabled` | The receiver's fiat account is disabled. |
+| `403 insufficient_scope` | Toggling the kill-switch with an API key, or a missing scope. |
+| `404 not_found` | The receiver is not yours, or belongs to the other environment. |
+| `409 kyc_state_invalid` | The status does not allow the action, or the data changed since it was reviewed. |
+| `413 payload_too_large` | The upload is larger than 10 MB. |
+| `429 rate_limited` | A budget below was exceeded; wait for `Retry-After`. |
+| `503 misconfigured` | The fiat partner is not configured for your key's environment. |
+
+## Limits
+
+| What | Limit |
+| --- | --- |
+| `POST /v1/kyc/upload` | 20 per 10 minutes |
+| `POST /v1/kyc/terms-of-service` | 10 per 10 minutes |
+| Uploads, terms of service, and the ramps' quotes, payins, payouts and documents | 60 a minute per account, together |
+
+The per-route budgets count per account and client address; the shared budget counts per account.
+
+## Next steps
+
+<Cards>
+  <Card title="On-ramp and off-ramp" href="/guides/fiat-ramps" description="Buy stablecoins with a bank transfer and sell them to a bank account." />
+  <Card title="KYC API reference" href="/api/kyc" description="Every receiver route, with its full schema." />
+  <Card title="Wallets and bank accounts" href="/api/kyc-accounts" description="Wallets, bank accounts, rails and their fields." />
+  <Card title="Webhooks" href="/sdk/server/webhooks" description="Register endpoints and verify deliveries." />
+</Cards>

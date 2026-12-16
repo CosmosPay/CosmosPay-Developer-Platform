@@ -3,13 +3,13 @@ title: "Usdt0Manager"
 description: "USDT0 from Stellar to EVM networks: client.usdt0. USDT0 is Tether's omnichain USDT."
 ---
 
-USDT0 from Stellar to EVM networks: `client.usdt0`. USDT0 is Tether's omnichain USDT. From Stellar it travels through LayerZero's OFT: Ethereum receives native USDT, every other network receives USDT0, and every route takes an EVM recipient. Signing works like a swap: the API builds the transaction, the holder signs it, and &#123;@link submit&#125; relays the signed XDR. The holder pays LayerZero's fee and the network fee in XLM. Mainnet only: a `dev` key gets `available: false` from &#123;@link routes&#125;, and `400 network_unsupported` from &#123;@link quote&#125; and &#123;@link create&#125;.
+USDT0 from Stellar to EVM networks: `client.usdt0`. USDT0 is Tether's omnichain USDT. From Stellar it travels through the USDT0 bridge: Ethereum receives native USDT, every other network receives USDT0, and every route takes an EVM recipient. Signing works like a swap: the API builds the transaction, the holder signs it, and &#123;@link submit&#125; relays the signed XDR. The holder pays the bridge's fee and the network fee in XLM. Mainnet only: a `dev` key gets `available: false` from &#123;@link routes&#125;, and `400 network_unsupported` from &#123;@link quote&#125; and &#123;@link create&#125;.
 
 ## Methods
 
 ### routes()
 
-The networks USDT0 can be sent to from Stellar, with the token and OFT a transfer uses.
+The networks USDT0 can be sent to from Stellar, with the token and bridge contract a transfer uses.
 
 ```ts
 routes(): Promise<Usdt0RoutesData>
@@ -19,7 +19,7 @@ routes(): Promise<Usdt0RoutesData>
 
 ### quote()
 
-Price a transfer: what is sent and arrives, the dust, LayerZero's fee and the OFT's limits. Persists nothing.
+Price a transfer: what is sent and arrives, the dust, the bridge's fee and the the bridge's limits. Persists nothing.
 
 ```ts
 quote(options: QuoteUsdt0Options): Promise<Usdt0QuoteData>
@@ -61,7 +61,7 @@ list(options?: ListUsdt0TransfersOptions): Promise<Usdt0TransferPage>
 
 ### fetch()
 
-Get one transfer. While PENDING or SUBMITTED the API refreshes it from the Stellar ledger and LayerZero Scan (at most every 15 seconds).
+Get one transfer. While PENDING or SUBMITTED the API refreshes it from the Stellar ledger and the bridge's explorer (at most every 15 seconds).
 
 ```ts
 fetch(id: string, options?: Usdt0RecordTokenOptions): Promise<Usdt0Transfer>

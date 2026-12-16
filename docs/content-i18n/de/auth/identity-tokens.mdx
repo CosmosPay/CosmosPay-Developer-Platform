@@ -1,0 +1,180 @@
+---
+title: Identitätstokens
+description: Verifizieren Sie das Identitätstoken, das Ihre Nutzer an Ihr Backend senden, lesen Sie seine Claims, erneuern Sie es über die Wallet und rotieren Sie die Signaturschlüssel Ihrer App.
+metaDescription: "Verifizieren Sie das Identitätstoken Ihrer Nutzer im Backend, lesen Sie die Claims, erneuern Sie es über die Wallet und rotieren Sie die Signaturschlüssel."
+---
+
+Wenn eine Anmeldung abgeschlossen ist, erhält Ihre Seite ein **Identitätstoken**: ein JSON Web Token, das angibt, wer
+der Nutzer in Ihrer App ist. Ihr Backend verifiziert es mit jeder gängigen JOSE-Bibliothek gegen den öffentlichen
+Schlüsselsatz Ihrer App, ohne pro Anfrage einen Aufruf an Cosmos Pay.
+
+Jede App hat eigene Signaturschlüssel, die für diese App zufällig erzeugt wurden. Ein Token lässt sich nur gegen den
+Schlüsselsatz seiner eigenen App verifizieren, sodass ein für eine andere App ausgestelltes Token von Ihrer nie akzeptiert wird.
+
+## Das Token [#the-token]
+
+```json
+// Header
+{ "alg": "EdDSA", "typ": "JWT", "kid": "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs" }
+
+// Payload
+{
+  "iss": "https://api.cosmospay.lat/cosmos-api",
+  "aud": "app_3f9a2c71d04e8b5a6c1f2e90",
+  "sub": "cmabc123def456ghi789jkl0",
+  "iat": 1797364800,
+  "exp": 1797368400,
+  "email": "ana@example.com",
+  "email_verified": true,
+  "name": "Ana",
+  "picture": "https://lh3.googleusercontent.com/a/...",
+  "auth_method": "authentik",
+  "wallets": [
+    { "chain": "stellar", "address": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN" },
+    { "chain": "solana", "address": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU" }
+  ]
+}
+```
+
+| Claim | Bedeutung |
+| :--- | :--- |
+| `iss` | Der Aussteller: die `jwksUrl` Ihrer App ohne `/v1/wallet-apps/jwks/{appId}`. |
+| `aud` | Ihre App ID. |
+| `sub` | Die ID des Nutzers in Ihrer App. Stabil und in jeder App anders. Führen Sie Ihre Nutzer unter dieser ID. |
+| `iat`, `exp` | Ausgestellt um und Ablauf, in Sekunden. Ein Token lebt **eine Stunde**. |
+| `email` | Die E-Mail-Adresse, die die Anmeldung bestätigt hat, in Kleinbuchstaben. |
+| `email_verified` | Immer `true`: Ein Token wird erst ausgestellt, nachdem die E-Mail-Adresse von einem Anbieter oder vom Postfach selbst bestätigt wurde. |
+| `name`, `picture` | Vom Anbieter. `name` fällt auf den Teil der E-Mail-Adresse vor dem `@` zurück; `picture` ist `null`, wenn der Anbieter keines geliefert hat. |
+| `auth_method` | Wie die E-Mail-Adresse zuletzt bestätigt wurde: `authentik` für ein Social-Konto (Google, GitHub, X oder Discord über die Anmeldung von Cosmos Pay) oder `email` für einen per E-Mail gesendeten Code. |
+| `wallets` | Jede Wallet, die der Nutzer in Ihrer App hat, auf den Netzwerken, die die App auflistet. |
+
+Das Token ist mit Ed25519 signiert (`alg: EdDSA`). Es ist ein Bearer-Credential: Verifizieren Sie es und senden Sie es
+nur über HTTPS.
+
+## Verifizieren [#verify-it]
+
+Der Schlüsselsatz Ihrer App liegt unter ihrer `jwksUrl` (Dashboard, Ansicht der App, **Integration**):
+
+```text
+https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/{appId}
+```
+
+Er braucht keinen API-Schlüssel. Er antwortet `{ "keys": [ { "kty": "OKP", "crv": "Ed25519", "x": "…", "kid": "…",
+"alg": "EdDSA", "use": "sig" } ] }` mit `Cache-Control: max-age=600`. Prüfen Sie Signatur, `aud`,
+`iss` und `exp`, und akzeptieren Sie nur `EdDSA`.
+
+```ts
+// Node.js, with jose
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+
+const APP_ID = 'app_3f9a2c71d04e8b5a6c1f2e90';
+const JWKS_URL = `https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/${APP_ID}`;
+const ISSUER = JWKS_URL.slice(0, JWKS_URL.indexOf('/v1/wallet-apps/jwks/'));
+
+// Cached, and fetched again when a token names a key id it does not have.
+const jwks = createRemoteJWKSet(new URL(JWKS_URL));
+
+export async function verifyIdentityToken(token: string) {
+  const { payload } = await jwtVerify(token, jwks, {
+    issuer: ISSUER,
+    audience: APP_ID,
+    algorithms: ['EdDSA'],
+  });
+  return payload as {
+    sub: string;
+    email: string;
+    name: string | null;
+    picture: string | null;
+    auth_method: string;
+    wallets: { chain: string; address: string }[];
+  };
+}
+```
+
+```python
+# Python, with PyJWT and cryptography
+import jwt
+
+APP_ID = "app_3f9a2c71d04e8b5a6c1f2e90"
+JWKS_URL = f"https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/{APP_ID}"
+ISSUER = JWKS_URL.split("/v1/wallet-apps/jwks/")[0]
+jwks = jwt.PyJWKClient(JWKS_URL)
+
+def verify_identity_token(token: str) -> dict:
+    key = jwks.get_signing_key_from_jwt(token)
+    return jwt.decode(token, key.key, algorithms=["EdDSA"], audience=APP_ID, issuer=ISSUER)
+```
+
+Starten Sie dann Ihre eigene Sitzung für `sub`. Dekodieren Sie ein Token nie ohne Verifizierung und vertrauen Sie
+keinem, nur weil es von Ihrer eigenen Seite kam: Jeder kann Ihrem Backend einen String senden.
+
+## Über die Wallet erneuern [#renew-it-from-the-wallet]
+
+Ein Token gilt eine Stunde und lässt sich nicht mit einem gespeicherten Geheimnis auffrischen: Es gibt kein Refresh-Token.
+Stattdessen erneuert die Wallet des Nutzers es mit einer Signatur, sodass der Nutzer nie wieder E-Mail oder
+Anbieter durchlaufen muss, solange die Wallet auf dem Gerät ist.
+
+Die Wallet signiert diese Nachricht, Byte für Byte gebaut wie bei der [Anmeldung](/auth/sign-in#5-finish-attach-the-wallet-and-get-the-identity-token)
+(eine Zeile `chain: {chain}` nach `app:` auf Solana, Monad und Arc):
+
+```text
+Cosmos Pay Wallet session
+app: {appId}
+account: {address}
+at: {signedAt}
+```
+
+```ts
+const signedAt = new Date().toISOString();
+const message = ['Cosmos Pay Wallet session', `app: ${APP_ID}`, `account: ${keypair.publicKey()}`, `at: ${signedAt}`].join('\n');
+const signature = toBase64(keypair.sign(new TextEncoder().encode(message) as Buffer));
+
+const renewed = await cosmos<{ status: 'ok'; userId: string; identityToken: string; expiresInSeconds: number }>(
+  '/v1/wallet/auth/token',
+  { address: keypair.publicKey(), signedAt, signature },
+);
+```
+
+- `address` ist eine Wallet, die dem Konto des Nutzers in Ihrer App zugeordnet ist: die, mit der er sich registriert hat, oder
+  eine, deren Backup er dort aufbewahrt. Jede andere Adresse ergibt `404 wallet_account_mismatch`.
+- Erneuern Sie einige Minuten vor `exp`. Die Route erlaubt 30 Anfragen pro Client-Adresse alle 10
+  Minuten, reichlich für eine Erneuerung pro Stunde und offenem Tab.
+- Eine deaktivierte App antwortet mit `400 wallet_app_unavailable`: Das Deaktivieren einer App stoppt Erneuerungen sofort.
+
+## Signaturschlüssel [#signing-keys]
+
+Die Ansicht der App listet ihre **Signaturschlüssel**: den, der gerade signiert (`Signing`), und die, die eine Rotation
+abgelöst hat und die noch veröffentlicht sind (`Retired`), jeweils mit ihrer Schlüssel-ID, dem `kid` des Tokens.
+
+**Schlüssel erneuern** erzeugt einen neuen Schlüssel, der ab dann jedes Token signiert. Wählen Sie, wie der alte abgelöst wird:
+
+| Auswahl | `revokePrevious` | Wirkung |
+| :--- | :--- | :--- |
+| **Aktuellen Schlüssel noch eine Weile behalten** | `false` | Von ihm signierte Tokens gelten weiter, bis sie ablaufen, spätestens nach 70 Minuten. Niemand wird abgemeldet. |
+| **Sofort widerrufen** | `true` | Er verlässt den Schlüsselsatz sofort, und jedes von ihm signierte Token lässt sich nicht mehr verifizieren, sobald Backends den Schlüsselsatz neu abrufen. Für einen Schlüssel, der durchgesickert sein könnte. |
+
+Mit der API (Scope `wallet-apps:write`):
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/$APP_ID/keys/rotate \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "revokePrevious": false }'
+```
+
+`GET /v1/wallet-apps/{id}/keys` listet sie auf (`kid`, `status`, `createdAt`, `retiredAt`). Es werden nur öffentliche
+Schlüssel veröffentlicht oder zurückgegeben; die privaten Schlüssel einer App werden verschlüsselt gespeichert und verlassen
+Cosmos Pay nie.
+
+## Eine Sitzung beenden [#ending-a-session]
+
+Ein Token lässt sich nicht einzeln widerrufen: Es ist ein Credential, das Ihr Backend von sich aus akzeptiert. Um den
+Zugriff eines Nutzers vor Ablauf der Stunde zu beenden, beenden Sie Ihre eigene Sitzung für dieses `sub`. Um alle Nutzer
+der App zu stoppen, deaktivieren Sie die App (keine Anmeldung, keine Erneuerung) und rotieren Sie ihren Schlüssel mit `revokePrevious: true`.
+
+## Nächste Schritte [#next-steps]
+
+<Cards>
+  <Card title="Wallet-Backups" href="/auth/wallet-backups" description="Bewahren Sie die Wallet für das nächste Gerät des Nutzers auf." />
+  <Card title="Wallet-Apps-Referenz" href="/api/wallet-apps" description="Schlüsselsatz, Schlüssel und Rotationsrouten." />
+</Cards>

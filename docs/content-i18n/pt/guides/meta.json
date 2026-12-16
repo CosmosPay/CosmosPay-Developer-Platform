@@ -1,0 +1,20 @@
+{
+  "title": "Guias",
+  "description": "Cada produto, de ponta a ponta: pagamentos, moeda local, swaps, pontes, liquidez, vaults, aliases e plugins.",
+  "pages": [
+    "payment-links",
+    "checkout-sessions",
+    "protected-payments",
+    "private-payments",
+    "local-payments",
+    "local-money",
+    "fiat-ramps",
+    "kyc",
+    "swaps",
+    "bridges",
+    "liquidity-pools",
+    "yield-vaults",
+    "aliases",
+    "plugins"
+  ]
+}

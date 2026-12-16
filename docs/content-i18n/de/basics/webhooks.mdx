@@ -1,0 +1,349 @@
+---
+title: Webhook-Ereignisse
+description: Registrieren Sie einen HTTPS-Endpunkt, wählen Sie die benötigten Ereignisse, verifizieren Sie jede signierte Zustellung und behandeln Sie Wiederholungen, Duplikate und erneute Zustellungen.
+metaDescription: "Registrieren Sie einen HTTPS-Endpunkt, wählen Sie Ereignisse, verifizieren Sie signierte Zustellungen und behandeln Sie Wiederholungen und Duplikate."
+---
+
+Ein **Webhook** ist ein HTTPS-Endpunkt auf Ihrem Server, den Cosmos Pay aufruft, wenn etwas passiert: eine
+Zahlung wird abgewickelt, ein Swap schlägt fehl, eine Checkout-Sitzung läuft ab. Mit Webhooks erfüllen Sie Bestellungen in dem Moment,
+in dem das Geld eintrifft, statt die API zu pollen.
+
+Jede Zustellung wird mit dem Secret Ihres Endpunkts signiert, damit Sie belegen können, dass sie von Cosmos Pay kam. Diese
+Seite behandelt die REST-Sicht auf Webhooks. Wenn Sie das Server-SDK verwenden, zeigt [Webhooks im SDK](/sdk/server/webhooks)
+denselben Ablauf mit Handler und Middleware.
+
+## Einen Endpunkt erstellen [#create-an-endpoint]
+
+Registrieren Sie die URL, die Ereignisse empfängt. Sie brauchen einen Schlüssel mit `webhooks:write`.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/webhooks \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com/webhooks/cosmos-pay",
+    "description": "Order fulfillment",
+    "eventTypes": ["PAYMENT_INTENT_SUCCEEDED", "PAYMENT_INTENT_FAILED"]
+  }'
+```
+
+```json
+{
+  "id": "we_5Mq0Zb3Jc7",
+  "url": "https://example.com/webhooks/cosmos-pay",
+  "description": "Order fulfillment",
+  "enabled": true,
+  "destinationBlocked": false,
+  "eventTypes": ["PAYMENT_INTENT_SUCCEEDED", "PAYMENT_INTENT_FAILED"],
+  "createdAt": "2026-06-21T12:34:56.000Z",
+  "updatedAt": "2026-06-21T12:34:56.000Z",
+  "secret": "whsec_..."
+}
+```
+
+<Callout type="warn" title="Das Secret wird einmal angezeigt">
+`secret` erscheint nur in dieser Antwort und wenn Sie es erneuern. Speichern Sie es sofort bei Ihren anderen Server-Secrets:
+Kein Lesezugriff liefert es erneut.
+</Callout>
+
+- `url` muss `https` verwenden, darf keinen Benutzernamen und kein Passwort enthalten und muss zu einer öffentlichen Adresse auflösen. Loopback-,
+  private, Link-Local- und Cloud-Metadaten-Hosts werden mit `400 validation_failed` abgelehnt.
+- `description` ist optional, bis zu 255 Zeichen.
+- `eventTypes` listet die Ereignisse, die dieser Endpunkt empfängt. Lassen Sie es leer oder weg, um **jeden**
+  Ereignistyp zu empfangen, auch später hinzugefügte Typen.
+
+Mit dem SDK: `const endpoint = await client.webhooks.create({ url, description, eventTypes })`, dann
+`endpoint.secret` lesen. Im Dashboard: **Entwickler > Webhooks > Endpunkt hinzufügen**.
+
+## Endpunkte und Umgebungen [#endpoints-and-environments]
+
+Endpunkte gehören zu Ihrem Cosmos Pay Konto, nicht zu einem API-Schlüssel oder einer Umgebung. Ein Endpunkt
+empfängt die Ereignisse Ihrer Testschlüssel **und** Ihrer Produktionsschlüssel. Prüfen Sie das Feld `network` des
+Datensatzes in `data` (`testnet` oder `public`), bevor Sie handeln, oder registrieren Sie einen Endpunkt und ignorieren Sie Testereignisse
+in der Produktion.
+
+## Ereignistypen [#event-types]
+
+Abonnieren Sie nur, was Sie verarbeiten. Das `data` jedes Ereignisses ist der Datensatz, um den es geht, so wie er beim
+Senden des Ereignisses gespeichert war.
+
+### Zahlungsabsichten [#payment-intents]
+
+| Ereignis | Gesendet, wenn |
+| :--- | :--- |
+| `PAYMENT_INTENT_CREATED` | Eine Zahlungsabsicht erstellt wird |
+| `PAYMENT_INTENT_UPDATED` | Ihr Status auf `SUBMITTED` oder `EXPIRED` wechselt oder Sie sie bearbeiten |
+| `PAYMENT_INTENT_SUCCEEDED` | Die Zahlung bestätigt ist und die Absicht abgewickelt wird. Kann auf `EXPIRED` folgen, wenn eine verspätete Zahlung verifiziert wird |
+| `PAYMENT_INTENT_FAILED` | Die Absicht fehlschlägt |
+| `PAYMENT_INTENT_CANCELLED` | Die Absicht storniert wird |
+| `PAYMENT_INTENT_DELETED` | Die Absicht gelöscht wird |
+
+### Checkout-Sitzungen [#checkout-sessions]
+
+| Ereignis | Gesendet, wenn |
+| :--- | :--- |
+| `CHECKOUT_SESSION_COMPLETED` | Die Zahlung der Sitzung abgewickelt wird. Kann auf `CHECKOUT_SESSION_EXPIRED` folgen, wenn eine Zahlung verspätet eintrifft |
+| `CHECKOUT_SESSION_EXPIRED` | Die Sitzung `expiresAt` unbezahlt erreicht |
+
+### Geschützte Zahlungen [#protected-payments]
+
+| Ereignis | Gesendet, wenn |
+| :--- | :--- |
+| `PROTECTED_PAYMENT_CREATED` | Eine geschützte Zahlung erstellt wird |
+| `PROTECTED_PAYMENT_FUNDED` | Der Käufer sie finanziert |
+| `PROTECTED_PAYMENT_SHIPPED` | Die Bestellung als versendet markiert wird |
+| `PROTECTED_PAYMENT_APPROVED` | Die Lieferung bestätigt wird |
+| `PROTECTED_PAYMENT_RELEASED` | Das Geld an den Händler freigegeben wird |
+| `PROTECTED_PAYMENT_DISPUTED` | Ein Streitfall eröffnet wird |
+| `PROTECTED_PAYMENT_RESOLVED` | Der Streitfall gelöst wird |
+| `PROTECTED_PAYMENT_DEADLINE_PASSED` | Die Lieferfrist bei einer nicht freigegebenen Zahlung verstreicht. Wird einmal gesendet; der Status ändert sich nicht |
+| `PROTECTED_PAYMENT_EXPIRED` | Sie nicht finanziert wurde, bevor ihr Finanzierungsfenster endete |
+| `PROTECTED_PAYMENT_CANCELLED` | Sie storniert wird |
+
+### Private Zahlungen [#private-payments]
+
+| Ereignis | Gesendet, wenn |
+| :--- | :--- |
+| `ZK_PAYMENT_SUCCEEDED` | Beide vertraulichen Überweisungen einer privaten Zahlung verifiziert sind und sie abgewickelt wird |
+
+### Swaps und Liquidität [#swaps-and-liquidity]
+
+| Ereignis | Gesendet, wenn |
+| :--- | :--- |
+| `SWAP_CREATED` | Ein Swap gebaut wurde und auf seine Signatur wartet |
+| `SWAP_SUBMITTED` | Die signierte Transaktion an das Netzwerk gesendet wird |
+| `SWAP_SUCCEEDED` | Der Swap on-chain bestätigt ist |
+| `SWAP_FAILED` | Der Swap fehlschlägt |
+| `LIQUIDITY_CREATED` | Eine Liquiditätseinzahlung oder -abhebung gebaut wurde |
+| `LIQUIDITY_SUBMITTED` | Ihre signierte Transaktion an das Netzwerk gesendet wird |
+| `LIQUIDITY_SUCCEEDED` | Sie on-chain bestätigt ist |
+| `LIQUIDITY_FAILED` | Sie fehlschlägt |
+
+Ein als fehlgeschlagen markierter Swap oder eine solche Liquiditätsoperation kann später noch bestätigt werden, wenn ihre Transaktion eintrifft, daher
+kann `SWAP_SUCCEEDED` auf `SWAP_FAILED` folgen (und `LIQUIDITY_SUCCEEDED` auf `LIQUIDITY_FAILED`).
+`SWAP_EXPIRED` und `LIQUIDITY_EXPIRED` werden in `eventTypes` akzeptiert, aber es wird kein Ereignis dieser Typen
+gesendet: Ein abgelaufener Swap oder eine abgelaufene Operation zeigt `EXPIRED` nur im Datensatz.
+
+### Cross-Chain-Swaps [#cross-chain-swaps]
+
+| Ereignis | Gesendet, wenn |
+| :--- | :--- |
+| `CROSS_CHAIN_SWAP_CREATED` | Ein Cross-Chain-Swap eröffnet und seine Einzahlungsadresse ausgestellt wird |
+| `CROSS_CHAIN_SWAP_UPDATED` | Sein Status auf `AWAITING_DEPOSIT`, `DEPOSIT_DETECTED`, `INCOMPLETE_DEPOSIT` oder `PROCESSING` wechselt |
+| `CROSS_CHAIN_SWAP_SUCCEEDED` | Das Zielasset geliefert wird |
+| `CROSS_CHAIN_SWAP_REFUNDED` | Die Einzahlung erstattet wird |
+| `CROSS_CHAIN_SWAP_FAILED` | Der Swap fehlschlägt |
+| `CROSS_CHAIN_SWAP_EXPIRED` | Keine Einzahlung rechtzeitig eintraf |
+
+### Fiat-Partner (KYC, On-Ramp und Off-Ramp) [#fiat-partner-kyc-on-ramp-and-off-ramp]
+
+| Ereignis | Gesendet, wenn |
+| :--- | :--- |
+| `RECEIVER_UPDATED` | Ein KYC-Empfänger erstellt wird oder sich ändert |
+| `PAYIN_CREATED`, `PAYIN_UPDATED`, `PAYIN_COMPLETED` | Ein Payin erstellt wird, sich ändert oder abgeschlossen wird |
+| `PAYOUT_CREATED`, `PAYOUT_UPDATED`, `PAYOUT_COMPLETED` | Ein Payout erstellt wird, sich ändert oder abgeschlossen wird |
+
+Diese Ereignisse tragen nur IDs, Status, Beträge und Rails, nie personenbezogene Daten. Lesen Sie den Datensatz für den Rest mit
+Ihrem Schlüssel.
+
+## Wie eine Zustellung aussieht [#what-a-delivery-looks-like]
+
+Cosmos Pay sendet einen `POST` mit einem JSON-Body:
+
+```json
+{
+  "id": "evt_3f0c9a52-7b1e-4d2a-9c4f-1e8b2d6a7c30",
+  "type": "PAYMENT_INTENT_SUCCEEDED",
+  "createdAt": "2026-06-21T12:35:02.000Z",
+  "data": {
+    "id": "cmc1a2b3c0000abcd1234efgh",
+    "kind": "PAY",
+    "chain": "base",
+    "network": "public",
+    "destination": "0x...",
+    "amount": "25.5",
+    "asset": "USDC",
+    "memo": "1001",
+    "status": "SUCCEEDED",
+    "txHash": "0x...",
+    "reference": "ord_1001",
+    "createdAt": "2026-06-21T12:30:00.000Z",
+    "updatedAt": "2026-06-21T12:35:02.000Z"
+  }
+}
+```
+
+Das Beispiel zeigt einige der Felder von `data`. Es enthält den ganzen Datensatz wie gespeichert, erwarten Sie also mehr
+Felder als gezeigt und ignorieren Sie die, die Sie nicht verwenden.
+
+| Header | Wert |
+| :--- | :--- |
+| `Content-Type` | `application/json` |
+| `User-Agent` | `CosmosPay-Webhooks/1.0` |
+| `X-Cosmos-Signature` | `t=<unix seconds>,v1=<hex HMAC-SHA256>` |
+| `X-Cosmos-Event` | Der Ereignistyp, etwa `PAYMENT_INTENT_SUCCEEDED` |
+| `X-Cosmos-Event-Id` | Die Ereignis-ID, dieselbe wie die `id` im Body |
+| `X-Cosmos-Delivery` | Die Zustell-ID, bei Wiederholungen und erneuten Zustellungen dieser Zustellung dieselbe |
+
+## Die Signatur verifizieren [#verify-the-signature]
+
+`X-Cosmos-Signature` enthält einen Zeitstempel `t` und eine Signatur `v1`: den HMAC-SHA256, in Hex, von
+`<t>.<raw body>` mit dem Secret Ihres Endpunkts als Schlüssel. So verifizieren Sie eine Zustellung:
+
+1. Lesen Sie den **rohen** Request-Body, bevor ihn ein JSON-Parser anfasst.
+2. Teilen Sie den Header an den Kommas und lesen Sie `t` und `v1`.
+3. Berechnen Sie den HMAC-SHA256 aus `t`, einem Punkt und dem rohen Body (`<t>.<raw body>`) mit Ihrem Secret, als Hex.
+4. Vergleichen Sie ihn in konstanter Zeit mit `v1`.
+5. Lehnen Sie einen Zeitstempel ab, der weit von Ihrer Uhr abweicht (5 Minuten sind eine gute Toleranz), damit eine alte Zustellung nicht
+   erneut eingespielt werden kann.
+
+Jeder Versuch wird mit der aktuellen Zeit und dem aktuellen Secret neu signiert. Ein Node.js-Handler ohne
+SDK:
+
+```ts
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import express from 'express';
+
+const app = express();
+const secret = process.env.COSMOS_PAY_WEBHOOK_SECRET!; // whsec_...
+const toleranceSeconds = 300;
+
+function isValid(rawBody: Buffer, header: string | undefined): boolean {
+  if (!header) return false;
+  const parts = new Map(
+    header.split(',').map((part) => {
+      const i = part.indexOf('=');
+      return [part.slice(0, i).trim(), part.slice(i + 1).trim()] as const;
+    }),
+  );
+  const t = Number(parts.get('t'));
+  const v1 = parts.get('v1') ?? '';
+  if (!Number.isInteger(t) || !/^[0-9a-f]+$/i.test(v1)) return false;
+  if (Math.abs(Math.floor(Date.now() / 1000) - t) > toleranceSeconds) return false;
+
+  const expected = createHmac('sha256', secret)
+    .update(`${t}.${rawBody.toString('utf8')}`)
+    .digest();
+  const received = Buffer.from(v1, 'hex');
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
+
+app.post(
+  '/webhooks/cosmos-pay',
+  express.raw({ type: 'application/json' }),
+  async (req, res) => {
+    if (!isValid(req.body, req.header('x-cosmos-signature'))) {
+      return res.sendStatus(400);
+    }
+    const event = JSON.parse(req.body.toString('utf8'));
+    // Record event.id, then hand the work to a queue.
+    res.sendStatus(200);
+  },
+);
+```
+
+Mit dem SDK führt `Webhooks.constructEvent` die Schritte 2 bis 5 aus und liefert das geparste Ereignis oder wirft
+`WebhookSignatureError`:
+
+```ts
+import { Webhooks } from '@cosmosapp/pay_sdk';
+
+const event = Webhooks.constructEvent(
+  req.body, // the raw body
+  req.header('x-cosmos-signature'),
+  process.env.COSMOS_PAY_WEBHOOK_SECRET!,
+);
+```
+
+## Antworten und Wiederholungen [#respond-and-retries]
+
+- Antworten Sie mit einem beliebigen **2xx**-Status, um eine Zustellung zu bestätigen. Alles andere, eine Weiterleitung, ein Timeout oder ein
+  Fehler, zählt als fehlgeschlagener Versuch. Weiterleitungen werden nicht verfolgt.
+- Antworten Sie **innerhalb weniger Sekunden**. Bestätigen Sie zuerst und erledigen Sie die langsame Arbeit (E-Mails, Auftragsabwicklung) danach
+  aus einer Queue.
+- Eine fehlgeschlagene Zustellung wird wiederholt: drei Versuche hintereinander mit kurzem Backoff, dann wird die Zustellung
+  im Hintergrund wiederholt, mindestens eine Minute nach ihrem letzten Versuch, insgesamt bis zu neun Versuche.
+- Wenn die URL des Endpunkts nicht mehr zu einer öffentlichen Adresse auflöst, deaktiviert Cosmos Pay den Endpunkt und
+  setzt `destinationBlocked: true`, ohne zu wiederholen. Korrigieren Sie die URL mit `PATCH /v1/webhooks/{id}`,
+  was das Flag zurücksetzt.
+
+## Duplikate und Reihenfolge behandeln [#handle-duplicates-and-order]
+
+Die Zustellung erfolgt **mindestens einmal**, und Ereignisse können in beliebiger Reihenfolge eintreffen.
+
+- **Deduplizieren Sie über die Ereignis-`id`** (`evt_...`, auch in `X-Cosmos-Event-Id`). Eine Wiederholung oder eine
+  erneute Zustellung trägt dieselbe ID. Speichern Sie die verarbeiteten IDs und überspringen Sie eine bereits gesehene.
+- Wenn ein Ereignis an mehrere Ihrer Endpunkte geht, erhält jeder Endpunkt dieselbe Ereignis-ID.
+- Nehmen Sie nicht an, dass `CREATED` vor `SUCCEEDED` eintrifft. Handeln Sie nach dem `status` des Datensatzes in `data`, oder
+  lesen Sie den Datensatz per ID mit Ihrem Schlüssel, wenn es auf die Reihenfolge ankommt.
+
+## Einen Endpunkt testen [#test-an-endpoint]
+
+Senden Sie ein signiertes Testereignis an einen Endpunkt, aktiviert oder nicht:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/webhooks/we_5Mq0Zb3Jc7/ping \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```json
+{ "ok": true, "responseStatus": 200, "error": null }
+```
+
+Ihr Endpunkt erhält `{ "id": "evt_ping_...", "type": "ping", "createdAt": "...", "data": { "message": "Cosmos Pay webhook ping" } }`,
+signiert wie jedes andere Ereignis, mit `X-Cosmos-Event: ping`. Ein Ping wird nicht als Zustellung gespeichert. Sie können
+20 Pings pro 10 Minuten senden. Verwenden Sie im Dashboard **Test senden** beim Endpunkt.
+
+## Zustellungen und erneute Zustellung [#deliveries-and-redelivery]
+
+Jede Zustellung an einen Endpunkt wird protokolliert. Listen Sie sie auf, die neueste zuerst, optional gefiltert nach `status`
+(`PENDING`, `SUCCEEDED` oder `FAILED`):
+
+```bash
+curl "https://api.cosmospay.lat/cosmos-api/v1/webhooks/we_5Mq0Zb3Jc7/deliveries?status=FAILED&take=20" \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+Jede Zustellung hat `id`, `eventType`, `eventId`, `status`, `attempts`, `responseStatus`, `error` und
+`lastAttemptAt`. Der Body wird nie zurückgegeben. Senden Sie eine erneut, zum Beispiel nach einem Ausfall auf Ihrer Seite:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/webhooks/we_5Mq0Zb3Jc7/deliveries/wd_8Rt2Vy6Hn4/redeliver \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+Eine erneute Zustellung sendet dasselbe Ereignis mit derselben Ereignis-ID, signiert mit dem aktuellen Secret. Sie können
+30-mal pro 10 Minuten erneut zustellen. Ereignis-Bodys werden begrenzte Zeit aufbewahrt; danach antwortet die erneute Zustellung
+mit `409 payload_expired`. Wenn Sie mehr als eine Handvoll Ereignisse verpasst haben, gleichen Sie ab, indem Sie Ihre
+Datensätze stattdessen über die API lesen.
+
+## Das Secret erneuern [#rotate-the-secret]
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/webhooks/we_5Mq0Zb3Jc7/rotate-secret \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+Die Antwort trägt das neue `secret`, nur dort angezeigt. Es gilt sofort, ohne Übergangsfrist:
+Jede Zustellung ab dann wird nur mit dem neuen Secret signiert, aktualisieren Sie Ihren Server also direkt nach dem
+Erneuern. Verwenden Sie im Dashboard **Geheimnis erneuern**.
+
+## Einen Endpunkt deaktivieren oder löschen [#disable-or-delete-an-endpoint]
+
+- **Deaktivieren**: `PATCH /v1/webhooks/{id}` mit `{ "enabled": false }`. Für einen deaktivierten Endpunkt wird keine Zustellung
+  erstellt, daher werden Ereignisse, die in der Zwischenzeit eintreten, später nicht nachgesendet. Senden Sie `{ "enabled": true }`, um ihn wieder
+  einzuschalten.
+- **Bearbeiten**: derselbe `PATCH` ändert `url`, `description` oder `eventTypes`.
+- **Löschen**: `DELETE /v1/webhooks/{id}` entfernt den Endpunkt und seinen Zustellungsverlauf und antwortet
+  `{ "id": "...", "deleted": true }`.
+
+Das Lesen von Endpunkten braucht `webhooks:read`; Erstellen, Bearbeiten, Pingen, Erneuern, erneutes Zustellen und
+Löschen brauchen `webhooks:write`.
+
+## Nächste Schritte [#next-steps]
+
+<Cards>
+  <Card title="Webhooks im SDK" href="/sdk/server/webhooks" description="Ein typisierter Handler, Middleware und Event-Listener für Node.js." />
+  <Card title="Webhooks-API-Referenz" href="/api/webhooks" description="Jede Webhook-Route mit ihren Feldern, Scopes und Limits." />
+  <Card title="Go-live-Checkliste" href="/basics/go-live" description="Was Sie prüfen sollten, bevor Sie Produktionsverkehr annehmen." />
+</Cards>

@@ -1,0 +1,160 @@
+---
+title: Vaults de rendimento
+description: Mostre aos seus usuários vaults de rendimento na Stellar, leia os saldos deles e monte depósitos e retiradas que eles assinam na própria carteira.
+---
+
+Um **vault de rendimento** é um contrato inteligente da Stellar que recebe depósitos de um ou mais ativos e os coloca
+para trabalhar por meio das estratégias do protocolo do vault. Quem deposita recebe **cotas do vault**, cujo valor
+acompanha os ativos que o vault mantém. Queimar cotas devolve os ativos subjacentes.
+
+O Cosmos Pay permite descobrir vaults, ler a posição de uma conta e montar depósitos e retiradas.
+A carteira do seu usuário assina cada transação. O Cosmos Pay retransmite somente uma transação que montou para a sua
+chave, assinada e sem outras alterações, de modo que um envio não pode ser usado para enviar nenhuma outra coisa.
+
+## Antes de começar [#before-you-start]
+
+- Uma [chave de API](/api-keys) com `liquidity:read` e `liquidity:write` (chaves com `swaps:read` e
+  `swaps:write` também são aceitas). A chave pública compartilhada não pode usar vaults.
+- A chave escolhe a rede: uma chave `prod_` lê e monta na mainnet da Stellar, uma chave `dv_` na
+  testnet.
+- Os vaults são contratos Soroban (endereços `C...`); quem deposita é uma conta Stellar (`G...`).
+- Uma implantação que não atende vaults de rendimento responde 404 nestas rotas, e uma sem as credenciais
+  do protocolo do vault responde `503 misconfigured`.
+
+## Descubra vaults [#discover-vaults]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/defindex/vaults \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```ts
+import { Client } from '@cosmosapp/pay_sdk';
+
+const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
+
+const vaults = await client.defindex.vaults();
+const vault = await client.defindex.vault('C...');
+```
+
+`GET /v1/defindex/vaults` lista os vaults na rede da sua chave e `GET /v1/defindex/vaults/{vault}`
+lê um. Os dois respondem com os dados do próprio protocolo do vault, repassados como chegam: leia os
+ativos do vault (e a ordem deles) aí antes de montar um depósito.
+
+## Leia um saldo [#read-a-balance]
+
+```bash
+curl "https://api.cosmospay.lat/cosmos-api/v1/defindex/vaults/C.../balance?account=G..." \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```ts
+const balance = await client.defindex.balance('C...', 'G...');
+```
+
+A resposta traz as cotas da conta no vault e o valor subjacente delas, como o protocolo do vault
+as informa.
+
+## Monte um depósito [#build-a-deposit]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/defindex/vaults/C.../deposit \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "amounts": ["10000000"],
+    "caller": "G...",
+    "invest": true,
+    "slippageBps": 100
+  }'
+```
+
+```ts
+const build = await client.defindex.deposit('C...', {
+  amounts: ['10000000'],
+  caller: 'G...',
+});
+```
+
+| Campo | Significado |
+| :--- | :--- |
+| `amounts` | Um valor por ativo do vault, nas unidades menores desse ativo, como strings de inteiros (no máximo 9007199254740991 cada). Para um ativo com 7 casas decimais, `"10000000"` é 1 unidade |
+| `caller` | A conta que deposita e assina |
+| `invest` | Repassado à chamada `deposit` do vault; o padrão é `true` |
+| `slippageBps` | Quanto abaixo de `amounts` os mínimos do depósito podem ficar, de 0 a 10000. O padrão é 100 (1%) |
+
+## Monte uma retirada [#build-a-withdrawal]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/defindex/vaults/C.../withdraw \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "shares": "1000000", "caller": "G..." }'
+```
+
+```ts
+const build = await client.defindex.withdraw('C...', { shares: '1000000', caller: 'G...' });
+```
+
+`shares` é quantas cotas do vault queimar, como uma string de inteiro. `slippageBps` (padrão 100) define
+as saídas mínimas que a retirada aceita.
+
+As duas montagens respondem `201` com:
+
+| Campo | Significado |
+| :--- | :--- |
+| `xdr` | A transação não assinada, com `caller` como origem |
+| `functionName` | A função do vault que ela chama |
+| `params` | Os argumentos da chamada |
+| `simulationResponse` | A simulação da transação feita pelo protocolo do vault |
+
+O Cosmos Pay verifica que `xdr` é exatamente a chamada que você pediu e depois a registra para a sua chave por
+até 15 minutos, ou menos, se os limites de tempo da transação se encerrarem antes. As montagens compartilham um limite de 20 por
+minuto.
+
+## Assine e envie [#sign-and-submit]
+
+Faça `caller` assinar `xdr` sem alterar mais nada e depois envie-o:
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/defindex/submit \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "xdr": "AAAA...signed" }'
+```
+
+```ts
+const result = await client.defindex.submit(signedXdr);
+```
+
+| Campo | Significado |
+| :--- | :--- |
+| `txHash` | O hash da transação |
+| `success` | Se ela foi bem-sucedida on-chain |
+| `result` | `vault_deposit` com `sharesMinted`, `vault_withdraw` com `amountsOut`, ou `unknown` com `value` |
+| `ledger` | O ledger em que ela foi fechada |
+| `feeCharged` | A taxa de rede, em stroops |
+
+O envio retransmite uma transação somente quando ela é uma cópia assinada de uma montada para **esta chave de API** na sua
+rede, antes de expirar. Cada transação é retransmitida uma vez: enviá-la de novo retorna a resposta
+armazenada sem enviá-la outra vez.
+
+## Erros que importam [#errors-that-matter]
+
+| Resposta | Significado e o que fazer |
+| :--- | :--- |
+| `400 validation_failed` | O corpo é inválido, ou `xdr` não é um envelope de transação, é um fee bump ou não tem assinatura |
+| `400 invalid_state_transition` | A transação expirou antes de você enviá-la; monte uma nova |
+| `404` no envio | Nenhuma transação montada para esta chave nesta rede corresponde: ela foi alterada após a montagem (qualquer coisa além das assinaturas), montada para outra chave ou rede, ou nunca montada aqui |
+| `409` no envio | Outro envio da mesma transação ainda está aguardando; envie de novo quando ele terminar para ler a resposta |
+| `502 provider_error`, `503 provider_unavailable` | O protocolo do vault recusou ou não respondeu. Você pode enviar a mesma transação de novo |
+
+Os envios permitem 20 chamadas por minuto.
+
+## Próximos passos [#next-steps]
+
+<Cards>
+  <Card title="API de vaults de rendimento" href="/api/yield-vaults" description="Todas as rotas e erros dos endpoints de vaults." />
+  <Card title="Pools de liquidez" href="/guides/liquidity-pools" description="Forneça liquidez aos pools incorporados da Stellar." />
+  <Card title="Swaps" href="/guides/swaps" description="Obtenha o ativo que um vault aceita antes de depositar." />
+</Cards>

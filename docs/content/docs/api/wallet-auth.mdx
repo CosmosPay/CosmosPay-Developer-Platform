@@ -41,6 +41,9 @@ _openapi:
       title: Replace the sealed box stored for an account
       url: '#replace-the-sealed-box-stored-for-an-account'
     - depth: 2
+      title: Record the wallet’s address on every chain
+      url: '#record-the-wallets-address-on-every-chain'
+    - depth: 2
       title: Sponsor the reserve of an account's two recovery signers
       url: '#sponsor-the-reserve-of-an-accounts-two-recovery-signers'
   structuredData:
@@ -65,6 +68,8 @@ _openapi:
         id: renew-a-wallet-app-users-identity-token
       - content: Replace the sealed box stored for an account
         id: replace-the-sealed-box-stored-for-an-account
+      - content: Record the wallet’s address on every chain
+        id: record-the-wallets-address-on-every-chain
       - content: Sponsor the reserve of an account's two recovery signers
         id: sponsor-the-reserve-of-an-accounts-two-recovery-signers
     contents:
@@ -233,6 +238,36 @@ _openapi:
           it.
         heading: replace-the-sealed-box-stored-for-an-account
       - content: >-
+          Stores the address the wallet derives on each chain from its seed,
+          beside the account. No session: the account and every listed address
+          sign the SAME bytes, each with its own key:
+
+
+          ```
+
+          Cosmos Pay Wallet addresses
+
+          account: {account}
+
+          addresses: {sha256 hex of the list}
+
+          at: {signedAt}
+
+          ```
+
+
+          The list is each entry as `{chain}:{address}` (EIP-55 on Monad and
+          Arc), sorted, joined by `\n`; on a Solana, Monad or Arc account a
+          `chain: {chain}` line follows the first one, and in a wallet app
+          (`X-Cosmos-App`) an `app: {appId}` line comes right after it, before
+          `chain:`. One signature that does not verify refuses the whole list;
+          each listed chain is upserted, and a chain left out keeps its address.
+
+
+          Requires the `payments:write` scope. The shared public key may call
+          it.
+        heading: record-the-wallets-address-on-every-chain
+      - content: >-
           Send the session token as `X-Wallet-Session: {sessionToken}`. The
           gateway strips `Authorization`. The signature covers exactly:
 
@@ -267,7 +302,7 @@ export default function Layout(props) {
   return (
     <>
       {props.children}
-      <OpenAPIPage document="./openapi.json" webhooks={[]} operations={[{"path":"/v1/wallet/auth/providers","method":"get"},{"path":"/v1/wallet/auth/oauth/authorize","method":"post"},{"path":"/v1/wallet/auth/oauth/callback/{provider}","method":"get"},{"path":"/v1/wallet/auth/oauth/session/{state}","method":"get"},{"path":"/v1/wallet/auth/oauth/claim","method":"post"},{"path":"/v1/wallet/auth/email/start","method":"post"},{"path":"/v1/wallet/auth/email/verify","method":"post"},{"path":"/v1/wallet/auth/finish","method":"post"},{"path":"/v1/wallet/auth/token","method":"post"},{"path":"/v1/wallet/backup","method":"put"},{"path":"/v1/wallet/recovery/setup","method":"post"}]} showTitle />
+      <OpenAPIPage document="./openapi.json" webhooks={[]} operations={[{"path":"/v1/wallet/auth/providers","method":"get"},{"path":"/v1/wallet/auth/oauth/authorize","method":"post"},{"path":"/v1/wallet/auth/oauth/callback/{provider}","method":"get"},{"path":"/v1/wallet/auth/oauth/session/{state}","method":"get"},{"path":"/v1/wallet/auth/oauth/claim","method":"post"},{"path":"/v1/wallet/auth/email/start","method":"post"},{"path":"/v1/wallet/auth/email/verify","method":"post"},{"path":"/v1/wallet/auth/finish","method":"post"},{"path":"/v1/wallet/auth/token","method":"post"},{"path":"/v1/wallet/backup","method":"put"},{"path":"/v1/wallet/addresses","method":"put"},{"path":"/v1/wallet/recovery/setup","method":"post"}]} showTitle />
     </>
   );
 }

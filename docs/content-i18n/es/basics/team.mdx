@@ -1,0 +1,140 @@
+---
+title: Organizaciones, equipo y roles
+description: Trabaja en equipo en el panel de Cosmos Pay con organizaciones, invitaciones, roles de propietario, administrador y miembro, permisos por acción y límites del plan.
+metaDescription: "Trabaja en equipo en el panel de Cosmos Pay con organizaciones, invitaciones, roles de propietario, administrador y miembro, permisos y límites del plan."
+---
+
+Una **organización** es tu empresa o proyecto en el panel de Cosmos Pay en
+[dev.cosmospay.lat](https://dev.cosmospay.lat). Reúne a las personas que trabajan en ella, lo que cada una
+puede hacer, las claves de API que crean para ella y las billeteras que reciben sus pagos. Puedes pertenecer a
+varias organizaciones y cambiar entre ellas en cualquier momento.
+
+Usa las organizaciones para dar acceso a tus compañeros sin compartir un inicio de sesión. Cada organización tiene sus propios
+miembros, claves de API, billeteras receptoras y límites de plan.
+
+## Organizaciones [#organizations]
+
+Tu primera organización se configura la primera vez que abres el panel. El encabezado de la página muestra su nombre
+después del nombre de la vista: abre ese menú para cambiar a otra organización a la que pertenezcas. Para crear una,
+usa **Crear organización** en el encabezado de la página. Cuántas puedes tener depende de tu plan (consulta
+[planes y límites](#plans-and-limits)).
+
+Qué pertenece a una organización:
+
+| Pertenece a la organización | Dónde lo administras |
+| :--- | :--- |
+| Miembros, sus roles y permisos | **Ajustes > Organización**, en **Miembros** |
+| Claves de API creadas para ella, en ambos entornos | **Desarrolladores > Claves de API** |
+| Sus billeteras receptoras, cada una comprobada con una firma | **Ajustes > Organización**, en las billeteras |
+| Las apps que inician sesión de sus usuarios con una billetera | **Auth** |
+| Sus límites de plan y la comisión de swap, ambos definidos por el plan del propietario | **Ajustes > Organización** |
+
+<Callout title="Los registros pertenecen a quien los crea">
+En la API de pagos, las intenciones de pago, los clientes, los productos y los endpoints de webhook pertenecen a la cuenta
+de la persona cuya clave los creó, no a la organización. Todas las claves de una misma persona, en cada
+organización a la que pertenece, comparten esos registros: las intenciones de pago por entorno, y los clientes,
+productos y endpoints de webhook en ambos. Dos miembros de la misma organización ven cada uno los registros
+que crearon sus propias claves. Los enlaces de pago creados en el panel
+deben pagar a una de las billeteras de la organización; las solicitudes hechas con una clave de API no se comprueban
+contra esa lista.
+</Callout>
+
+El interruptor **Sandbox / Producción** del encabezado de la página elige el entorno que muestra el panel y el
+entorno de las claves que creas. Consulta [Entornos y redes](/basics/environments).
+
+## Roles [#roles]
+
+Cada miembro tiene un rol en cada organización.
+
+| Rol | Quién | Puede |
+| :--- | :--- | :--- |
+| **Propietario** | La persona que creó la organización | Todo, incluido eliminar la organización. Su plan define los límites de la organización. El propietario no se puede editar ni quitar |
+| **Administrador** | Cualquiera a quien el propietario o un administrador haga administrador | Todo en la organización excepto eliminarla: crear claves de API, renombrar la organización, invitar, editar y quitar miembros |
+| **Miembro** | Un colaborador | Ver el panel, y solo las acciones que le concedas a continuación |
+
+Solo el propietario puede eliminar una organización, y solo mientras pertenezca a otra: siempre
+conservas al menos una. Eliminar una organización elimina también a sus miembros, revoca todas las claves de API creadas
+para ella y desvincula sus servidores de Discord.
+
+## Permisos [#permissions]
+
+Los propietarios y administradores tienen todos los permisos. Un miembro tiene exactamente los que marques: para cada recurso,
+**Crear**, **Editar** y **Eliminar** se conceden por separado. Un miembro sin ninguno es **Solo lectura**.
+
+| Recurso | Abarca |
+| :--- | :--- |
+| Claves de API de prueba | Claves `dv_` |
+| Claves de API de producción | Claves `prod_` |
+| Webhooks | Endpoints de webhook |
+| Productos | Productos |
+| Clientes | Clientes, sus billeteras y sus cuentas privadas |
+| Links de pago | Enlaces de pago. **Crear** abarca también las demás acciones con dinero del panel: swaps, liquidez, pagos privados, on-ramp, off-ramp y cobros con QR |
+| Wallets | Las billeteras receptoras de la organización |
+| Apps de Auth | Las apps que inician sesión de tus usuarios con una billetera |
+
+Separar las claves de prueba y de producción te permite darle a un desarrollador solo claves de prueba. Editar o revocar una clave
+requiere el permiso de edición o eliminación de cualquiera de los dos recursos de claves. El panel oculta los controles que una persona
+no puede usar.
+
+<Callout title="Los permisos del panel no son alcances de la API">
+Estos permisos deciden lo que una persona puede hacer en el panel. Lo que una clave de API puede hacer en la API lo
+definen el rol y los alcances propios de la clave, sin importar quién la creó. Consulta [Obtén tu clave de API](/api-keys#scopes).
+</Callout>
+
+## Invitar a un miembro [#invite-a-member]
+
+Los propietarios y administradores invitan a personas por email.
+
+1. Abre **Ajustes > Organización** y elige **Invitar miembro**.
+2. Ingresa la dirección de email y elige un rol: **Administrador** o **Miembro**.
+3. Para un miembro, marca los permisos que necesita.
+4. Elige **Enviar invitación**.
+
+La persona invitada recibe un email con un enlace que caduca en **3 días** y funciona una sola vez. Lo abre e inicia
+sesión **con la dirección de email invitada**: una cuenta distinta ve "Cuenta incorrecta" y no puede aceptarla.
+Alguien que ya inició sesión con esa dirección también ve la invitación en el panel y puede
+**Unirme** desde allí.
+
+La invitación se rechaza cuando la persona ya es miembro, cuando una invitación a ese email
+sigue pendiente, o cuando todos los asientos del plan están ocupados. Las invitaciones pendientes ocupan un asiento hasta que se
+aceptan o se revocan. Para cambiar una invitación pendiente, **Revócala** e invita de nuevo.
+
+## Cambiar o quitar a un miembro [#change-or-remove-a-member]
+
+En la tabla **Miembros**, elige **Editar** en un miembro para cambiar su rol o sus permisos, o
+**Quitar** para sacarlo de la organización. Un miembro quitado pierde el acceso de inmediato. Los propietarios y
+administradores pueden editar y quitar a cualquiera menos al propietario.
+
+Quitar a un miembro también revoca las claves de API que creó para la organización y desvincula los servidores de
+Discord que vinculó a ella, así que todo lo que funciona con esas claves deja de funcionar de inmediato. Cada persona ve
+solo sus propias claves en **Desarrolladores > Claves de API**: pasa a una clave tuya cualquier integración que use la
+clave de un miembro antes de quitarlo. Si alguna de sus claves no se puede revocar, el miembro se queda y el panel avisa
+que no se pudo quitar: inténtalo de nuevo.
+
+## Planes y límites [#plans-and-limits]
+
+Los límites de una organización provienen del plan de su **propietario**. Solo el propietario puede cambiarlo.
+
+| Plan | Organizaciones que puedes tener | Asientos por organización | Claves de API por miembro, por organización |
+| :--- | :--- | :--- | :--- |
+| Starter | 1 | 2 | 2 |
+| Essentials | 3 | 10 | Ilimitadas |
+| Growth | 10 | Ilimitados | Ilimitadas |
+| Enterprise | A medida | Ilimitados | Ilimitadas |
+
+- Los **asientos** cuentan al propietario, a cada miembro y a cada invitación pendiente.
+- Las **claves de API** cuentan las claves que una persona tiene en la organización, de prueba y de producción juntas.
+- Todos los planes pueden crear claves de producción.
+- Los swaps hechos con una clave pagan la comisión de swap del plan de su organización. Las tarifas y los precios están en
+  la [página de precios](https://cosmospay.lat/pricing).
+
+Cuando alcanzas un límite, el panel indica cuál y ofrece el diálogo de planes a quien pueda cambiar
+el plan.
+
+## Próximos pasos [#next-steps]
+
+<Cards>
+  <Card title="Obtén tu clave de API" href="/api-keys" description="Crea una clave para tu organización con los alcances que necesita." />
+  <Card title="Entornos y redes" href="/basics/environments" description="Qué alcanzan los entornos Sandbox y Producción." />
+  <Card title="Lista de verificación para producción" href="/basics/go-live" description="Qué comprobar antes de recibir tráfico de producción." />
+</Cards>

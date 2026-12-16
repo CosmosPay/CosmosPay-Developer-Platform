@@ -9,6 +9,7 @@ import {
   parseJson,
 } from "@/lib/http";
 import { getMembership, orgOwnerPlanLimits } from "@/lib/organizations";
+import { keepIfMember, type MintCheck } from "@/lib/member-access-server";
 import { hasOrgPermission } from "@/lib/org-permissions";
 import { atLimit } from "@/lib/plans";
 import {
@@ -123,6 +124,14 @@ export const GET: APIRoute = async (ctx) => {
 
 };
 
+/* A key minted while its creator was being removed from the organization is revoked at once
+   (keepIfMember): removed answers what a non-member gets, an unreadable membership a 500. */
+function mintRefused(check: Exclude<MintCheck, "member">): Response {
+  return check === "removed"
+    ? jsonForbidden("You are not a member of this organization.")
+    : jsonError({ message: "Failed to confirm your membership; the key was not kept. Try again.", code: 500, status: "internal_error" });
+}
+
 export const POST: APIRoute = async (ctx) => {
 
   const session = await requestSession(ctx.request.headers);
@@ -196,6 +205,8 @@ export const POST: APIRoute = async (ctx) => {
     if (!rotated) {
       return jsonError({ message: "Failed to rotate API key", code: 500, status: "internal_error" });
     }
+    const rotatedCheck = await keepIfMember(orgId, session.user.id, rotated.apiKeyId);
+    if (rotatedCheck !== "member") return mintRefused(rotatedCheck);
 
     const rloc = await geoLocate(ctx.request.headers, ctx.clientAddress).catch(() => null);
     safeNotify({
@@ -273,6 +284,8 @@ export const POST: APIRoute = async (ctx) => {
       status: "internal_error"
     });
   }
+  const mintCheck = await keepIfMember(orgId, session.user.id, result.id);
+  if (mintCheck !== "member") return mintRefused(mintCheck);
 
   // Activity notification (best-effort): records origin + date of the action.
   const loc = await geoLocate(ctx.request.headers, ctx.clientAddress).catch(() => null);

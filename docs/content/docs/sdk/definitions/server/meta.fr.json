@@ -1,6 +1,9 @@
 {
   "title": "Serveur",
   "pages": [
+    "cosmos-pay-apierror",
+    "cosmos-pay-request-error",
+    "address-book",
     "alias-manager",
     "analytics-manager",
     "asset-manager",
@@ -28,6 +31,8 @@
     "private-payment-manager",
     "product",
     "product-manager",
+    "checkout-session",
+    "checkout-session-manager",
     "chain-swap",
     "swap",
     "swap-manager",

@@ -1,0 +1,268 @@
+---
+title: Enviar USDT0 y USDC a otras redes
+description: Mueve USDT0 o USDC desde una cuenta de Stellar a otras redes con una transacción que firma el titular, y síguela hasta que llegue.
+---
+
+Cosmos Pay tiene dos puentes desde Stellar. El **puente de USDT0** envía USDT0 que se tiene en Stellar a 21
+redes, donde llega como USDT nativo en Ethereum y como USDT0 en todas las demás. El **puente de
+USDC** envía USDC que se tiene en Stellar a redes EVM y a Solana, donde se acuña USDC nativo para el
+destinatario.
+
+Ambos funcionan igual. Cosmos Pay construye una transacción de Stellar, el titular la firma en cualquier
+billetera de Stellar, y Cosmos Pay retransmite solo esa transacción tras comprobar que es la que construyó.
+Ninguna clave sale nunca de la billetera.
+
+<Callout type="warn" title="Solo mainnet">
+USDT0 y el puente de USDC funcionan solo en Stellar mainnet. Usa una clave `prod_`: una clave `dv_` recibe
+`available: false` en la llamada de rutas y `400 network_unsupported` en todas las demás.
+</Callout>
+
+## Antes de empezar [#before-you-start]
+
+- Una [clave de API](/api-keys) con `swaps:read` (rutas, cotizaciones, lecturas) y `swaps:write` (crear,
+  enviar). La [clave pública compartida](/api/public-key) puede llamar a todas las rutas de aquí excepto la lista de USDT0.
+- Una cuenta de Stellar que confíe en el activo que envía (`400 trustline_missing` en caso contrario) y tenga
+  suficiente XLM para las comisiones que se detallan más abajo.
+- Para partir de otro token, haz primero un swap a USDT0 o USDC y encadena el puente después (consulta
+  [Rutas encadenadas](#chained-routes)).
+
+## USDT0 [#usdt0]
+
+### 1. Leer las rutas [#1-read-the-routes]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/usdt0/routes \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+Cada entrada de `routes` tiene el id de `chain` que envías como `to`, su `name` y lo que `receives`
+(`USDT` en Ethereum, `USDT0` en las demás). Todas las rutas reciben un destinatario EVM (`0x` y 40 caracteres
+hexadecimales; una dirección con mayúsculas y minúsculas debe llevar una suma de verificación EIP-55 válida).
+
+### 2. Cotizar [#2-quote]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/usdt0/quote \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "to": "arb", "amount": "12.5" }'
+```
+
+| Campo | Significado |
+| :--- | :--- |
+| `amountSent` | Lo que sale de la cuenta: `amount` sin su séptimo decimal |
+| `amountReceived` | Lo que llega a la red de destino |
+| `dust` | El séptimo decimal. El puente transporta seis, así que se queda en la cuenta |
+| `nativeFee` | La comisión de mensajería del puente, en XLM, que se paga además del USDT0 |
+| `nativeFeeLimit` | Lo que ofrece una transferencia construida ahora: `nativeFee` más 20 %. La parte no usada vuelve en la misma transacción, pero la cuenta debe tenerlo todo |
+| `feeBps`, `feeAmount` | La comisión de Cosmos Pay en USDT0, cuando se cobra una en esta ruta; `0` en caso contrario |
+| `minAmount`, `maxAmount` | Los límites que acepta el puente |
+
+### 3. Crear la transferencia [#3-create-the-transfer]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/usdt0/transfers \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Idempotency-Key: usdt0-ord_1001" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source": "G...",
+    "to": "arb",
+    "recipient": "0x...",
+    "amount": "12.5"
+  }'
+```
+
+```ts
+import { Client } from '@cosmosapp/pay_sdk';
+
+const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
+
+const transfer = await client.usdt0.create({
+  source: 'G...',
+  to: 'arb',
+  recipient: '0x...',
+  amount: '12.5',
+  idempotencyKey: 'usdt0-ord_1001',
+});
+```
+
+La transferencia vuelve `PENDING` con `xdr` (una transacción de Soroban), un enlace SEP-7 en `uri` y
+`networkFee`, la comisión de red de Stellar en XLM. `qr` suele ser `null`: la transacción es demasiado grande
+para un código QR, así que fírmala con una billetera conectada o con el enlace. Firma antes de `expiresAt`.
+
+Si la cuenta no tiene XLM suficiente para el límite de comisión del puente, la comisión de red y su reserva, la respuesta es
+`400 insufficient_balance` y el mensaje indica cuánto XLM agregar.
+
+### 4. Enviar y seguirla [#4-submit-and-follow-it]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/usdt0/transfers/$TRANSFER_ID/submit \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "signedXdr": "AAAA..." }'
+```
+
+```ts
+const { submitted, status, reason } = await transfer.submit({ signedXdr });
+
+// Later: refresh it.
+await transfer.fetch();
+console.log(transfer.status, transfer.destinationTxHash);
+```
+
+El envío espera hasta 30 segundos al ledger y responde
+`{ submitted, status, txHash, reason, transfer }`. Si la red rechaza la transacción, la
+transferencia permanece `PENDING` con
+`submitted: false` y un `reason`, y puedes enviarla de nuevo hasta que expire. También se detecta una billetera que
+transmitió el enlace SEP-7 por su cuenta: leer la transferencia consulta el ledger.
+
+Lee `GET /v1/usdt0/transfers/{id}` para seguirla. Mientras está abierta, una lectura la actualiza desde el
+ledger de Stellar y el puente, como máximo una vez cada 15 segundos. La entrega tarda unos 27 minutos en
+todas las rutas, porque el puente espera las confirmaciones de Stellar. `GET /v1/usdt0/transfers` lista
+tus transferencias tal como se actualizaron por última vez (filtra por `status`, pagina con `take` y `skip`).
+
+| Estado | Significado |
+| :--- | :--- |
+| `PENDING` | Construida, a la espera de la firma |
+| `SUBMITTED` | En el ledger de Stellar; el puente la está entregando (`guid`, `scanUrl`) |
+| `DELIVERED` | Acreditada en la red de destino (`destinationTxHash`) |
+| `FAILED` | La transacción de Stellar falló, o el puente se rindió (`failureReason`) |
+| `EXPIRED` | Nunca llegó al ledger antes de `expiresAt` |
+
+Las transferencias de USDT0 no envían webhooks: lee la transferencia para seguirla.
+
+## USDC [#usdc]
+
+### 1. Leer las rutas y cotizar [#1-read-the-routes-and-quote]
+
+`GET /v1/cctp/routes` lista los destinos: Ethereum (`eth`), Arbitrum (`arb`), Avalanche
+(`avax`), Base (`base`), Monad (`monad`), Optimism (`op`), Polygon (`pol`) y Solana (`solana`).
+Cada ruta indica si recibe un destinatario `evm` o `solana`.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/cctp/quote \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "to": "base", "amount": "25" }'
+```
+
+`amount` es lo que paga el titular, comisión incluida. La cotización responde `feeAmount` (la
+comisión), `amountBurned` (lo que sale de Stellar), `maxFee` (lo máximo que puede tomar el puente de la
+acuñación, la comisión del relayer más la del protocolo), `amountReceived` (lo que llega en el peor caso) y
+`timeEstimateSeconds`, una estimación. Una transferencia admite de 1 a 10.000.000 USDC (`minAmount`,
+`maxAmount`).
+
+### 2. Crear, firmar y enviar [#2-create-sign-and-submit]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/cctp/transfers \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source": "G...",
+    "to": "base",
+    "recipient": "0x...",
+    "amount": "25",
+    "maxFee": "0.07"
+  }'
+```
+
+La respuesta trae `xdr`, su `txHash`, un `submitToken` y `expiresAt`. No se almacena nada: conserva el
+`submitToken` y el hash. Con `maxFee`, una comisión del puente que subió por encima no construye nada y
+responde `400 quote_expired`; cotiza de nuevo.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/cctp/transfers/submit \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "xdr": "AAAA...signed", "submitToken": "q9V3..." }'
+```
+
+El envío espera hasta 30 segundos y responde `{ hash, status, ledger, error }`:
+
+| `status` | Significado |
+| :--- | :--- |
+| `SUCCESS` | Aplicada: el USDC se quemó en Stellar |
+| `PENDING` | Aceptada, todavía no está en un ledger: sigue la ruta de estado |
+| `FAILED` | Aplicada y fallida: se cobró la comisión de red, no se movió USDC |
+| `ERROR` | La red la rechazó (`error` trae los códigos de resultado); no se cobró nada |
+
+Una transacción vencida es `400 expired`: construye una transferencia nueva.
+
+### 3. Seguirla por hash [#3-follow-it-by-hash]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/cctp/transfers/$TX_HASH \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+| `status` | Significado |
+| :--- | :--- |
+| `pending` | Todavía no está en el ledger de Stellar |
+| `attesting` | Quemada; a la espera de que el puente la certifique |
+| `forwarding` | Certificada; el relayer está acuñando |
+| `complete` | Acuñada: `amountReceived`, `fee` y `destinationTxHash` están definidos |
+| `failed` | La quema falló en Stellar, o el relayer no pudo acuñar |
+
+`delayReason` dice por qué se retrasa una certificación. Un hash que no es una transferencia del puente de USDC es 404. El
+puente de USDC no envía webhooks y no tiene lista: conserva los hashes que envíes.
+
+<Callout title="Destinatarios de Solana">
+Envía una dirección de billetera de Solana, nunca una cuenta de token: el USDC llega a la cuenta de token USDC
+de esa billetera. Si la cuenta todavía no existe, el relayer la abre y la comisión lo cubre
+(`recipientSetup: true` en la cotización cuando pasas `recipient`).
+</Callout>
+
+## Comisiones [#fees]
+
+| | Puente de USDT0 | Puente de USDC |
+| :--- | :--- | :--- |
+| Comisión del puente | `nativeFee` en XLM, adicional, con un margen de 20 % reembolsado en la misma transacción | Hasta `maxFee` en USDC, tomada de la acuñación |
+| Comisión de red | `networkFee` en XLM | `networkFee` en XLM |
+| Comisión de Cosmos Pay | `feeBps` / `feeAmount` en USDT0 cuando se cobra; `0` en caso contrario | La tasa de tu plan en USDC, tomada de `amount` |
+| Dust | El séptimo decimal se queda en la cuenta | El séptimo decimal se queda en la cuenta |
+
+Una transferencia de USDT0 también admite un `merchantFee` propio, pagado en USDT0 a una cuenta de Stellar que
+confíe en él (`400 merchant_fee_unsupported` cuando el despliegue no puede soportarlo). El puente de USDC
+no admite ninguno.
+
+## Rutas encadenadas [#chained-routes]
+
+Un puente suele ser el segundo paso de una ruta, y la comisión se paga una sola vez, en el primer paso.
+Cotiza el puente con `routeLeg: true` y créalo con `routeAfter`:
+
+- **Puente de USDC después de un swap de Stellar a USDC**: `"routeAfter": { "kind": "swap", "id": "..." }`.
+- **Puente de USDT0 después de un swap de Stellar a USDT0**: igual, con `kind: "swap"`.
+- **Puente de USDT0 que paga la dirección de depósito de un swap entre redes**: `kind: "cross-chain-swap"`, con el
+  `depositAddress` del swap como `recipient` y `to` definido como su red de origen. El swap debe seguir
+  en `AWAITING_DEPOSIT`, y el puente no puede entregar más que su `amountIn`.
+
+El primer paso debe ser tuyo, en mainnet, de menos de 30 minutos, y debe haber cobrado su
+comisión. Un swap debe haberse completado, haber comprado el activo que envía el puente, haber acreditado el
+`source` del puente y haber entregado al menos lo que envía el puente. Con la clave pública compartida agrega el
+`recordToken` del primer paso. De lo contrario, la respuesta es `route_leg_refused`. Consulta
+[Swaps](/guides/swaps#chained-routes).
+
+## Errores importantes [#errors-that-matter]
+
+| Código | Qué hacer |
+| :--- | :--- |
+| `network_unsupported` | Usa una clave `prod_` |
+| `trustline_missing` | El origen debe confiar primero en USDT0 o USDC |
+| `insufficient_balance` | Agrega el activo o el XLM que nombra el mensaje |
+| `invalid_amount` | Por debajo del mínimo, por encima del límite, o todo dust |
+| `quote_expired` | La comisión del puente de USDC superó tu `maxFee`; cotiza de nuevo |
+| `invalid_state_transition`, `expired` | La transacción ya no se puede enviar; construye una nueva |
+| `provider_error` | El puente la rechazó; `message` trae el motivo |
+
+Las cotizaciones permiten 60 llamadas por minuto, las creaciones y los envíos 20, y las lecturas de estado de USDC 120.
+
+## Próximos pasos [#next-steps]
+
+<Cards>
+  <Card title="SDK: USDT0" href="/sdk/server/usdt0" description="Rutas, cotizaciones y transferencias desde el SDK de servidor." />
+  <Card title="API de USDT0" href="/api/usdt0" description="Todos los campos y errores de las rutas de USDT0." />
+  <Card title="API del puente de USDC" href="/api/cctp" description="Rutas, cotizaciones, transferencias y estado por hash." />
+  <Card title="Swaps" href="/guides/swaps" description="Consigue primero USDT0 o USDC y encadena el puente después del swap." />
+</Cards>

@@ -1,0 +1,142 @@
+---
+title: Organizações, equipe e funções
+description: Trabalhe em equipe no painel do Cosmos Pay com organizações, convites, funções de proprietário, administrador e membro, permissões por ação e limites do plano.
+---
+
+Uma **organização** é a sua empresa ou projeto no painel do Cosmos Pay em
+[dev.cosmospay.lat](https://dev.cosmospay.lat). Ela reúne as pessoas que trabalham nela, o que cada
+uma pode fazer, as chaves de API que elas criam para ela e as carteiras que recebem seus pagamentos.
+Você pode pertencer a várias organizações e alternar entre elas a qualquer momento.
+
+Use organizações para dar acesso aos colegas sem compartilhar um login. Cada organização tem seus
+próprios membros, chaves de API, carteiras de recebimento e limites de plano.
+
+## Organizações [#organizations]
+
+Sua primeira organização é configurada na primeira vez que você abre o painel. O cabeçalho da página
+mostra o nome dela depois do nome da visualização: abra esse menu para alternar para outra
+organização a que você pertence. Para criar uma, use **Criar organização** no cabeçalho da página.
+Quantas você pode possuir depende do seu plano (veja [planos e limites](#plans-and-limits)).
+
+O que pertence a uma organização:
+
+| Pertence à organização | Onde você gerencia |
+| :--- | :--- |
+| Membros, suas funções e permissões | **Configurações > Organização**, em **Membros** |
+| Chaves de API criadas para ela, nos dois ambientes | **Desenvolvedores > Chaves de API** |
+| Suas carteiras de recebimento, cada uma comprovada com uma assinatura | **Configurações > Organização**, em carteiras |
+| Os apps que fazem o login dos seus usuários com uma carteira | **Auth** |
+| Seus limites de plano e a comissão de swap, ambos definidos pelo plano do proprietário | **Configurações > Organização** |
+
+<Callout title="Os registros pertencem a quem os cria">
+Na API de Pagamentos, intenções de pagamento, clientes, produtos e endpoints de webhook pertencem à
+conta da pessoa cuja chave os criou, não à organização. Todas as chaves de uma mesma pessoa, em todas
+as organizações a que ela pertence, compartilham esses registros: as intenções de pagamento por
+ambiente, e os clientes, produtos e endpoints de webhook nos dois. Dois membros da mesma organização
+veem, cada um, os registros que as próprias chaves criaram. Os links de pagamento criados no painel
+devem pagar em uma das carteiras da organização; as requisições feitas com uma chave de API não são
+conferidas com essa lista.
+</Callout>
+
+O seletor **Sandbox / Produção** no cabeçalho da página escolhe o ambiente que o painel mostra e o
+ambiente das chaves que você cria. Veja [Ambientes e redes](/basics/environments).
+
+## Funções [#roles]
+
+Cada membro tem uma função em cada organização.
+
+| Função | Quem | Pode |
+| :--- | :--- | :--- |
+| **Proprietário** | A pessoa que criou a organização | Tudo, inclusive excluir a organização. O plano dela define os limites da organização. O proprietário não pode ser editado nem removido |
+| **Administrador** | Qualquer pessoa que o proprietário ou um administrador torne administrador | Tudo na organização, exceto excluí-la: criar chaves de API, renomear a organização, convidar, editar e remover membros |
+| **Membro** | Um colaborador | Ver o painel e apenas as ações que você conceder a ele abaixo |
+
+Somente o proprietário pode excluir uma organização, e apenas enquanto pertencer a outra: você
+sempre mantém pelo menos uma. Excluir uma organização remove também os membros dela, revoga todas as chaves de API
+criadas para ela e desvincula os servidores do Discord dela.
+
+## Permissões [#permissions]
+
+Proprietários e administradores têm todas as permissões. Um membro tem exatamente as que você marcar:
+para cada recurso, **Criar**, **Editar** e **Excluir** são concedidas separadamente. Um membro sem
+nenhuma é **Somente leitura**.
+
+| Recurso | Abrange |
+| :--- | :--- |
+| Chaves de API de teste | Chaves `dv_` |
+| Chaves de API de produção | Chaves `prod_` |
+| Webhooks | Endpoints de webhook |
+| Produtos | Produtos |
+| Clientes | Clientes, suas carteiras e suas contas privadas |
+| Links de pagamento | Links de pagamento. **Criar** também abrange as outras ações de dinheiro do painel: swaps, liquidez, pagamentos privados, on-ramp, off-ramp e cobranças com QR |
+| Carteiras | As carteiras de recebimento da organização |
+| Apps de Auth | Os apps que fazem o login dos seus usuários com uma carteira |
+
+Separar as chaves de teste e de produção permite dar a uma pessoa desenvolvedora apenas chaves de
+teste. Editar ou revogar uma chave exige a permissão de edição ou de exclusão de qualquer um dos dois
+recursos de chave. O painel oculta os controles que uma pessoa não pode usar.
+
+<Callout title="As permissões do painel não são escopos de API">
+Essas permissões decidem o que uma pessoa pode fazer no painel. O que uma chave de API pode fazer na
+API é definido pela função e pelos escopos da própria chave, quem quer que a tenha criado. Veja
+[Obtenha sua chave de API](/api-keys#scopes).
+</Callout>
+
+## Convide um membro [#invite-a-member]
+
+Proprietários e administradores convidam pessoas por e-mail.
+
+1. Abra **Configurações > Organização** e escolha **Convidar membro**.
+2. Informe o endereço de e-mail e escolha uma função: **Administrador** ou **Membro**.
+3. Para um membro, marque as permissões de que ele precisa.
+4. Escolha **Enviar convite**.
+
+A pessoa convidada recebe um e-mail com um link que expira em **3 dias** e funciona uma única vez.
+Ela o abre e faz login **com o endereço de e-mail convidado**: uma conta diferente vê "Conta
+incorreta" e não pode aceitá-lo. Quem já está conectado com esse endereço também vê o convite no
+painel e pode **Entrar** a partir dali.
+
+O convite é recusado quando a pessoa já é membro, quando há um convite pendente para esse e-mail ou
+quando todos os assentos do plano estão ocupados. Os convites pendentes ocupam um assento até serem
+aceitos ou revogados. Para alterar um convite pendente, **Revogue**-o e convide de novo.
+
+## Altere ou remova um membro [#change-or-remove-a-member]
+
+Na tabela **Membros**, escolha **Editar** em um membro para alterar a função ou as permissões dele,
+ou **Remover** para tirá-lo da organização. Um membro removido perde o acesso imediatamente.
+Proprietários e administradores podem editar e remover qualquer pessoa, menos o proprietário.
+
+Remover um membro também revoga as chaves de API que ele criou para a organização e desvincula os servidores do
+Discord que ele vinculou a ela, então tudo o que roda com essas chaves para de funcionar na hora. Cada pessoa vê apenas
+as próprias chaves em **Desenvolvedores > Chaves de API**: passe para uma chave sua qualquer integração que use a chave
+de um membro antes de removê-lo. Se alguma chave dele não puder ser revogada, o membro continua e o painel avisa que a
+remoção falhou: tente de novo.
+
+## Planos e limites [#plans-and-limits]
+
+Os limites de uma organização vêm do plano do **proprietário** dela. Somente o proprietário pode
+alterá-lo.
+
+| Plano | Organizações que você pode possuir | Assentos por organização | Chaves de API por membro, por organização |
+| :--- | :--- | :--- | :--- |
+| Starter | 1 | 2 | 2 |
+| Essentials | 3 | 10 | Ilimitadas |
+| Growth | 10 | Ilimitados | Ilimitadas |
+| Enterprise | Personalizado | Ilimitados | Ilimitadas |
+
+- Os **assentos** contam o proprietário, todos os membros e todos os convites pendentes.
+- As **chaves de API** contam as chaves que uma pessoa tem na organização, de teste e de produção
+  juntas.
+- Todos os planos podem criar chaves de produção.
+- Os swaps feitos com uma chave pagam a comissão de swap do plano da organização dela. As taxas e
+  os preços estão na [página de preços](https://cosmospay.lat/pricing).
+
+Ao atingir um limite, o painel diz qual é e oferece a janela de planos a quem pode alterar o plano.
+
+## Próximos passos [#next-steps]
+
+<Cards>
+  <Card title="Obtenha sua chave de API" href="/api-keys" description="Crie uma chave para a sua organização com os escopos de que ela precisa." />
+  <Card title="Ambientes e redes" href="/basics/environments" description="O que os ambientes Sandbox e Produção alcançam." />
+  <Card title="Checklist para entrar em produção" href="/basics/go-live" description="O que conferir antes de receber tráfego de produção." />
+</Cards>
