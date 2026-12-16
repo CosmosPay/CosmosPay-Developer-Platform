@@ -1,0 +1,5 @@
+{
+  "title": "Fundamentos",
+  "description": "Cómo funciona cada solicitud: entornos, errores y límites, webhooks, tu equipo y el paso a producción.",
+  "pages": ["environments", "requests", "webhooks", "team", "go-live"]
+}

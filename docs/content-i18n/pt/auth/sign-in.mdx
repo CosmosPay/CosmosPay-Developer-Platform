@@ -1,0 +1,349 @@
+---
+title: Construa o login
+description: O login no navegador para o seu app, passo a passo, com Google, GitHub, X, Discord ou um código por e-mail, uma carteira criada no dispositivo e um token de identidade no final.
+metaDescription: "Login no navegador para o seu app com Google, GitHub, X, Discord ou código por e-mail, com carteira criada no dispositivo e token de identidade no final."
+---
+
+Esta página constrói o login de um app **Uma carteira por app** na sua própria página web. Ela usa
+`fetch` e Web Crypto puros, além de uma biblioteca de chaves para a rede em que a carteira está.
+Tudo roda no navegador do usuário: sua chave de API secreta nunca é usada.
+
+Antes de começar, [crie um app](/auth/create-app) e adicione a origem em que sua página roda (por
+exemplo, `http://localhost:5173`) aos **Domínios permitidos** dele.
+
+## Toda requisição [#every-request]
+
+Toda requisição de login vai para `https://api.cosmospay.lat/cosmos-api` com três cabeçalhos:
+
+```http
+Authorization: Bearer <shared public key>
+X-Cosmos-App: app_3f9a2c71d04e8b5a6c1f2e90
+Content-Type: application/json
+```
+
+- A **chave pública compartilhada** é pública de propósito. Leia-a uma vez em
+  `GET /v1/public-key?env=prod` (`env=dev` para o ambiente de teste), que não exige chave.
+- **`X-Cosmos-App`** é o seu App ID. Com ele, todas as rotas funcionam dentro do seu app: seus
+  usuários, seus métodos, suas redes e suas chaves. Sem ele, a requisição é a da própria Cosmos Pay
+  Wallet.
+- O navegador adiciona **`Origin`**, que deve ser um dos domínios permitidos do app.
+
+```ts
+const API = 'https://api.cosmospay.lat/cosmos-api';
+const APP_ID = 'app_3f9a2c71d04e8b5a6c1f2e90';
+
+let publicKey: string | undefined;
+
+async function cosmos<T>(path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+  publicKey ??= (await (await fetch(`${API}/v1/public-key?env=prod`)).json()).apiKey;
+  const res = await fetch(`${API}${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {
+      Authorization: `Bearer ${publicKey}`,
+      'X-Cosmos-App': APP_ID,
+      'Content-Type': 'application/json',
+      ...headers,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw Object.assign(new Error(data.message), { code: data.code, status: res.status });
+  return data as T;
+}
+```
+
+## 1. Mostre os métodos de login [#1-show-the-sign-in-methods]
+
+Renderize seus botões a partir de `GET /v1/wallet/auth/providers`, nunca de uma lista fixa: ele
+responde apenas os métodos que seu app ativou e que o Cosmos Pay oferece, e as redes em que seus
+usuários têm carteiras.
+
+```ts
+type Providers = {
+  providers: string[];
+  sources: { id: string; name: string }[]; // social buttons: { id: 'google', name: 'Google' }...
+  email: boolean;                          // show the email code form
+  chains: ('stellar' | 'solana' | 'monad' | 'arc')[];
+};
+
+const doors = await cosmos<Providers>('/v1/wallet/auth/providers');
+```
+
+Um botão por entrada de `sources`, com o rótulo do seu `name`. Um formulário de e-mail quando
+`email` for `true`.
+
+## 2a. Login com uma conta social [#2a-sign-in-with-a-social-account]
+
+Um login social é um handshake OAuth protegido com PKCE. Sua página guarda um **verifier**
+aleatório; o `state` viaja pelo navegador e serve apenas para fazer polling. Somente o dispositivo
+que possui o verifier consegue resgatar o login.
+
+```ts
+const b64url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+async function pkce() {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return { verifier, challenge: b64url(new Uint8Array(digest)) };
+}
+
+async function signInWith(source: string) {
+  // Open the popup inside the click handler, before any await, or the browser blocks it.
+  const popup = window.open('', 'cosmos-sign-in', 'width=480,height=720');
+  const { verifier, challenge } = await pkce();
+
+  const started = await cosmos<{ state: string; authorizationUrl: string; expiresAt: string }>(
+    '/v1/wallet/auth/oauth/authorize',
+    { provider: 'authentik', source, codeChallenge: challenge, codeChallengeMethod: 'S256' },
+  );
+  popup!.location.href = started.authorizationUrl;
+
+  // Poll until the person comes back from the provider.
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const poll = await cosmos<{ status: string; error?: string }>(
+      `/v1/wallet/auth/oauth/session/${encodeURIComponent(started.state)}`,
+    );
+    if (poll.status === 'pending') continue;
+    if (poll.status !== 'authorized') throw new Error(poll.error ?? poll.status);
+    break;
+  }
+
+  return cosmos<ClaimAnswer>('/v1/wallet/auth/oauth/claim', {
+    state: started.state,
+    codeVerifier: verifier,
+  });
+}
+```
+
+- `provider` é sempre `authentik` em um app, e `source` é o `id` do botão pressionado.
+- O popup vai ao provedor e volta ao callback do Cosmos Pay, que fecha a janela sozinho. Sua página
+  nunca lê o popup.
+- Para voltar a uma das suas páginas em vez de um popup (um app móvel, ou um login na mesma aba),
+  envie `returnTo` com uma das [URLs de retorno](/auth/create-app#return-urls-optional) do app. O
+  callback redireciona para lá com `?state=…` (e `&error=<reason>` em caso de falha); guarde o
+  verifier (por exemplo, em `sessionStorage`) e faça o claim com ele.
+
+O polling responde um destes valores de `status`. Ele nunca contém a identidade.
+
+| `status` | Significado |
+| :--- | :--- |
+| `pending` | A pessoa ainda está no provedor. Continue o polling a cada par de segundos. |
+| `authorized` | Ela voltou. Faça o claim com o verifier. |
+| `failed` | `error` diz o motivo: `denied` (a pessoa cancelou), `email_unverified` (o provedor não tem e-mail verificado dela), `profile_invalid`, `failed`. |
+| `redeemed` | Já resgatado. |
+| `expired` | O handshake tem mais de 10 minutos. Comece de novo. |
+
+O claim responde um destes:
+
+| `status` | Significado | Em seguida |
+| :--- | :--- | :--- |
+| `ready` | Um usuário novo: o e-mail está comprovado. | Passo 3. |
+| `verify_email` | Este e-mail já tem uma conta no seu app, então a caixa de entrada também precisa ser comprovada. Um código de seis dígitos foi enviado para ela. | Peça o código e envie-o a `email/verify` com o `claimToken` desta resposta (passo 2b). |
+| `pending`, `expired`, `failed` | Como no polling. | Aguarde ou comece de novo. |
+
+Um verifier incorreto resulta em `400 wallet_verifier_invalid`.
+
+## 2b. Login com um código por e-mail [#2b-sign-in-with-an-emailed-code]
+
+```ts
+// The user types their email.
+const sent = await cosmos<{ claimToken: string; expiresInSeconds: number }>(
+  '/v1/wallet/auth/email/start',
+  { email },
+);
+
+// The user types the six digits from the email "Your {app name} sign-in code".
+const answer = await cosmos<ClaimAnswer>('/v1/wallet/auth/email/verify', {
+  claimToken: sent.claimToken,
+  code,
+});
+```
+
+| `status` | Significado |
+| :--- | :--- |
+| `ready` | A caixa de entrada está comprovada. Passo 3. |
+| `invalid` | Código incorreto; `attemptsLeft` diz quantas tentativas restam. |
+| `locked` | Cinco códigos incorretos o invalidaram. Peça um novo. |
+| `expired` | O código tem mais de 15 minutos ou já foi usado. Peça um novo. |
+
+Uma caixa de e-mail recebe no máximo um código por minuto e 10 por dia, não importa quem peça: mais
+que isso resulta em `400 wallet_login_code_cooldown`. Mostre um botão de reenvio com uma contagem
+regressiva de um minuto.
+
+## 3. Leia a identidade comprovada [#3-read-the-proven-identity]
+
+```ts
+type ClaimAnswer =
+  | {
+      status: 'ready';
+      identity: { email: string; name: string | null; avatar: string | null; method: string };
+      account: 'new' | 'existing';
+      backups: { chain: string; address: string; box: string; updatedAt: string }[];
+      sessionToken: string;
+      expiresInSeconds: number; // 1800
+    }
+  | { status: 'verify_email'; claimToken: string; expiresInSeconds: number; email: string }
+  | { status: 'invalid'; attemptsLeft: number }
+  | { status: 'pending' | 'expired' | 'locked' | 'redeemed' }
+  | { status: 'failed'; error: string };
+```
+
+- `account` é `new` no primeiro login no seu app e `existing` nos demais.
+- `backups` lista todos os backups de carteira que o usuário mantém no seu app, do mais recente para
+  o mais antigo: uma caixa criptografada por rede e endereço. Um usuário que volta em um novo
+  dispositivo restaura a carteira a partir de uma delas. Veja [Backups de carteira](/auth/wallet-backups).
+- `sessionToken` vale por **30 minutos** e só é aceito por `finish`. Ele nunca é renovado: quem
+  demorar mais faz login de novo.
+
+## 4. Crie ou abra a carteira [#4-make-or-open-the-wallet]
+
+| Situação | O que sua página faz |
+| :--- | :--- |
+| `account: "new"` | Cria uma chave no dispositivo em uma das `chains` do app. Mantém-na no dispositivo (criptografada com a senha do usuário ou uma passkey) e, se quiser uma cópia na nuvem, sela uma caixa de backup. |
+| `account: "existing"`, a chave já está neste dispositivo | Usa-a. |
+| `account: "existing"`, dispositivo novo | Pede a senha (ou passkey) e abre a caixa do usuário a partir de `backups`, ou cria outra carteira. |
+
+Uma carteira entra em uma conta existente quando `finish` leva o backup dela: a conta então a lista
+junto das outras. Sem um backup, `finish` ainda faz o login do usuário, e a conta mantém as
+carteiras que já tinha.
+
+Uma carteira nova deve estar em uma das redes do app, ou `finish` responde
+`400 wallet_app_chain_not_allowed`. Uma carteira que a conta já tem é sempre aceita, mesmo em uma
+rede que você removeu depois.
+
+## 5. Finalizar: vincule a carteira e obtenha o token de identidade [#5-finish-attach-the-wallet-and-get-the-identity-token]
+
+A carteira assina uma mensagem fixa que vincula o e-mail comprovado, seu app e o endereço dela em
+um instante determinado. Monte-a byte a byte:
+
+```text
+Cosmos Pay Wallet sign-in
+app: {appId}
+email: {email, trimmed and lowercased}
+account: {address}
+at: {signedAt}
+```
+
+Na Solana, Monad e Arc, uma linha `chain: {chain}` vem logo depois da linha `app:`. Na Stellar não
+há nenhuma. As linhas são unidas com `\n`, sem quebra de linha no final. `signedAt` é um instante
+ISO 8601 em UTC com no máximo precisão de milissegundos (`new Date().toISOString()`), dentro de 10
+minutos do relógio do servidor.
+
+```ts
+import { Keypair } from '@stellar/stellar-sdk';
+
+const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+
+async function finish(ready: Extract<ClaimAnswer, { status: 'ready' }>, keypair: Keypair, backup?: string) {
+  const signedAt = new Date().toISOString();
+  const message = [
+    'Cosmos Pay Wallet sign-in',
+    `app: ${APP_ID}`,
+    `email: ${ready.identity.email.trim().toLowerCase()}`,
+    `account: ${keypair.publicKey()}`,
+    `at: ${signedAt}`,
+  ].join('\n');
+  const signature = toBase64(keypair.sign(new TextEncoder().encode(message) as Buffer));
+
+  return cosmos<{
+    status: 'ready';
+    account: 'created' | 'linked';
+    userId: string;
+    identityToken: string;
+    expiresInSeconds: number; // 3600
+  }>(
+    '/v1/wallet/auth/finish',
+    { address: keypair.publicKey(), signedAt, signature, ...(backup ? { backup } : {}) },
+    { 'X-Wallet-Session': ready.sessionToken },
+  );
+}
+
+const keypair = Keypair.random(); // a new user on Stellar
+const done = await finish(ready, keypair);
+```
+
+- O token de sessão vai em **`X-Wallet-Session`**, não em `Authorization`, que carrega a chave
+  pública.
+- `account` é `created` quando esta chamada criou a conta do usuário e `linked` quando vinculou a
+  carteira a uma conta que já existia.
+- `userId` é o id do usuário no seu app (o `sub` do token). `identityToken` é o que você envia ao
+  seu backend.
+- `backup` é opcional: uma caixa criptografada para esta carteira, guardada para o próximo
+  dispositivo do usuário. Veja [Backups de carteira](/auth/wallet-backups).
+
+### Assinatura em cada rede [#signing-on-each-network]
+
+| `chain` | Endereço | Assinatura sobre os bytes UTF-8 da mensagem |
+| :--- | :--- | :--- |
+| `stellar` (ou omitido) | `G…` | Ed25519, base64 |
+| `solana` | chave pública em base58 | Ed25519 (`signMessage`), base64 ou base58 |
+| `monad`, `arc` | `0x…` na forma de checksum EIP-55 | EIP-191 `personal_sign`, hex com `0x` |
+
+```ts
+// Monad or Arc, with viem
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+
+const account = privateKeyToAccount(generatePrivateKey());
+const signedAt = new Date().toISOString();
+const message = [
+  'Cosmos Pay Wallet sign-in',
+  `app: ${APP_ID}`,
+  'chain: monad',
+  `email: ${ready.identity.email.trim().toLowerCase()}`,
+  `account: ${account.address}`,
+  `at: ${signedAt}`,
+].join('\n');
+const signature = await account.signMessage({ message });
+// POST /v1/wallet/auth/finish { chain: 'monad', address: account.address, signedAt, signature }
+```
+
+## 6. Envie o token ao seu backend [#6-send-the-token-to-your-backend]
+
+```ts
+await fetch('/api/session', {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${done.identityToken}` },
+});
+```
+
+Seu backend verifica o token e inicia a própria sessão. O token dura uma hora; a carteira o renova
+sem o usuário. Veja [Tokens de identidade](/auth/identity-tokens).
+
+## Erros [#errors]
+
+| Status | `code` | Causa |
+| :--- | :--- | :--- |
+| 400 | `wallet_app_unavailable` | Nenhum app ativo com esse `X-Cosmos-App`: um erro de digitação, um app desativado ou um app com Cosmos Pay Wallet (`shared`). |
+| 403 | `wallet_app_not_approved` | Um app com Cosmos Pay Wallet que o Cosmos Pay não aprovou. |
+| 403 | `wallet_app_origin_not_allowed` | A origem da página não está nos domínios permitidos do app. |
+| 400 | `wallet_provider_unavailable` | Esse método não está ativado para o app ou não é oferecido. |
+| 400 | `wallet_return_url_not_allowed` | `returnTo` não é uma das URLs de retorno do app. |
+| 400 | `wallet_verifier_invalid` | O verifier PKCE não corresponde ao handshake. |
+| 400 | `wallet_login_code_cooldown` | Um código foi enviado a essa caixa de e-mail há menos de um minuto, ou 10 hoje. |
+| 401 | `wallet_session_invalid` | O token de sessão está ausente, expirou (30 minutos) ou é de outro app. |
+| 400 | `wallet_signature_invalid` | A mensagem não foi montada byte a byte, a chave não é a do endereço, ou `signedAt` está a mais de 10 minutos de diferença. |
+| 400 | `wallet_app_chain_not_allowed` | Uma carteira nova em uma rede que o app não lista. |
+| 400 | `wallet_backup_invalid` | O backup não é uma caixa que o Cosmos Pay guarda. Veja [Backups de carteira](/auth/wallet-backups#the-box). |
+| 400 | `wallet_backup_limit` | A conta já guarda 20 backups de carteira. |
+| 429 | | Requisições demais deste endereço. Aguarde o `Retry-After`. |
+
+## Limites [#limits]
+
+| O quê | Limite |
+| :--- | :--- |
+| Um handshake com o provedor | 10 minutos |
+| Um código por e-mail | 15 minutos, 5 tentativas, 1 por minuto e 10 por dia por caixa de e-mail |
+| O token de sessão | 30 minutos, um `finish` |
+| O token de identidade | 1 hora |
+| `signedAt` | Dentro de 10 minutos do relógio do servidor |
+| Requisições por endereço de cliente, a cada 10 minutos | `authorize` 20, polling 600, `email/start` 5, `email/verify` e `claim` 30, `finish` 20, `token` 30 |
+
+## Próximos passos [#next-steps]
+
+<Cards>
+  <Card title="Verifique tokens de identidade" href="/auth/identity-tokens" description="Confira o token no seu backend e renove-o a partir da carteira." />
+  <Card title="Backups de carteira" href="/auth/wallet-backups" description="Sele a carteira para o próximo dispositivo do usuário." />
+  <Card title="Referência do Wallet Sign-in" href="/api/wallet-auth" description="Todas as rotas do login, com seus schemas." />
+</Cards>

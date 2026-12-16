@@ -1,0 +1,199 @@
+---
+title: Sauvegardes de portefeuille
+description: Conservez les portefeuilles de vos utilisateurs sous forme de boîtes chiffrées que seuls leur mot de passe ou leur passkey ouvrent, restaurez-les sur un nouvel appareil et déplacez un portefeuille entre deux appareils.
+metaDescription: "Conservez les portefeuilles en boîtes chiffrées que seuls leur mot de passe ou leur passkey ouvrent, restaurez-les ou déplacez-les entre appareils."
+---
+
+La clé du portefeuille se trouve sur l'appareil de l'utilisateur. Pour lui permettre de la retrouver sur un nouveau téléphone ou navigateur,
+votre page peut remettre à Cosmos Pay une **boîte chiffrée** contenant le portefeuille. Cosmos Pay conserve une boîte
+par portefeuille, les renvoie après chaque connexion dans votre app, et ne peut en ouvrir aucune : la boîte est
+scellée sur l'appareil avec le mot de passe ou la passkey de l'utilisateur, et ni l'un ni l'autre n'atteint jamais Cosmos Pay.
+
+Les sauvegardes sont facultatives. Sans elles, un utilisateur qui perd son appareil perd ce portefeuille.
+
+## Comment ça marche [#how-it-works]
+
+1. **Sceller.** Sur l'appareil, chiffrez le secret du portefeuille avec une clé de données aléatoire, puis cette clé de données
+   avec le mot de passe de l'utilisateur (Argon2id) ou sa passkey. Le résultat est la boîte, une chaîne JSON.
+2. **Stocker.** Envoyez la boîte comme `backup` avec [`finish`](/auth/sign-in#5-finish-attach-the-wallet-and-get-the-identity-token).
+   Cosmos Pay vérifie sa structure, la chiffre à nouveau au repos et la range sous le réseau et l'adresse
+   du portefeuille.
+3. **Restaurer.** Sur un nouvel appareil, après la connexion, la réponse `ready` contient `backups` : chaque boîte
+   que l'utilisateur conserve dans votre app, la plus récente en premier. Demandez le mot de passe, ouvrez la boîte, et appelez `finish`
+   avec ce portefeuille.
+
+Un compte conserve jusqu'à **20** boîtes, une par réseau et par adresse. Une boîte pour un portefeuille que le compte
+conserve déjà la remplace ; une boîte pour un autre portefeuille s'ajoute aux autres. Rien n'est jamais
+supprimé pour faire de la place : un 21e portefeuille donne `400 wallet_backup_limit`.
+
+## La boîte [#the-box]
+
+Cosmos Pay ne conserve que les boîtes ayant cette structure (tout le reste donne `400 wallet_backup_invalid`) :
+
+```json
+{
+  "v": 4,
+  "iv": "<12 bytes, base64>",
+  "data": "<the wallet's secret, AES-256-GCM under the data key, base64>",
+  "slots": [
+    {
+      "kind": "password",
+      "kdf": "argon2id",
+      "salt": "<16 bytes or more, base64>",
+      "m": 65536,
+      "t": 3,
+      "p": 1,
+      "iv": "<12 bytes, base64>",
+      "data": "<the 32-byte data key, AES-256-GCM under the password key: 48 bytes, base64>"
+    },
+    {
+      "kind": "passkey",
+      "id": "<the passkey credential id, base64url>",
+      "iv": "<12 bytes, base64>",
+      "data": "<the data key, AES-256-GCM under the passkey's 32-byte PRF output: 48 bytes, base64>"
+    }
+  ]
+}
+```
+
+| Règle | Valeur |
+| :--- | :--- |
+| Taille | 8 192 caractères au maximum |
+| Encodage | Base64 standard pour `iv`, `data` et `salt` ; base64url pour l'`id` d'une passkey |
+| Emplacements (slots) | De 1 à 8, chacun étant une façon d'ouvrir la même boîte. Chaque emplacement scelle la même clé de données. |
+| Emplacement mot de passe | Argon2id uniquement : `m` (mémoire, en Kio) de 19 456 à 262 144, `t` (passes) de 2 à 10, `p` (parallélisme) de 1 à 4, sel de 16 octets ou plus |
+| Emplacement passkey | Indexé par la sortie PRF WebAuthn du credential nommé par `id` (1 364 caractères au maximum) |
+
+Cosmos Pay ne vérifie que la structure et le plancher de coût. Quiconque pourrait lire les boîtes stockées
+pourrait tester des mots de passe hors ligne : le plancher rend donc impossible une dérivation faible. Ce que vous placez
+dans `data` relève de votre choix : la clé secrète ou la graine du portefeuille, sous la forme que votre app relit.
+
+### Sceller et ouvrir une boîte [#seal-and-open-a-box]
+
+Une porte complète par mot de passe avec Web Crypto et `@noble/hashes` :
+
+```ts
+import { argon2idAsync } from '@noble/hashes/argon2.js';
+
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const ARGON2 = { m: 65536, t: 3, p: 1 }; // 64 MiB, 3 passes
+
+async function seal(plain: Uint8Array, rawKey: Uint8Array) {
+  const key = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain));
+  return { iv: b64(iv), data: b64(data) };
+}
+
+async function open(sealed: { iv: string; data: string }, rawKey: Uint8Array) {
+  const key = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['decrypt']);
+  const iv = unb64(sealed.iv);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, unb64(sealed.data)));
+}
+
+const passwordKey = (password: string, salt: Uint8Array, cost = ARGON2) =>
+  argon2idAsync(new TextEncoder().encode(password), salt, { ...cost, dkLen: 32 });
+
+export async function sealBox(secret: string, password: string): Promise<string> {
+  const dataKey = crypto.getRandomValues(new Uint8Array(32));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const slot = { kind: 'password', kdf: 'argon2id', salt: b64(salt), ...ARGON2, ...(await seal(dataKey, await passwordKey(password, salt))) };
+  return JSON.stringify({ v: 4, ...(await seal(new TextEncoder().encode(secret), dataKey)), slots: [slot] });
+}
+
+export async function openBox(box: string, password: string): Promise<string> {
+  const parsed = JSON.parse(box);
+  const slot = parsed.slots.find((s: { kind: string }) => s.kind === 'password');
+  const key = await passwordKey(password, unb64(slot.salt), { m: slot.m, t: slot.t, p: slot.p });
+  const dataKey = await open(slot, key); // throws on a wrong password
+  return new TextDecoder().decode(await open(parsed, dataKey));
+}
+```
+
+```ts
+// New user on Stellar: make the wallet, seal it, and store the box with finish.
+const keypair = Keypair.random();
+const backup = await sealBox(keypair.secret(), password);
+const done = await finish(ready, keypair, backup);
+
+// Returning user on a new device: open the newest Stellar box.
+const box = ready.backups.find((b) => b.chain === 'stellar');
+const restored = Keypair.fromSecret(await openBox(box!.box, password));
+await finish(ready, restored);
+```
+
+Argon2id à 64 Mio prend un moment sur un téléphone : exécutez-le après que l'utilisateur a validé son mot de passe et affichez
+une progression. Conservez dans l'emplacement les paramètres avec lesquels vous scellez, comme ci-dessus, afin qu'une boîte scellée aujourd'hui
+puisse encore s'ouvrir après que vous aurez augmenté le coût.
+
+## Changer le mot de passe [#change-the-password]
+
+Scellez à nouveau la boîte sur l'appareil et remplacez-la avec `PUT /v1/wallet/backup`. Aucune session n'est nécessaire :
+le portefeuille signe le SHA-256 de la nouvelle boîte, de sorte qu'une seule signature stocke exactement cette boîte.
+
+```text
+Cosmos Pay Wallet backup
+app: {appId}
+account: {address}
+box: {SHA-256 of the box, lowercase hex}
+at: {signedAt}
+```
+
+Une ligne `chain: {chain}` suit la ligne `app:` sur Solana, Monad et Arc, et la signature est faite
+comme dans la [connexion](/auth/sign-in#signing-on-each-network).
+
+```ts
+const box = await sealBox(keypair.secret(), newPassword);
+const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(box))))
+  .map((b) => b.toString(16).padStart(2, '0'))
+  .join('');
+const signedAt = new Date().toISOString();
+const message = ['Cosmos Pay Wallet backup', `app: ${APP_ID}`, `account: ${keypair.publicKey()}`, `box: ${hash}`, `at: ${signedAt}`].join('\n');
+
+await fetch(`${API}/v1/wallet/backup`, {
+  method: 'PUT',
+  headers: { Authorization: `Bearer ${publicKey}`, 'X-Cosmos-App': APP_ID, 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    address: keypair.publicKey(),
+    box,
+    signedAt,
+    signature: toBase64(keypair.sign(new TextEncoder().encode(message) as Buffer)),
+  }),
+});
+```
+
+Elle répond `{ "status": "ok", "chain", "address", "updatedAt" }`. Seule une boîte que le compte conserve déjà
+pour ce portefeuille dans votre app est remplacée : un portefeuille sans boîte donne `404 wallet_account_mismatch`.
+
+## Enregistrer les autres adresses du portefeuille [#record-the-wallets-other-addresses]
+
+Un portefeuille qui dérive des adresses sur plusieurs réseaux à partir d'une seule graine peut les enregistrer à côté de son
+compte avec `PUT /v1/wallet/addresses` : le compte et chaque adresse listée signent le même
+message, chacun avec sa propre clé. C'est facultatif et cela ne change pas le jeton d'identité, qui
+liste le portefeuille propre du compte et les portefeuilles dont il conserve une boîte. Le message exact figure dans la
+[référence de la connexion par portefeuille](/api/wallet-auth).
+
+## Déplacer un portefeuille entre deux appareils [#move-a-wallet-between-two-devices]
+
+Lorsque l'utilisateur a encore l'ancien appareil, votre app peut transmettre le portefeuille au nouveau sans aucun
+mot de passe, via une boîte aux lettres de cinq minutes que Cosmos Pay ne peut pas ouvrir (`/v1/wallet/easy-recovery`, avec la
+clé publique partagée) :
+
+| Étape | Appareil | Ce qui se passe |
+| :--- | :--- | :--- |
+| 1 | Nouveau | Crée une nouvelle paire de clés X25519, ouvre une session avec sa clé publique (`POST /v1/wallet/easy-recovery/sessions`) et affiche un QR avec l'`id` de la session et cette clé. |
+| 2 | Ancien | Scanne le QR, déverrouille le portefeuille, le scelle pour cette clé sur l'appareil, génère un code aléatoire à cinq chiffres, envoie les deux (`POST …/sessions/{id}/offer`) et affiche le code. |
+| 3 | Nouveau | Interroge la session (`GET …/sessions/{id}`) jusqu'à `offered`, demande le code et récupère le portefeuille scellé (`POST …/sessions/{id}/claim`), puis l'ouvre avec sa clé privée. |
+
+La première offre l'emporte (`409 easy_recovery_already_offered` pour toute autre). Un code incorrect donne
+`422 easy_recovery_code_invalid` avec `details.attemptsLeft`, et le cinquième supprime la session
+(`410 easy_recovery_burned`). Le portefeuille scellé n'est remis qu'une seule fois. Chaque route figure dans la
+[référence Wallet Easy Recovery](/api/wallet-easy-recovery).
+
+## Étapes suivantes [#next-steps]
+
+<Cards>
+  <Card title="Construire la connexion" href="/auth/sign-in" description="Où la boîte est stockée et d'où reviennent les sauvegardes." />
+  <Card title="Jetons d'identité" href="/auth/identity-tokens" description="Vérifiez et renouvelez le jeton sur votre backend." />
+</Cards>

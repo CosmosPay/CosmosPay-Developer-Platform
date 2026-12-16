@@ -1,0 +1,198 @@
+---
+title: Wallet backups
+description: Keep your users' wallets as encrypted boxes only their password or passkey opens, restore them on a new device, and move a wallet between two devices.
+---
+
+The wallet's key lives on the user's device. To let them get it back on a new phone or browser,
+your page can hand Cosmos Pay an **encrypted box** with the wallet inside. Cosmos Pay keeps one box
+per wallet, returns them after each sign-in in your app, and cannot open any of them: the box is
+sealed on the device under the user's password or passkey, and neither ever reaches Cosmos Pay.
+
+Backups are optional. Without one, a user who loses their device loses that wallet.
+
+## How it works
+
+1. **Seal.** On the device, encrypt the wallet's secret under a random data key, and that data key
+   under the user's password (Argon2id) or passkey. The result is the box, a JSON string.
+2. **Store.** Send the box as `backup` with [`finish`](/auth/sign-in#5-finish-attach-the-wallet-and-get-the-identity-token).
+   Cosmos Pay checks its structure, encrypts it again at rest and files it under the wallet's
+   network and address.
+3. **Restore.** On a new device, after the sign-in, the `ready` answer carries `backups`: every box
+   the user keeps in your app, newest first. Ask for the password, open the box, and call `finish`
+   with that wallet.
+
+An account keeps up to **20** boxes, one per network and address. A box for a wallet the account
+already keeps replaces it; a box for another wallet is added beside the others. Nothing is ever
+discarded to make room: a 21st wallet is `400 wallet_backup_limit`.
+
+## The box
+
+Cosmos Pay keeps only boxes with this structure (anything else is `400 wallet_backup_invalid`):
+
+```json
+{
+  "v": 4,
+  "iv": "<12 bytes, base64>",
+  "data": "<the wallet's secret, AES-256-GCM under the data key, base64>",
+  "slots": [
+    {
+      "kind": "password",
+      "kdf": "argon2id",
+      "salt": "<16 bytes or more, base64>",
+      "m": 65536,
+      "t": 3,
+      "p": 1,
+      "iv": "<12 bytes, base64>",
+      "data": "<the 32-byte data key, AES-256-GCM under the password key: 48 bytes, base64>"
+    },
+    {
+      "kind": "passkey",
+      "id": "<the passkey credential id, base64url>",
+      "iv": "<12 bytes, base64>",
+      "data": "<the data key, AES-256-GCM under the passkey's 32-byte PRF output: 48 bytes, base64>"
+    }
+  ]
+}
+```
+
+| Rule | Value |
+| :--- | :--- |
+| Size | At most 8,192 characters |
+| Encoding | Standard base64 for `iv`, `data` and `salt`; base64url for a passkey `id` |
+| Slots | 1 to 8, each a way to open the same box. Every slot seals the same data key. |
+| Password slot | Argon2id only: `m` (memory, KiB) 19,456 to 262,144, `t` (passes) 2 to 10, `p` (parallelism) 1 to 4, salt 16 bytes or more |
+| Passkey slot | Keyed by the WebAuthn PRF output of the credential named by `id` (at most 1,364 characters) |
+
+Cosmos Pay checks the structure and the cost floor only. Whoever could read the stored boxes
+could try passwords offline, so the floor is what makes a weak derivation impossible. What you put
+inside `data` is your choice: the wallet's secret key or seed, in whatever form your app reads back.
+
+### Seal and open a box
+
+A complete password door with Web Crypto and `@noble/hashes`:
+
+```ts
+import { argon2idAsync } from '@noble/hashes/argon2.js';
+
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const ARGON2 = { m: 65536, t: 3, p: 1 }; // 64 MiB, 3 passes
+
+async function seal(plain: Uint8Array, rawKey: Uint8Array) {
+  const key = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain));
+  return { iv: b64(iv), data: b64(data) };
+}
+
+async function open(sealed: { iv: string; data: string }, rawKey: Uint8Array) {
+  const key = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['decrypt']);
+  const iv = unb64(sealed.iv);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, unb64(sealed.data)));
+}
+
+const passwordKey = (password: string, salt: Uint8Array, cost = ARGON2) =>
+  argon2idAsync(new TextEncoder().encode(password), salt, { ...cost, dkLen: 32 });
+
+export async function sealBox(secret: string, password: string): Promise<string> {
+  const dataKey = crypto.getRandomValues(new Uint8Array(32));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const slot = { kind: 'password', kdf: 'argon2id', salt: b64(salt), ...ARGON2, ...(await seal(dataKey, await passwordKey(password, salt))) };
+  return JSON.stringify({ v: 4, ...(await seal(new TextEncoder().encode(secret), dataKey)), slots: [slot] });
+}
+
+export async function openBox(box: string, password: string): Promise<string> {
+  const parsed = JSON.parse(box);
+  const slot = parsed.slots.find((s: { kind: string }) => s.kind === 'password');
+  const key = await passwordKey(password, unb64(slot.salt), { m: slot.m, t: slot.t, p: slot.p });
+  const dataKey = await open(slot, key); // throws on a wrong password
+  return new TextDecoder().decode(await open(parsed, dataKey));
+}
+```
+
+```ts
+// New user on Stellar: make the wallet, seal it, and store the box with finish.
+const keypair = Keypair.random();
+const backup = await sealBox(keypair.secret(), password);
+const done = await finish(ready, keypair, backup);
+
+// Returning user on a new device: open the newest Stellar box.
+const box = ready.backups.find((b) => b.chain === 'stellar');
+const restored = Keypair.fromSecret(await openBox(box!.box, password));
+await finish(ready, restored);
+```
+
+Argon2id at 64 MiB takes a moment on a phone; run it after the user submits the password and show
+progress. Keep the parameters you seal with inside the slot, as above, so a box sealed today still
+opens after you raise the cost.
+
+## Change the password
+
+Re-seal the box on the device and replace it with `PUT /v1/wallet/backup`. No session is needed:
+the wallet signs the SHA-256 of the new box, so one signature stores exactly that box.
+
+```text
+Cosmos Pay Wallet backup
+app: {appId}
+account: {address}
+box: {SHA-256 of the box, lowercase hex}
+at: {signedAt}
+```
+
+A `chain: {chain}` line follows the `app:` line on Solana, Monad and Arc, and the signature is made
+as in [sign-in](/auth/sign-in#signing-on-each-network).
+
+```ts
+const box = await sealBox(keypair.secret(), newPassword);
+const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(box))))
+  .map((b) => b.toString(16).padStart(2, '0'))
+  .join('');
+const signedAt = new Date().toISOString();
+const message = ['Cosmos Pay Wallet backup', `app: ${APP_ID}`, `account: ${keypair.publicKey()}`, `box: ${hash}`, `at: ${signedAt}`].join('\n');
+
+await fetch(`${API}/v1/wallet/backup`, {
+  method: 'PUT',
+  headers: { Authorization: `Bearer ${publicKey}`, 'X-Cosmos-App': APP_ID, 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    address: keypair.publicKey(),
+    box,
+    signedAt,
+    signature: toBase64(keypair.sign(new TextEncoder().encode(message) as Buffer)),
+  }),
+});
+```
+
+It answers `{ "status": "ok", "chain", "address", "updatedAt" }`. Only a box the account already keeps
+for that wallet in your app is replaced: a wallet with no box there is `404 wallet_account_mismatch`.
+
+## Record the wallet's other addresses
+
+A wallet that derives addresses on several networks from one seed can record them beside its
+account with `PUT /v1/wallet/addresses`: the account and every listed address sign the same
+message, each with its own key. It is optional and does not change the identity token, which
+lists the account's own wallet and the wallets it keeps a box for. The exact message is in the
+[Wallet Sign-in reference](/api/wallet-auth).
+
+## Move a wallet between two devices
+
+When the user still has the old device, your app can hand the wallet to the new one without any
+password, through a five-minute mailbox Cosmos Pay cannot open (`/v1/wallet/easy-recovery`, with the
+shared public key):
+
+| Step | Device | What happens |
+| :--- | :--- | :--- |
+| 1 | New | Makes a fresh X25519 key pair, opens a session with its public key (`POST /v1/wallet/easy-recovery/sessions`) and shows a QR with the session `id` and that key. |
+| 2 | Old | Scans the QR, unlocks the wallet, seals it to that key on the device, makes a random five-digit code, sends both (`POST …/sessions/{id}/offer`) and shows the code. |
+| 3 | New | Polls the session (`GET …/sessions/{id}`) until `offered`, asks for the code and claims the sealed wallet (`POST …/sessions/{id}/claim`), then opens it with its private key. |
+
+The first offer wins (`409 easy_recovery_already_offered` for any other). A wrong code is
+`422 easy_recovery_code_invalid` with `details.attemptsLeft`, and the fifth deletes the session
+(`410 easy_recovery_burned`). The sealed wallet is handed out once. Every route is in the
+[Wallet Easy Recovery reference](/api/wallet-easy-recovery).
+
+## Next steps
+
+<Cards>
+  <Card title="Build the sign-in" href="/auth/sign-in" description="Where the box is stored and where backups come back." />
+  <Card title="Identity tokens" href="/auth/identity-tokens" description="Verify and renew the token on your backend." />
+</Cards>

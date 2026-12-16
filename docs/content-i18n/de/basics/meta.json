@@ -1,0 +1,5 @@
+{
+  "title": "Grundlagen",
+  "description": "Wie jede Anfrage funktioniert: Umgebungen, Fehler und Limits, Webhooks, Ihr Team und der Livegang.",
+  "pages": ["environments", "requests", "webhooks", "team", "go-live"]
+}

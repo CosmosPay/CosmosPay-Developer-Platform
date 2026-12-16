@@ -1,0 +1,188 @@
+---
+title: Pagos privados
+description: "Recibe un pago en Stellar cuyo monto permanece oculto en cadena, pagado en el checkout privado y confirmado con sus transferencias, por una comisión de 0,18 %"
+---
+
+Un **pago privado** es un pago cuyo monto nadie puede leer en cadena. Se fija en XLM y se
+paga con transferencias confidenciales sobre el token confidencial de Cosmos Pay (que envuelve XLM nativo): la
+red ve que ocurrió una transferencia, no cuánto movió. Cosmos Pay verifica cada monto antes de
+marcar el pago como pagado.
+
+Úsalo cuando el monto en sí sea sensible: sueldos, facturas de proveedores, liquidaciones entre
+empresas. Cada pago cuesta una **comisión de 0,18 %**. Para pagos en cualquier otra red, usa un
+[enlace de pago](/guides/payment-links).
+
+<Callout title="Red de prueba hoy">
+Los pagos privados funcionan en la red de prueba de Stellar. Con una clave `prod_`, `GET /v1/zk-payments/config`
+responde `enabled: false` y crear uno responde `400 network_unsupported`. Lee la configuración en lugar de
+suponer una red: es la respuesta de la propia API para tu clave.
+</Callout>
+
+## Antes de empezar [#before-you-start]
+
+- Una [clave de API](/api-keys) `dv_` con `payments:write` y `payments:read`.
+- Una **cuenta privada** para la cuenta de Stellar que recibe el dinero: una cuenta confidencial en el
+  token de Cosmos Pay, registrada con el id de auditor 0. Créala en el panel, en
+  **Cuentas privadas**. Sin una, crear un pago responde `400 recipient_not_registered`.
+- Lo mismo se aplica a la billetera de la comisión del comerciante, si cobras una.
+
+Lee la configuración de la red con tu clave:
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/zk-payments/config \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```json
+{
+  "enabled": true,
+  "network": "testnet",
+  "rpcUrl": "https://...",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "token": { "contractId": "C...", "symbol": "XLM", "decimals": 7, "underlying": "C...", "deployedAtLedger": 123456 },
+  "verifier": "C...",
+  "auditorRegistry": "C...",
+  "auditorId": 0,
+  "feeBps": 18,
+  "feeAccount": "G..."
+}
+```
+
+Todo lo que contiene son datos públicos en cadena. Cuando `enabled` es `false`, todos los campos salvo `network`,
+`networkPassphrase`, `auditorId` y `feeBps` son `null`. Una página sin clave de API lee la misma
+estructura desde `GET /v1/zk-checkout/config?network=testnet` (o `public`).
+
+## Crear un pago privado [#create-a-private-payment]
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/zk-payments \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: ord_1001" \
+  -d '{
+    "amount": "25.5",
+    "recipient": "G...",
+    "description": "Order #1001",
+    "expiresInMinutes": 60
+  }'
+```
+
+```ts
+const payment = await client.privatePayments.create({
+  amount: '25.5',
+  recipient: 'G...',
+  description: 'Order #1001',
+  expiresInMinutes: 60,
+  idempotencyKey: 'ord_1001',
+});
+```
+
+| Campo | Obligatorio | Notas |
+| :--- | :--- | :--- |
+| `amount` | Sí | Lo que paga el pagador en total, en XLM, con hasta 7 decimales |
+| `recipient` | Sí | Tu cuenta de Stellar (`G...`), con una cuenta privada en el token |
+| `description` | No | Hasta 280 caracteres que muestra el checkout. No es secreta ni va en cadena: cualquiera con el id del pago puede leerla |
+| `expiresInMinutes` | No | De 1 a 10080 (siete días). Por defecto 60 |
+| `idempotencyKey` | No | Hasta 255 caracteres. El encabezado `Idempotency-Key` tiene prioridad; se genera una cuando no envías ninguna |
+| `merchantFee` | No | Tu propia comisión, también pagada de forma privada (ver abajo) |
+
+La misma clave de idempotencia con la misma solicitud devuelve el pago almacenado; con una solicitud
+distinta es `409 idempotency_conflict`.
+
+**Cómo se reparte el monto.** `amount` = `netAmount` (lo que recibes) + `feeAmount` (la comisión
+de 0,18 %, redondeada hacia arriba, al menos un stroop, pagada a la cuenta de comisiones de Cosmos Pay). Con una comisión del comerciante,
+`amount` también incluye `merchantFee.amount`. Un monto cuyo `netAmount` sería cero se rechaza con
+`400 invalid_amount`.
+
+## El pagador paga en el checkout privado [#the-payer-pays-in-the-private-checkout]
+
+Envía al pagador a `https://payments.cosmospay.lat/zk/{id}`. El checkout se ejecuta en su navegador sin
+clave de API y su billetera de Stellar (Freighter) firma cada paso:
+
+1. Lee el pago desde `GET /v1/zk-checkout/{id}` (los montos, el destinatario, la cuenta de comisiones,
+   el token y su RPC, el estado en vivo). No contiene nada de tu cuenta ni de la clave de idempotencia.
+2. Registra una cuenta privada para el pagador en el token, si no tiene ninguna, y la fondea.
+3. Genera la prueba y envía las transferencias confidenciales: `netAmount` a ti, `feeAmount` a la cuenta
+   de comisiones, y `merchantFee.amount` a su billetera cuando el pago tiene una comisión del comerciante.
+4. Las confirma con `POST /v1/zk-checkout/{id}/confirm`.
+
+```http
+POST /cosmos-api/v1/zk-checkout/{id}/confirm
+Content-Type: application/json
+
+{
+  "paymentTxHash": "0bd74f4b2725dc4f5b1c4ddabd7f66d66ac5a613c20f8175f2893eb33e757477",
+  "feeTxHash": "5f0e8a1d3c7b9e2f4a6c8d0b1e3f5a7c9d2b4e6f8a0c1d3e5f7a9b2c4d6e8f0a"
+}
+```
+
+Confirm liquida el pago solo cuando cada transferencia tuvo éxito, es una única transferencia confidencial
+sobre el token del pago, se cerró mientras el pago estaba abierto, proviene del mismo pagador, va a la
+cuenta correcta y se descifra exactamente en el monto correcto. Un rechazo deja el pago en `PENDING` y
+nunca dice a qué monto se descifró. Enviar de nuevo los mismos hashes en un pago ya liquidado devuelve
+la misma respuesta.
+
+## Comisión del comerciante [#merchant-fee]
+
+`merchantFee` recibe tu propia comisión en XLM, pagada como una tercera transferencia confidencial a `wallet`:
+`bps` (como máximo 1000, 10 %), `fixed`, `wallet` y `paidBy` (`recipient`, el valor por defecto, la descuenta de
+`amount`; `payer` la suma encima). La billetera necesita una cuenta privada en el token y no puede ser
+ni el destinatario ni la cuenta de comisiones. La comisión de 0,18 % es una parte de `amount` en ambos casos.
+Confirm entonces exige `merchantFeeTxHash`, y lo rechaza en un pago sin comisión del comerciante.
+
+## Estados [#statuses]
+
+| Estado | Significado |
+| :--- | :--- |
+| `PENDING` | Creado, esperando las transferencias |
+| `SUCCEEDED` | Se verificó cada transferencia; `payer`, `paymentTxHash`, `feeTxHash` y `settledAt` están definidos |
+| `EXPIRED` | Sigue sin pagarse después de `expiresAt` |
+
+`EXPIRED` nunca se almacena: un pago `PENDING` pasado `expiresAt` se **lee** como `EXPIRED`, en las lecturas
+y en el filtro `status` de la lista. Todavía puede liquidarse, con transferencias que se cerraron antes de
+`expiresAt`. Una transferencia que se cerró después se rechaza con `400 expired`.
+
+Lee un pago con `GET /v1/zk-payments/{id}` y lístalos con `GET /v1/zk-payments` (`status`,
+`take` hasta 100, `skip`; del más reciente al más antiguo, solo la red de la clave). En el SDK: `client.privatePayments.fetch(id)`
+y `client.privatePayments.list({ status, take, skip })`.
+
+## Webhook [#webhook]
+
+`ZK_PAYMENT_SUCCEEDED` se dispara una vez que un pago privado se liquida, con el pago en `data`
+(`WebhookEventType.PrivatePaymentSucceeded` en el SDK). Es el evento con el que cumplir un pedido.
+No hay un evento para una expiración. Consulta [Webhooks](/sdk/server/webhooks) para registrar un endpoint.
+
+## Errores [#errors]
+
+| Código | Estado | Ruta | Causa |
+| :--- | :--- | :--- | :--- |
+| `network_unsupported` | 400 | Crear, checkout | Los pagos privados no funcionan en esta red (mainnet hoy) |
+| `recipient_not_registered` | 400 | Crear | El destinatario o la billetera de la comisión del comerciante no tiene una cuenta privada en el token |
+| `invalid_amount` | 400 | Crear | No queda nada para ti después de la comisión y la comisión del comerciante |
+| `idempotency_conflict` | 409 | Crear | La clave se usó para un pago distinto |
+| `transaction_not_found` | 400 | Confirm | La red todavía no tiene esa transacción (reintenta en unos segundos) o ya no la tiene |
+| `transaction_rejected` | 400 | Confirm | La transacción falló en cadena |
+| `payment_transfer_mismatch`, `fee_transfer_mismatch`, `merchant_fee_transfer_mismatch` | 400 | Confirm | Esa transacción no es la transferencia que necesita este pago |
+| `payer_mismatch` | 400 | Confirm | Las transferencias provienen de cuentas distintas |
+| `expired` | 400 | Confirm | Una transferencia se cerró después de `expiresAt` |
+| `invalid_state_transition` | 400 | Confirm | Ya se liquidó con otras transacciones |
+| `transaction_already_settled` | 409 | Confirm | Una transacción ya liquidó otro pago privado |
+
+## Límites [#limits]
+
+| Qué | Límite |
+| :--- | :--- |
+| Crear pagos | 30 por minuto |
+| Lecturas del checkout (`/v1/zk-checkout/{id}` y `/config`) | 60 por minuto por dirección de cliente |
+| Confirm | 20 por minuto por dirección de cliente |
+| Vigencia | De 1 minuto a 7 días (la red conserva las transacciones unos siete días) |
+| `description` | 280 caracteres |
+
+## Próximos pasos [#next-steps]
+
+<Cards>
+  <Card title="Pagos privados en el SDK" href="/sdk/server/private-payments" description="client.privatePayments: create, fetch, list y config." />
+  <Card title="API de pagos privados" href="/api/zk-payments" description="Las rutas del comerciante, con esquemas y un playground." />
+  <Card title="API del checkout privado" href="/api/zk-checkout" description="Las rutas sin clave que llama el checkout del pagador." />
+  <Card title="Aceptar un pago" href="/guides/payment-links" description="Enlaces de pago en todas las redes con las que trabaja Cosmos Pay." />
+</Cards>

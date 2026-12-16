@@ -37,6 +37,23 @@ source of truth; the copy script rewrites the one `astro:env/client` import to a
 Override source locations with `SDK_LLMS_DIR`, `OPENAPI_SRC`, `PORTAL_SRC`,
 `COSMOS_API_BASE`, `NEXT_PUBLIC_BETTER_AUTH_URL`.
 
+## Hand-written content
+
+Everything else under `content/docs/` is written by hand, in English, with its translations in
+`content-i18n/<es|pt|fr|de>/` (copied in as `<page>.<lang>.mdx` by `scripts/apply-translations.mjs`):
+
+| Path | What it covers |
+| --- | --- |
+| `index.mdx`, `getting-started.mdx`, `api-keys.mdx`, `embed.mdx`, `ai.mdx` | The start: what Cosmos Pay is, the first payment, keys and scopes, the embed, AI assistants |
+| `basics/` | Environments and the sandbox, requests and errors, webhook events, organizations and roles, going live |
+| `auth/` | Signing an app's users in (wallet apps): creating an app, the sign-in flow, identity tokens, wallet backups, an app's own OAuth clients |
+| `guides/` | One guide per product: payments, checkout sessions, protected and private payments, local money and ramps, KYC, swaps, bridges, liquidity, vaults, aliases, plugins |
+
+A guide states only what the code and the community server's spec say. Check it against both
+when the route changes: the API reference regenerates on its own, a guide does not. A translated
+heading keeps the English anchor (`## Título [#english-slug]`), so every link and anchor is the
+same in all five languages.
+
 ## Search engines and AI agents
 
 Each page's metadata comes from `src/lib/seo.ts` (through `generateMetadata` in

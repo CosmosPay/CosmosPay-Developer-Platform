@@ -1,0 +1,70 @@
+---
+title: Ihre eigenen Google- und GitHub-Clients
+description: Zeigen Sie den Namen Ihrer App auf den Einwilligungsbildschirmen von Google und GitHub, indem Sie für jeden Anbieter einen eigenen OAuth-Client speichern, und wechseln Sie jederzeit zur Anmeldung von Cosmos Pay zurück.
+metaDescription: "Zeigen Sie Ihren App-Namen auf den Einwilligungsbildschirmen von Google und GitHub mit eigenen OAuth-Clients und wechseln Sie jederzeit zurück."
+---
+
+Standardmäßig melden sich Ihre Nutzer mit Google und GitHub über die **Anmeldung von Cosmos Pay** an: Sie
+funktioniert ohne Einrichtung, und der Einwilligungsbildschirm des Anbieters nennt Cosmos Pay. Um stattdessen **den Namen und das Logo Ihrer
+App** auf dem Bildschirm von Google oder GitHub anzuzeigen, erstellen Sie in der Konsole des Anbieters einen OAuth-Client
+und speichern ihn in Ihrer App. Die Konten Ihrer Nutzer bleiben in beiden Fällen gleich: Ein
+Konto ist eine E-Mail-Adresse in Ihrer App, egal welcher Client sie bestätigt hat.
+
+X, Discord und der per E-Mail gesendete Code verwenden immer die Anmeldung von Cosmos Pay.
+
+## Einen Client im Dashboard speichern [#save-a-client-in-the-dashboard]
+
+1. Öffnen Sie **Auth** und dann Ihre App. Die Tabelle **Google und GitHub** zeigt den Status jeder Methode.
+2. Klicken Sie bei Google oder GitHub auf **Eigenen Client verwenden**. Der Dialog zeigt die zu registrierende **Weiterleitungs-URI**, zum
+   Beispiel:
+
+   ```text
+   https://auth.cosmospay.lat/source/oauth/callback/wa-3f9a2c71d04e8b5a6c1f2e90-google
+   ```
+
+3. Erstellen Sie den Client in der Konsole des Anbieters:
+   - **Google:** Google Cloud Console, **APIs & Services → Credentials → Create credentials → OAuth
+     client ID**, Typ **Web application**. Fügen Sie die Weiterleitungs-URI unter **Authorized redirect URIs** hinzu.
+     Ihr OAuth-Einwilligungsbildschirm zeigt den dort festgelegten App-Namen und das Logo.
+   - **GitHub:** **Settings → Developer settings → OAuth Apps → New OAuth App**. Verwenden Sie die Weiterleitungs-URI
+     als **Authorization callback URL** und erzeugen Sie dann ein Client Secret.
+4. Fügen Sie die **Client ID** und das **Client Secret** ein und klicken Sie auf **Client speichern**.
+
+Das Secret geht an den Anmeldedienst und wird vom Dashboard weder gespeichert noch erneut angezeigt. Um den Client
+zu ändern, fügen Sie beide Werte erneut ein.
+
+| Status | Bedeutung |
+| :--- | :--- |
+| **Cosmos Pay Anmeldung** | Die Methode ist aktiv und verwendet den Client von Cosmos Pay. |
+| **Ihr Client** | Die Methode ist aktiv und verwendet Ihren Client. |
+| **Gespeichert, nicht in der Anmeldung** | Ihr Client ist gespeichert, aber die Methode gehört nicht zu den Anmeldemethoden der App. Bearbeiten Sie die App, um sie zu aktivieren. |
+| **Nicht in der Anmeldung** | Die Methode ist für diese App aus. |
+
+**Client entfernen** setzt die Methode auf die Anmeldung von Cosmos Pay zurück. Wenn die Ansicht der App meldet, dass eigene
+Clients in dieser Bereitstellung nicht verfügbar sind, nutzt die App für Google
+und GitHub weiter die Anmeldung von Cosmos Pay.
+
+## Mit der API [#with-the-api]
+
+Mit einem Schlüssel, der `wallet-apps:write` hat:
+
+```bash
+curl -X PUT https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/$APP_ID/oauth/google \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "clientId": "1234567890-abc123.apps.googleusercontent.com", "clientSecret": "GOCSPX-..." }'
+```
+
+- `method` ist `google` oder `github`.
+- Der Lesezugriff auf die App (`GET /v1/wallet-apps/{id}`) listet `oauthClients`: für jede Methode ihre `clientId`
+  (oder `null`), die zu registrierende `redirectUri` (schon vor dem Speichern eines Clients bekannt) und `updatedAt`.
+- `DELETE /v1/wallet-apps/{id}/oauth/{method}` entfernt den Client.
+- `502 provider_unavailable` bedeutet, dass der Anmeldedienst nicht erreichbar war: Versuchen Sie es erneut. Eine
+  Bereitstellung, die keine App-Clients halten kann, antwortet mit `503 misconfigured` und einer `redirectUri` von `null`.
+
+## Nächste Schritte [#next-steps]
+
+<Cards>
+  <Card title="Anmeldung bauen" href="/auth/sign-in" description="Die Buttons stammen aus den Anbietern, die Ihre App anbietet." />
+  <Card title="App erstellen" href="/auth/create-app" description="Schalten Sie Anmeldemethoden ein und aus." />
+</Cards>

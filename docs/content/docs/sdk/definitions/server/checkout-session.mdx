@@ -1,0 +1,182 @@
+---
+title: "CheckoutSession"
+description: "One purchase paid to your wallet, offered to the buyer in every way you can be paid."
+---
+
+One purchase paid to your wallet, offered to the buyer in every way you can be paid. Send the buyer to &#123;@link url&#125;, or build your own page from &#123;@link methods&#125;; `CHECKOUT_SESSION_COMPLETED` tells you it was paid.
+
+## Constructor
+
+### CheckoutSession
+
+```ts
+constructor(client: Client, data: CheckoutSessionData)
+```
+
+**Parameters**
+
+- `client`: [`Client`](/sdk/definitions/server/client)
+- `data`: `CheckoutSessionData`
+
+## Properties
+
+### status
+
+```ts
+status: CheckoutSessionStatus
+```
+
+### amount
+
+```ts
+amount: string
+```
+
+### asset
+
+```ts
+asset: string | null
+```
+
+### assetIssuer
+
+```ts
+assetIssuer: string | null
+```
+
+### chain
+
+```ts
+chain: string
+```
+
+### destination
+
+```ts
+destination: string
+```
+
+### description
+
+```ts
+description: string | null
+```
+
+### reference
+
+```ts
+reference: string | null
+```
+
+### url
+
+Where to send the buyer: the page of the first method.
+
+```ts
+url: string | null
+```
+
+### methods
+
+```ts
+methods: CheckoutMethodData[]
+```
+
+### successUrl
+
+```ts
+successUrl: string | null
+```
+
+### cancelUrl
+
+```ts
+cancelUrl: string | null
+```
+
+### completedMethod
+
+```ts
+completedMethod: string | null
+```
+
+### completedAt
+
+```ts
+completedAt: Date | null
+```
+
+### expiresAt
+
+```ts
+expiresAt: Date
+```
+
+### createdAt
+
+```ts
+createdAt: Date
+```
+
+### updatedAt
+
+```ts
+updatedAt: Date
+```
+
+### protected
+
+```ts
+protected _patch(data: CheckoutSessionData): this
+```
+
+### get
+
+True once paid, whichever way.
+
+```ts
+get isCompleted(): boolean
+```
+
+### get
+
+The id of the payment intent behind the `crypto` method, if it has one.
+
+```ts
+get paymentIntentId(): string | null
+```
+
+## Methods
+
+### fetch()
+
+Re-read this session (completed first if its payment landed). Mutates and returns this.
+
+```ts
+fetch(): Promise<this>
+```
+
+**Returns** `Promise<this>`
+
+### expire()
+
+End it before its time: its payment intent is cancelled so it can no longer be paid. Mutates and returns this.
+
+```ts
+expire(): Promise<this>
+```
+
+**Returns** `Promise<this>`
+
+### toJSON()
+
+```ts
+toJSON(): CheckoutSessionData
+```
+
+**Returns** `CheckoutSessionData`
+
+## Related
+
+- [Client](/sdk/definitions/server/client)
+- [Base](/sdk/definitions/server/base)

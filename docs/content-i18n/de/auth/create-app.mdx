@@ -1,0 +1,154 @@
+---
+title: App erstellen
+description: Registrieren Sie eine App im Dashboard oder über die API, wählen Sie Wallet, Netzwerke, Anmeldemethoden und Domains und finden Sie ihre App ID und ihren Schlüsselsatz.
+metaDescription: "Registrieren Sie eine App im Dashboard oder per API, wählen Sie Wallet, Netzwerke, Anmeldemethoden und Domains und finden Sie App ID und Schlüsselsatz."
+---
+
+Eine **App** ist ein Produkt, das seine Nutzer mit Cosmos Pay anmeldet. Sie hat eigene Nutzer, eigene
+Signaturschlüssel und eigene Einstellungen. Eine Organisation kann bis zu **20 Apps** haben. Erstellen Sie eine pro
+Produkt und, wenn Sie Testnutzer von echten trennen möchten, zusätzlich eine pro Umgebung.
+
+## Im Dashboard erstellen [#create-it-in-the-dashboard]
+
+1. Melden Sie sich unter [dev.cosmospay.lat](https://dev.cosmospay.lat) an und öffnen Sie **Auth** in der Seitenleiste.
+2. Klicken Sie auf **Neue App** und füllen Sie die fünf Schritte aus:
+
+| Schritt | Feld | Was einzugeben ist |
+| :--- | :--- | :--- |
+| **App** | App-Name | Bis zu 60 Zeichen. Ihre Nutzer sehen ihn auf dem Anmeldebildschirm und in der Code-E-Mail („Your Acme sign-in code“ bei einer App namens Acme). |
+| | Logo-URL (optional) | Ein quadratisches `https`-Bild, mindestens 128 px. Wird nur im Dashboard angezeigt, nie in E-Mails. |
+| **Wallet** | Welche Wallet erhalten Ihre Benutzer? | **Eine Wallet pro App** (`isolated`) oder **Cosmos Pay Wallet** (`shared`). Nach dem Erstellen der App nicht mehr änderbar. Siehe [Zwei Arten von Wallet](/auth/overview#two-kinds-of-wallet). |
+| **Netzwerke** | Auf welchen Netzwerken haben Ihre Benutzer Wallets? | Mindestens eines von Arc, Monad, Solana und Stellar. Neue Wallets entstehen nur auf diesen, und das Identitätstoken listet nur die Wallets auf ihnen. |
+| **Anmeldung** | Wie melden sich Ihre Benutzer an? | Beliebige von Google, GitHub, E-Mail-Code, X und Discord. |
+| **Domains** | Erlaubte Domains | Die genauen Origins, auf denen Ihre Seiten laufen, zum Beispiel `https://app.example.com` und `http://localhost:5173`. |
+| | Rücksprung-URLs (optional) | Seiten, zu denen der Anbieter den Nutzer nach der Anmeldung zurückschickt. Leer lassen, um ein Popup zu verwenden. Siehe [Rücksprung-URLs](#return-urls-optional). |
+
+3. Klicken Sie auf **App erstellen**. Das Dashboard bestätigt, dass die App bereit ist, und öffnet ihre Ansicht.
+
+Bei einer **Cosmos Pay Wallet**-App wird zusätzlich gefragt, was die App ist und warum sie die eigene Wallet Ihrer Nutzer braucht (20
+bis 1000 Zeichen). Cosmos Pay liest das, bevor es die App genehmigt, und bis zur Genehmigung kann sich dort
+niemand anmelden.
+
+## Erlaubte Domains [#allowed-domains]
+
+Die Anmelderouten vergleichen den `Origin`-Header des Browsers exakt mit dieser Liste. Eine Seite mit einem anderen
+Origin erhält `403 wallet_app_origin_not_allowed`.
+
+- Schreiben Sie nur den Origin: Schema, Host und optional einen Port. Kein Pfad und kein abschließender Schrägstrich
+  (`https://app.example.com`, nicht `https://app.example.com/`).
+- Überall `https`, und einfaches `http` nur auf `localhost`, `127.0.0.1` und `[::1]` für die Entwicklung.
+- Jede Subdomain ist ein eigener Origin. Es gibt keine Platzhalter.
+- Bis zu 20 Origins pro App.
+
+## Rücksprung-URLs (optional) [#return-urls-optional]
+
+Standardmäßig zeigt der Callback des Anbieters, wenn eine Person bei Google oder GitHub fertig ist, eine kurze Seite,
+die das Popup von selbst schließt, und Ihre Seite erfährt das Ergebnis per Polling. Tragen Sie eine **Rücksprung-URL** nur
+ein, wenn der Callback den Browser stattdessen zu einer Ihrer Seiten schicken soll (zum Beispiel in einer
+mobilen App mit eigenem Schema oder bei einer Anmeldung im selben Tab):
+
+- Bis zu 20 pro App, jede eine absolute URL ohne Query und ohne Fragment.
+- `https`, ein eigenes Schema (`myapp://auth/done`) oder `http` auf dem Loopback-Interface (der Port eines
+  `127.0.0.1`-Eintrags wird nicht verglichen).
+- Der Callback leitet mit `?state=…` dorthin um, und mit `&error=<reason>`, wenn die Anmeldung fehlgeschlagen ist.
+  Ihre Seite löst die Anmeldung dann genauso ein wie nach einem Popup.
+- Die Seite muss ihr URL-Fragment für sich behalten (keine Analytics oder Weiterleitungen, die es lesen): Dort
+  kann ein einmaliger Wert ankommen.
+
+Legen Sie sie im Schritt **Domains** fest oder als `returnUrls` über die API.
+
+## Integrationswerte [#integration-values]
+
+Die Ansicht der App hat ein **Integration**-Panel mit dem, was Ihr Code braucht:
+
+| Wert | Beispiel | Verwendet von |
+| :--- | :--- | :--- |
+| **Header** | `X-Cosmos-App: app_3f9a2c71d04e8b5a6c1f2e90` | Ihren Seiten, bei jeder Anmeldeanfrage. Die App ID ist öffentlich. |
+| **Schlüsselsatz (JWKS)** | `https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/app_3f9a…` | Ihrem Backend, um Identitätstokens zu verifizieren. |
+
+Die Ansicht listet außerdem die Nutzer der App, ihre [Signaturschlüssel](/auth/identity-tokens#signing-keys) und
+ihre [Google- und GitHub-Clients](/auth/oauth-clients).
+
+## Ändern, deaktivieren oder löschen [#change-disable-or-delete]
+
+- **Bearbeiten** ändert Name, Logo, Netzwerke, Anmeldemethoden und Domains. Wenn Sie Name, Logo
+  oder Domains einer genehmigten Cosmos Pay Wallet-App ändern, geht sie zurück in die Prüfung.
+- **Ein Netzwerk zu entfernen** sperrt nie jemanden aus: Die Nutzer behalten die Wallets, die sie dort erstellt haben, und Ihre
+  App erhält sie lediglich nicht mehr im Identitätstoken.
+- **Deaktivieren** stoppt sofort jede Anmeldung und jede Token-Erneuerung und behält die Nutzer und ihre Backups.
+  **Aktivieren** stellt alles wieder her.
+- **Löschen** entfernt die App endgültig: Ihre Anmeldung endet, ihre App ID funktioniert nie wieder, und in einer
+  Eine-Wallet-pro-App-App wird jedes Konto samt den Cloud-Backups seiner Wallets gelöscht (die
+  Wallets selbst bleiben auf den Geräten der Nutzer). Das lässt sich nicht rückgängig machen. Deaktivieren Sie die App stattdessen,
+  um alles zu behalten.
+
+In einer Organisation brauchen Mitglieder die **Auth**-Berechtigungen (erstellen, bearbeiten, löschen), die ein Owner oder
+Admin ihnen erteilt. Siehe [Organisationen, Team und Rollen](/basics/team).
+
+## Apps über die API verwalten [#manage-apps-with-the-api]
+
+Dieselbe Registry ist mit einem geheimen Schlüssel verfügbar, der den Scope `wallet-apps:write` hat (Lesezugriffe
+brauchen `wallet-apps:read`). Die Organisation des Schlüssels besitzt die App.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/wallet-apps \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Acme Rewards",
+    "mode": "isolated",
+    "chains": ["stellar", "solana"],
+    "methods": ["google", "github", "email"],
+    "allowedOrigins": ["https://app.acme.example", "http://localhost:5173"]
+  }'
+```
+
+```json
+{
+  "id": "app_3f9a2c71d04e8b5a6c1f2e90",
+  "name": "Acme Rewards",
+  "logoUrl": null,
+  "mode": "isolated",
+  "allowedOrigins": ["https://app.acme.example", "http://localhost:5173"],
+  "returnUrls": [],
+  "methods": ["google", "github", "email"],
+  "chains": ["stellar", "solana"],
+  "status": "active",
+  "review": null,
+  "jwksUrl": "https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/app_3f9a2c71d04e8b5a6c1f2e90",
+  "createdAt": "2026-12-06T20:00:00.000Z",
+  "updatedAt": "2026-12-06T20:00:00.000Z"
+}
+```
+
+| Operation | Route |
+| :--- | :--- |
+| Erstellen | `POST /v1/wallet-apps` (eine `shared`-App sendet zusätzlich `reviewRequest`) |
+| Auflisten | `GET /v1/wallet-apps` |
+| Eine lesen, mit Nutzerzahlen, Schlüsseln und OAuth-Clients | `GET /v1/wallet-apps/{id}` |
+| Ändern, deaktivieren (`"status": "disabled"`) oder aktivieren | `PATCH /v1/wallet-apps/{id}` |
+| Löschen | `DELETE /v1/wallet-apps/{id}` |
+| Erneut um Prüfung bitten (geteilte Apps) | `POST /v1/wallet-apps/{id}/review` |
+| Nutzer auflisten (`take` bis 100, `skip`) | `GET /v1/wallet-apps/{id}/users` |
+
+Wenn `chains` beim Erstellen weggelassen wird, ergibt das nur Stellar. Ein Schlüssel, der zu keiner Organisation gehört, erhält
+`403 wallet_app_organization_required`, und eine 21. App erhält `409 wallet_app_limit`. Die App einer anderen
+Organisation antwortet mit `404`. Jedes Feld steht in der [Wallet-Apps-Referenz](/api/wallet-apps).
+
+## Nutzer [#users]
+
+**Benutzer** in der Ansicht der App oder `GET /v1/wallet-apps/{id}/users` listet jeden auf, der sich angemeldet hat,
+zuletzt Gesehene zuerst. Jeder Nutzer hat eine `id` (das `sub` seiner Identitätstokens in dieser App),
+E-Mail, Name, Avatar, die Methode seiner letzten Anmeldung, seine Wallets auf den Netzwerken der App sowie
+Erstellungs- und letzten Aktivitätszeitpunkt. Der Lesezugriff auf die App selbst ergänzt `users.total` und `users.active30d`
+(in den letzten 30 Tagen angemeldet oder ein Token erneuert).
+
+Dieselbe Person hat in **jeder App eine andere ID**, sodass zwei Apps ihre Nutzer nicht über die ID zuordnen können.
+
+## Nächste Schritte [#next-steps]
+
+<Cards>
+  <Card title="Anmeldung bauen" href="/auth/sign-in" description="Rufen Sie die Anmelderouten von Ihren Seiten auf." />
+  <Card title="Ihre eigenen OAuth-Clients" href="/auth/oauth-clients" description="Zeigen Sie den Namen Ihrer App auf den Bildschirmen von Google und GitHub." />
+  <Card title="Wallet-Apps-Referenz" href="/api/wallet-apps" description="Jedes Feld und jede Antwort der Registry." />
+</Cards>

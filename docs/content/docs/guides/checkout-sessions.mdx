@@ -1,0 +1,201 @@
+---
+title: Checkout sessions
+description: Sell one purchase with your own order reference, return URLs and expiry, and learn it was paid from one webhook, however the buyer paid
+---
+
+A **checkout session** is one purchase to be paid to your wallet. You create it with the amount,
+your order id and where the buyer goes afterwards; Cosmos Pay creates the payment behind it and
+gives you one page to send the buyer to. When the buyer pays, you get one webhook,
+`CHECKOUT_SESSION_COMPLETED`, whichever way they paid.
+
+Use a session for an online store or any order flow: it carries your `reference` through to the
+webhook, takes an `Idempotency-Key`, and expires when you say. A plain [payment link](/guides/payment-links)
+is the lower-level piece a session is built on: use it directly when you need options a session
+does not take, such as an open amount, a merchant fee or a checkout design.
+
+## How a session relates to a payment link
+
+| | Checkout session | Payment link |
+| :--- | :--- | :--- |
+| Created with | `POST /v1/checkout/sessions` | `POST /v1/payment-intents/pay` |
+| Your order id | `reference`, set at creation, in every webhook | `reference`, set later with `PATCH` |
+| Return URLs | `successUrl` and `cancelUrl` | None |
+| Expiry | `expiresInMinutes`, 5 to 1440, capped by its payment link | Set by the API |
+| Retries | `Idempotency-Key` header | `memo` |
+| Webhooks | `CHECKOUT_SESSION_COMPLETED`, `CHECKOUT_SESSION_EXPIRED` | `PAYMENT_INTENT_*` |
+
+A session holds one amount in one asset: there are no line items. Each session has ways to pay it
+(`methods`). Today the only one is `crypto`: the session's payment intent, payable from any wallet
+on its network or from another network through a deposit address, as the payment link allows. New
+methods appear in `methods` without a change to your integration.
+
+## Create a session
+
+You need an [API key](/api-keys) with `payments:write`. The shared public key cannot create sessions.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/checkout/sessions \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: ord_1001" \
+  -d '{
+    "chain": "base",
+    "destination": "0x...",
+    "amount": "25.50",
+    "assetCode": "USDC",
+    "description": "Order 1001",
+    "reference": "ord_1001",
+    "successUrl": "https://shop.example.com/orders/1001/paid",
+    "cancelUrl": "https://shop.example.com/cart",
+    "expiresInMinutes": 30
+  }'
+```
+
+```ts
+const session = await client.checkoutSessions.create({
+  chain: 'base',
+  destination: '0x...',
+  amount: '25.50',
+  assetCode: 'USDC',
+  description: 'Order 1001',
+  reference: order.id,
+  successUrl: 'https://shop.example.com/orders/1001/paid',
+  cancelUrl: 'https://shop.example.com/cart',
+  expiresInMinutes: 30,
+  idempotencyKey: order.id, // sent as the Idempotency-Key header
+});
+```
+
+| Field | Required | Notes |
+| :--- | :--- | :--- |
+| `chain` | No | Any network from `GET /v1/payment-intents/networks`. Default `stellar` |
+| `destination` | Yes | Your wallet on that network, in its own format |
+| `amount` | Yes | What you receive. At most 7 decimals on Stellar, the asset's own decimals elsewhere |
+| `assetCode`, `assetIssuer` | No | The token you receive, as in `POST /v1/payment-intents/pay`. Leave both out for the network's coin |
+| `description` | No | One line for the buyer, up to 100 characters. It is the wallet message on Stellar and Solana, and the session's public read returns it |
+| `reference` | No | Your order id, one line, up to 128 characters. In the session and its webhooks, never shown to the buyer |
+| `successUrl` | No | `https` page for the buyer once paid, up to 2048 characters |
+| `cancelUrl` | No | `https` page for a buyer who gives up, up to 2048 characters |
+| `expiresInMinutes` | No | 5 to 1440. The session never outlives its payment link, whose own lifetime is also the default |
+
+**Idempotency.** The optional `Idempotency-Key` header (up to 128 characters) makes a retry safe: the
+same key with the same terms answers the same session; the same key with other terms is
+`409 idempotency_conflict`. Use your order id.
+
+The response is the session:
+
+```json
+{
+  "id": "0b6f3c2e-8a41-4d7e-9c55-2f1e7a9d4b10",
+  "status": "open",
+  "amount": "25.50",
+  "asset": "USDC",
+  "assetIssuer": "0x...",
+  "chain": "base",
+  "destination": "0x...",
+  "description": "Order 1001",
+  "reference": "ord_1001",
+  "url": "https://payments.cosmospay.lat/cmh4x2k9a0001l70g8v5q3z2w",
+  "methods": [
+    { "method": "crypto", "url": "https://payments.cosmospay.lat/cmh4x2k9a0001l70g8v5q3z2w", "paymentIntentId": "cmh4x2k9a0001l70g8v5q3z2w" }
+  ],
+  "successUrl": "https://shop.example.com/orders/1001/paid",
+  "cancelUrl": "https://shop.example.com/cart",
+  "completedMethod": null,
+  "completedAt": null,
+  "expiresAt": "2026-12-03T15:30:00.000Z",
+  "createdAt": "2026-12-03T15:00:00.000Z",
+  "updatedAt": "2026-12-03T15:00:00.000Z"
+}
+```
+
+Read `expiresAt` from the response: it is the earlier of what you asked for and the payment link's
+own expiry.
+
+## Send the buyer to pay
+
+- **Redirect** the buyer to `url`, the hosted checkout of the session's first method.
+- **Build your own page** from `methods`: fetch the payment intent named by `paymentIntentId`
+  (`GET /v1/payment-intents/{id}`, or `client.paymentIntents.fetch(id)`) and show its `uri` and
+  `qr`, or drop in the [pay button or embedded checkout](/embed) with that id.
+
+A page without an API key reads the session from `GET /v1/payment-links/checkout-sessions/{id}`:
+the amount, the asset, the network, `description`, `methods`, `successUrl`, `cancelUrl`,
+`expiresAt` and the live `status`. The session id is the capability; nothing about your account,
+wallet or `reference` is returned. It is answered with `Cache-Control: no-store` and limited to 60
+reads a minute per client address.
+
+## Statuses
+
+| Status | Meaning |
+| :--- | :--- |
+| `open` | Waiting for the payment, until `expiresAt` |
+| `completed` | Paid. `completedMethod` says how and `completedAt` when |
+| `expired` | Past `expiresAt` unpaid, or expired by you |
+
+`expired` is not final. A payment that still lands on the session's payment intent completes it,
+and `CHECKOUT_SESSION_COMPLETED` follows the earlier `CHECKOUT_SESSION_EXPIRED`. Your handler must
+accept a completion after an expiry and fulfil the order.
+
+Reading one session (`GET /v1/checkout/sessions/{id}`, `client.checkoutSessions.fetch(id)`) completes
+it first if its payment landed. The list (`GET /v1/checkout/sessions`, `take` and `skip`, newest
+first, only the key's network) answers sessions as stored: read one to see a payment that landed in the meantime.
+
+## Expire a session
+
+When the order is cancelled, end the session before its time:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/checkout/sessions/$SESSION_ID/expire \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```ts
+await client.checkoutSessions.expire(sessionId); // or session.expire()
+```
+
+This cancels the session's payment intent, so it can no longer be paid, then marks the session
+`expired` and sends `CHECKOUT_SESSION_EXPIRED`. A session already paid answers `completed`, and one
+already expired answers as it stands.
+
+<Callout type="warn" title="A session that expires on its own is not cancelled">
+When `expiresAt` passes, the session reads `expired`, but its payment intent is not cancelled for
+you. If the buyer still pays it, the session completes. Call `expire` when you must stop a payment.
+</Callout>
+
+## Webhooks
+
+| Event | When |
+| :--- | :--- |
+| `CHECKOUT_SESSION_COMPLETED` | The session was paid, including after it expired |
+| `CHECKOUT_SESSION_EXPIRED` | The session expired, on its own or through `expire` |
+
+`data` is the session, with your `reference`. In the SDK they are
+`WebhookEventType.CheckoutSessionCompleted` and `WebhookEventType.CheckoutSessionExpired`. The
+session's payment intent also fires its own
+`PAYMENT_INTENT_*` events; subscribe to the session events alone if you only fulfil orders. See
+[Webhooks](/sdk/server/webhooks) to register an endpoint and verify signatures.
+
+To confirm an order, act on `CHECKOUT_SESSION_COMPLETED` after verifying its signature, match
+`data.reference` to your order and check `data.amount` and `data.asset`. If you missed the webhook,
+read the session with your key.
+
+## Errors
+
+| Code | Status | Cause |
+| :--- | :--- | :--- |
+| `validation_failed` | 400 | A bad field: an address for another network, an `http` URL, a description on more than one line, an `Idempotency-Key` over 128 characters |
+| `invalid_amount` | 400 | More decimals than the asset has, or not above zero |
+| `network_unsupported`, `asset_unsupported` | 400 | As `POST /v1/payment-intents/pay` answers them for the same network and asset |
+| `not_found` | 404 | No session with this id for your account and network |
+| `idempotency_conflict` | 409 | The `Idempotency-Key` was used for a session with other terms |
+| `provider_unavailable` | 503 | A network node or the cross-chain route is down; retry with the same `Idempotency-Key` |
+
+## Next steps
+
+<Cards>
+  <Card title="Checkout sessions in the SDK" href="/sdk/server/checkout-sessions" description="client.checkoutSessions: create, list, fetch and expire." />
+  <Card title="Accept a payment" href="/guides/payment-links" description="The payment link behind every session, and its statuses." />
+  <Card title="Embed a pay button or checkout" href="/embed" description="Take the payment on your own page with the session's payment intent." />
+  <Card title="Checkout sessions API" href="/api/checkout-sessions" description="Every route and schema, with a request playground." />
+</Cards>

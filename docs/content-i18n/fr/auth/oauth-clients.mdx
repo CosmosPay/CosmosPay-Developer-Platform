@@ -1,0 +1,70 @@
+---
+title: Vos propres clients Google et GitHub
+description: Affichez le nom de votre app sur les écrans de consentement de Google et de GitHub en enregistrant votre propre client OAuth pour chacun, et revenez à la connexion de Cosmos Pay à tout moment.
+metaDescription: "Affichez le nom de votre app sur les écrans de consentement de Google et GitHub avec votre propre client OAuth, et revenez à Cosmos Pay à tout moment."
+---
+
+Par défaut, vos utilisateurs se connectent avec Google et GitHub via la **connexion de Cosmos Pay** : elle
+fonctionne sans rien configurer, et l'écran de consentement du fournisseur nomme Cosmos Pay. Pour afficher **le nom
+et le logo de votre app** sur l'écran de Google ou de GitHub à la place, créez un client OAuth dans la console de ce
+fournisseur et enregistrez-le dans votre app. Les comptes de vos utilisateurs restent les mêmes dans les deux cas : un
+compte correspond à un e-mail dans votre app, quel que soit le client qui l'a prouvé.
+
+X, Discord et le code envoyé par e-mail utilisent toujours la connexion de Cosmos Pay.
+
+## Enregistrer un client dans le tableau de bord [#save-a-client-in-the-dashboard]
+
+1. Ouvrez **Auth**, puis votre app. Le tableau **Google et GitHub** montre le statut de chaque méthode.
+2. Appuyez sur **Utiliser votre propre client** pour Google ou GitHub. La boîte de dialogue affiche l'**URI de redirection** à
+   enregistrer, par exemple :
+
+   ```text
+   https://auth.cosmospay.lat/source/oauth/callback/wa-3f9a2c71d04e8b5a6c1f2e90-google
+   ```
+
+3. Dans la console du fournisseur, créez le client :
+   - **Google :** console Google Cloud, **APIs & Services → Credentials → Create credentials → OAuth
+     client ID**, type **Web application**. Ajoutez l'URI de redirection sous **Authorized redirect URIs**.
+     Votre écran de consentement OAuth affiche le nom et le logo de l'app que vous y définissez.
+   - **GitHub :** **Settings → Developer settings → OAuth Apps → New OAuth App**. Utilisez l'URI de redirection
+     comme **Authorization callback URL**, puis générez un secret client.
+4. Collez le **Client ID** et le **Secret client** et appuyez sur **Enregistrer le client**.
+
+Le secret va au fournisseur de connexion et n'est jamais stocké par le tableau de bord ni réaffiché. Pour
+changer le client, collez à nouveau les deux valeurs.
+
+| Statut | Signification |
+| :--- | :--- |
+| **Connexion Cosmos Pay** | La méthode est activée et utilise le client de Cosmos Pay. |
+| **Votre client** | La méthode est activée et utilise votre client. |
+| **Enregistré, absent de la connexion** | Votre client est enregistré, mais la méthode ne fait pas partie des méthodes de connexion de l'app. Modifiez l'app pour l'activer. |
+| **Absent de la connexion** | La méthode est désactivée pour cette app. |
+
+**Retirer le client** renvoie la méthode vers la connexion de Cosmos Pay. Si la vue de l'app indique que vos propres
+clients ne sont pas disponibles sur ce déploiement, l'app continue d'utiliser la connexion de Cosmos Pay pour Google
+et GitHub.
+
+## Avec l'API [#with-the-api]
+
+Avec une clé qui détient `wallet-apps:write` :
+
+```bash
+curl -X PUT https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/$APP_ID/oauth/google \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "clientId": "1234567890-abc123.apps.googleusercontent.com", "clientSecret": "GOCSPX-..." }'
+```
+
+- `method` vaut `google` ou `github`.
+- La lecture de l'app (`GET /v1/wallet-apps/{id}`) liste `oauthClients` : pour chaque méthode son `clientId`
+  (ou `null`), le `redirectUri` à enregistrer (connu avant que vous enregistriez un client) et `updatedAt`.
+- `DELETE /v1/wallet-apps/{id}/oauth/{method}` retire le client.
+- `502 provider_unavailable` signifie que le fournisseur de connexion n'a pas pu être joint : réessayez. Un
+  déploiement qui ne peut pas conserver de clients d'app répond `503 misconfigured` et un `redirectUri` à `null`.
+
+## Étapes suivantes [#next-steps]
+
+<Cards>
+  <Card title="Construire la connexion" href="/auth/sign-in" description="Les boutons proviennent des fournisseurs que votre app propose." />
+  <Card title="Créer une app" href="/auth/create-app" description="Activez et désactivez des méthodes de connexion." />
+</Cards>

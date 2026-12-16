@@ -1,0 +1,176 @@
+---
+title: Plugins
+description: Install plugins that add features to your Cosmos Pay account, consent to what they can touch, and run their actions from your server.
+---
+
+A **plugin** adds a feature to your Cosmos Pay account without you hosting anything: it keeps its own
+records for you, can work with your customers, products and payments, and exposes **actions** you
+call through the API. A notes timeline per payment, or a private request for quotes that ends in a
+payment, are examples.
+
+Every plugin declares up front what it may touch, and it runs only after you consent to exactly
+that. Plugins run sandboxed inside Cosmos Pay, and a plugin runs only when its code carries a valid
+signature from Cosmos Pay support or a key the operator trusts.
+
+## Before you start
+
+- An [API key](/api-keys) with `plugins:read` (list, describe, run queries) and `plugins:write`
+  (install, uninstall, run commands). The shared public key cannot use plugins.
+- Plugins are per account: installing one for your key's account does not install it for anyone
+  else, and its records are yours alone.
+- Which plugins you can install depends on the deployment. `GET /v1/plugins` lists the ones it serves.
+
+## What a plugin declares
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/plugins \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+The answer is `{ data }`, one entry per plugin (not paged). Read one with `GET /v1/plugins/{slug}`.
+
+| Field | Meaning |
+| :--- | :--- |
+| `slug`, `name`, `version`, `description`, `author` | What the plugin is and who maintains it |
+| `capabilities` | What it may do with your account: `customers:read`, `customers:write`, `products:read`, `products:write`, `payment_intents:read` |
+| `egress` | The only hosts it can reach, over HTTPS |
+| `config` | The settings you fill in, by name: `type` (`string`, `number` or `boolean`), `description`, `required` and `secret` |
+| `queries` | Read-only actions |
+| `commands` | Actions that write |
+| `events` | The payment events it reacts to (`PAYMENT_INTENT_CREATED`, `_UPDATED`, `_SUCCEEDED`, `_FAILED`, `_CANCELLED`, `_DELETED`) |
+| `installation` | Your installation, or `null` when you have not installed it |
+
+`installation` carries `grantedCapabilities`, `pendingCapabilities`, your non-secret `config`,
+`secretsSet` (the names of secret settings that hold a value; values are never returned) and its
+dates.
+
+## Install a plugin
+
+Installing is consent. `grantCapabilities` must list exactly the capabilities the plugin declares,
+no more and no fewer, or the answer is `400 plugin_consent_mismatch`.
+
+```bash
+curl -X PUT https://api.cosmospay.lat/cosmos-api/v1/plugins/example/installation \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "grantCapabilities": ["payment_intents:read"],
+    "config": { "label": "Support team" }
+  }'
+```
+
+```ts
+import { Client } from '@cosmosapp/pay_sdk';
+
+const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
+
+const plugin = await client.plugins.fetch('example');
+await client.plugins.install('example', {
+  grantCapabilities: plugin.capabilities,
+  config: { label: 'Support team' },
+});
+```
+
+`config` is checked against the plugin's settings. Secret settings (API keys for the hosts in
+`egress`, for example) are stored sealed and never returned; when you install again without sending
+a secret, the stored value is kept. The answer is the plugin with its new `installation`.
+
+<Callout title="After a plugin update">
+When a new version asks for more capabilities, they appear in `pendingCapabilities` and every action
+answers `409 plugin_not_installed` until you install again, granting the new list.
+</Callout>
+
+## Run actions
+
+Queries read; commands write. Both take `{ "input": ... }` (JSON, at most 64 KiB) and answer
+`{ plugin, action, output }`.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/plugins/example/commands/add-note \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "input": { "paymentIntentId": "cm1x2y3z4a5b6c7d8e9f0g1h2", "text": "Customer asked for a receipt" } }'
+```
+
+```ts
+const { output } = await client.plugins.query('example', 'get-notes', {
+  paymentIntentId: 'cm1x2y3z4a5b6c7d8e9f0g1h2',
+});
+```
+
+| Route | Scope | What it can do |
+| :--- | :--- | :--- |
+| `POST /v1/plugins/{slug}/queries/{action}` | `plugins:read` | Read only: it cannot write the plugin's records, your customers or your products |
+| `POST /v1/plugins/{slug}/commands/{action}` | `plugins:write` | Write its own records and, as far as the granted capabilities allow, your customers and products |
+
+The actions a plugin offers and the input each one takes are the plugin's own: its `queries` and
+`commands` name them, and its description or author documents the input.
+
+## Uninstall
+
+```bash
+curl -X DELETE https://api.cosmospay.lat/cosmos-api/v1/plugins/example/installation \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```ts
+await client.plugins.uninstall('example');
+```
+
+Uninstalling deletes your installation and **every record the plugin kept for your account**. It
+works even when the deployment no longer serves the plugin. The answer is
+`{ slug, uninstalled: true }`; a plugin you have not installed is a 404.
+
+## How plugins are contained
+
+- **Sandboxed.** Each call runs in a fresh, isolated JavaScript engine with no access to the server,
+  its files or its network. A plugin reaches the outside only over HTTPS (port 443) to the hosts in
+  its `egress`, never to private addresses.
+- **Scoped to you.** A plugin sees only your account's data, only through the capabilities you
+  granted, and the same validation as the API applies to what it writes. It cannot delete customers or
+  products.
+- **Signed.** A plugin runs only when a trusted key signed exactly its manifest and code. Changing
+  either breaks the signature and the plugin does not load.
+- **Bounded.** A call that runs longer than 10 seconds is stopped.
+
+Plugin events are the payment events above, delivered to the plugin inside Cosmos Pay. Plugins send
+you no webhooks of their own; your [webhook endpoints](/basics/webhooks) receive the payment events as
+usual.
+
+## Errors that matter
+
+| Answer | Meaning |
+| :--- | :--- |
+| `400 plugin_consent_mismatch` | `grantCapabilities` is not exactly the declared list |
+| `400 plugin_rejected` | The plugin refused the input; the message is the plugin's own |
+| `404` | No such plugin on this deployment, or an uninstall of a plugin you have not installed |
+| `409 plugin_not_installed` | Not installed for this account, or its consent is out of date |
+| `409 plugin_quota_exceeded` | The installation holds as many records as it may (a command) |
+| `429 rate_limited` | Too many calls; honor `Retry-After` |
+| `502 plugin_failed`, `504 plugin_failed` | The plugin failed, or ran over 10 seconds. The detail is logged, never returned |
+
+## Limits
+
+| Limit | Value |
+| :--- | :--- |
+| Action calls (queries and commands together) | 120 a minute per account |
+| Actions running at once | 4 per account (`429` with `Retry-After: 1`) |
+| `input` size | 64 KiB |
+| Records per installation | 10,000, each value up to 16 KiB |
+| Run time per call | 10 seconds |
+
+## Build your own plugin
+
+Teams can write their own plugin in TypeScript and propose it for every Cosmos Pay deployment. The
+[plugins README](https://github.com/CosmosPay/CosmosPay-Community-Server/tree/main/plugins) in the
+community server walks through it: create one from the template (`npm run plugins -- new my-plugin`),
+check it (`npm run plugins -- check my-plugin`), run it on a local server, then open a pull request
+with its folder. Once reviewed, Cosmos Pay support signs it and it ships preinstalled.
+
+## Next steps
+
+<Cards>
+  <Card title="Plugins API" href="/api/plugins" description="Every field and error of the plugin routes." />
+  <Card title="Webhook events" href="/basics/webhooks" description="Receive the payment events your plugins react to." />
+  <Card title="Get your API key" href="/api-keys" description="Create a key with the plugins scopes." />
+</Cards>

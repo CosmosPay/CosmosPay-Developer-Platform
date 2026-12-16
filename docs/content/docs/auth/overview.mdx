@@ -1,0 +1,85 @@
+---
+title: Sign in your users
+description: Give your users a wallet and a sign-in with Google, GitHub, X, Discord or an email code, and receive a verified identity token on your backend.
+---
+
+**Auth** lets your app sign its own users in with a social account or an emailed code and gives
+each of them a wallet, without you running an identity provider or holding anyone's keys. Your
+backend receives a signed **identity token** that says who the person is (their verified email,
+name and picture) and which wallets they hold in your app.
+
+You register your app once in the dashboard (**Auth → New app**). Your pages then call the sign-in
+routes of the Payments API with the shared public key and your **App ID**, and your backend verifies
+the tokens against your app's own key set.
+
+## What you get
+
+- **Federated sign-in, ready to use.** Your app enables the methods it wants among Google, GitHub,
+  X, Discord and an emailed six-digit code. Social methods go through Cosmos Pay's sign-in, with
+  nothing to set up, and your page shows exactly the ones the API lists for your app, so a button
+  never leads to a method that is not offered. To show your own app's name on Google's or GitHub's
+  consent screen, add [your own OAuth client](/auth/oauth-clients).
+- **A wallet per user, made on their device.** The key is created in your page, in the user's
+  browser, and never reaches Cosmos Pay. You choose the networks your users hold wallets on:
+  Arc, Monad, Solana and Stellar.
+- **Cloud backup without custody.** The wallet can be stored as an encrypted box that only the
+  user's password or passkey opens. Cosmos Pay keeps the box and cannot open it. See
+  [Wallet backups](/auth/wallet-backups).
+- **An identity token for your backend.** An EdDSA (Ed25519) JWT, signed with keys that belong to
+  your app alone, valid for one hour and renewed by the user's wallet with no new email. See
+  [Identity tokens](/auth/identity-tokens).
+- **A user list.** Every person who signed in, with their email, sign-in method, wallets and
+  last activity, in the dashboard and through the API.
+
+## Two kinds of wallet
+
+You pick one when you create the app. It cannot change later.
+
+| Wallet | `mode` | What your users get |
+| :--- | :--- | :--- |
+| **One wallet per app** | `isolated` | A new wallet that lives only in your app. Other apps never see it. Sign-in runs in your own pages. |
+| **Cosmos Pay Wallet** | `shared` | The Cosmos Pay Wallet they already have, the same one in every app. Cosmos Pay approves every shared app before anyone can sign in to it. |
+
+Build with **One wallet per app**: it is what these guides describe. A shared app is created with a
+request that Cosmos Pay reviews, and its users sign in inside the Cosmos Pay Wallet, never from
+your page; the dashboard marks that option **Soon** until it opens.
+
+## How a sign-in works
+
+| Step | Who | What happens |
+| :--- | :--- | :--- |
+| 1 | Your page | Reads which sign-in methods and networks your app offers (`GET /v1/wallet/auth/providers`). |
+| 2 | The user | Picks a social account (a popup to the provider) or types their email and the code they receive. |
+| 3 | Your page | Redeems the sign-in and receives a short-lived session token, plus any wallet backups the user already has in your app. |
+| 4 | Your page | Creates the wallet on the device (or opens the user's backup), signs a fixed message with it and calls `finish`. |
+| 5 | Cosmos Pay | Answers the user's id in your app and an identity token. |
+| 6 | Your backend | Verifies the token against your app's key set and starts its own session. |
+
+A person who signs in to your app with Google and later with an email code is the same user: an
+account is one email per app. A person who already has an account and signs in through a provider
+also proves their inbox with an emailed code, because a provider proves who consented, not who
+opened the sign-in.
+
+<Callout title="Cosmos Pay never holds a key">
+The wallet's key is made and kept on the user's device. Every request that creates an account,
+attaches a wallet, stores a backup or renews a token is signed by that key. Cosmos Pay stores the
+proven email, the wallet addresses and, if you send it, an encrypted backup it cannot open.
+</Callout>
+
+## Where each piece lives
+
+| Piece | Where |
+| :--- | :--- |
+| App ID (`app_…`) | Dashboard, the app's view, **Integration**. Public: your pages send it as `X-Cosmos-App`. It is also the `aud` of your tokens. |
+| Shared public key | `GET /v1/public-key?env=prod` (or `env=dev`). Public: the browser sends it as the API key. Never put your secret key in a page. |
+| Key set (JWKS) | Dashboard, **Integration**, or `jwksUrl` on the app. Your backend reads it. |
+| Allowed domains | The origins your pages call the sign-in from. A request from any other origin is refused. |
+
+## Next steps
+
+<Cards>
+  <Card title="Create an app" href="/auth/create-app" description="Register the app, pick its wallet, networks, sign-in methods and domains." />
+  <Card title="Build the sign-in" href="/auth/sign-in" description="The browser flow, step by step, with complete code." />
+  <Card title="Verify identity tokens" href="/auth/identity-tokens" description="Check the token on your backend and renew it." />
+  <Card title="Wallet backups" href="/auth/wallet-backups" description="Store the wallet sealed, and restore it on a new device." />
+</Cards>

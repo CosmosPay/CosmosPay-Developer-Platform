@@ -1,0 +1,101 @@
+---
+title: "AddressBook"
+description: "A registry of named Stellar addresses. Register the accounts you use a lot (your merchant payout account, a treasury, frequent counterparties) and refer to them…"
+---
+
+A registry of named Stellar addresses. Register the accounts you use a lot (your merchant payout account, a treasury, frequent counterparties) and refer to them by name anywhere an address is accepted.
+
+## Constructor
+
+### AddressBook
+
+```ts
+constructor(initial?: Record<string, string>)
+```
+
+**Parameters**
+
+- `initial` _(optional)_: `Record<string, string>`
+
+## Methods
+
+### define()
+
+Register (or overwrite) a named address. The address is validated.
+
+```ts
+define(name: string, address: string): this
+```
+
+**Parameters**
+
+- `name`: `string`
+- `address`: `string`
+
+**Returns** `this`
+
+### has()
+
+Whether a name is registered.
+
+```ts
+has(name: string): boolean
+```
+
+**Parameters**
+
+- `name`: `string`
+
+**Returns** `boolean`
+
+### get()
+
+Look up a registered address by name.
+
+```ts
+get(name: string): string | undefined
+```
+
+**Parameters**
+
+- `name`: `string`
+
+**Returns** `string | undefined`
+
+### delete()
+
+Remove a named address.
+
+```ts
+delete(name: string): boolean
+```
+
+**Parameters**
+
+- `name`: `string`
+
+**Returns** `boolean`
+
+### names()
+
+All registered names.
+
+```ts
+names(): string[]
+```
+
+**Returns** `string[]`
+
+### resolve()
+
+Resolve a reference to a concrete address: a registered name is substituted, any other string is returned unchanged (so raw `G…`, muxed `M…`, federation `name*domain`, etc. all keep working).
+
+```ts
+resolve(ref: string): string
+```
+
+**Parameters**
+
+- `ref`: `string`
+
+**Returns** `string`

@@ -3,6 +3,7 @@
   "description": "@cosmosapp/pay_sdk/web: der Browser-Wallet-Client.",
   "pages": [
     "web-client",
-    "assets-wallets-addresses"
+    "assets-wallets-addresses",
+    "wallets"
   ]
 }

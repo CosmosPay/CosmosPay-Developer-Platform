@@ -3,6 +3,7 @@
   "description": "@cosmosapp/pay_sdk/web: el cliente de billeteras del navegador.",
   "pages": [
     "web-client",
-    "assets-wallets-addresses"
+    "assets-wallets-addresses",
+    "wallets"
   ]
 }

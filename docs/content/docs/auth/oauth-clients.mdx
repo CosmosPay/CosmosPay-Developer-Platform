@@ -1,0 +1,69 @@
+---
+title: Your own Google and GitHub clients
+description: Show your app's name on Google's and GitHub's consent screens by saving your own OAuth client for each, and go back to Cosmos Pay's sign-in at any time.
+---
+
+Out of the box, your users sign in with Google and GitHub through **Cosmos Pay's sign-in**: it
+works with nothing to set up, and the provider's consent screen names Cosmos Pay. To show **your
+app's name and logo** on Google's or GitHub's screen instead, create an OAuth client in that
+provider's console and save it in your app. Your users' accounts stay the same either way: an
+account is one email in your app, whatever client proved it.
+
+X, Discord and the emailed code always use Cosmos Pay's sign-in.
+
+## Save a client in the dashboard
+
+1. Open **Auth**, then your app. The **Google and GitHub** table shows each method's status.
+2. Press **Use your own client** on Google or GitHub. The dialog shows the **redirect URI** to
+   register, for example:
+
+   ```text
+   https://auth.cosmospay.lat/source/oauth/callback/wa-3f9a2c71d04e8b5a6c1f2e90-google
+   ```
+
+3. In the provider's console, create the client:
+   - **Google:** Google Cloud console, **APIs & Services → Credentials → Create credentials → OAuth
+     client ID**, type **Web application**. Add the redirect URI under **Authorized redirect URIs**.
+     Your OAuth consent screen shows the app name and logo you set there.
+   - **GitHub:** **Settings → Developer settings → OAuth Apps → New OAuth App**. Use the redirect URI
+     as the **Authorization callback URL**, then generate a client secret.
+4. Paste the **Client ID** and **Client secret** and press **Save client**.
+
+The secret goes to the sign-in provider and is never stored by the dashboard or shown again. To
+change the client, paste both values again.
+
+| Status | Meaning |
+| :--- | :--- |
+| **Cosmos Pay sign-in** | The method is on and uses Cosmos Pay's client. |
+| **Your client** | The method is on and uses your client. |
+| **Saved, not in sign-in** | Your client is saved, but the method is not one of the app's sign-in methods. Edit the app to turn it on. |
+| **Not in sign-in** | The method is off for this app. |
+
+**Remove client** sends the method back to Cosmos Pay's sign-in. If the app's view says your own
+clients are not available on this deployment, the app keeps using Cosmos Pay's sign-in for Google
+and GitHub.
+
+## With the API
+
+With a key that holds `wallet-apps:write`:
+
+```bash
+curl -X PUT https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/$APP_ID/oauth/google \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "clientId": "1234567890-abc123.apps.googleusercontent.com", "clientSecret": "GOCSPX-..." }'
+```
+
+- `method` is `google` or `github`.
+- The app's read (`GET /v1/wallet-apps/{id}`) lists `oauthClients`: for each method its `clientId`
+  (or `null`), the `redirectUri` to register (known before you save a client) and `updatedAt`.
+- `DELETE /v1/wallet-apps/{id}/oauth/{method}` removes the client.
+- `502 provider_unavailable` means the sign-in provider could not be reached: try again. A
+  deployment that cannot hold app clients answers `503 misconfigured` and a `null` `redirectUri`.
+
+## Next steps
+
+<Cards>
+  <Card title="Build the sign-in" href="/auth/sign-in" description="The buttons come from the providers your app offers." />
+  <Card title="Create an app" href="/auth/create-app" description="Turn sign-in methods on and off." />
+</Cards>

@@ -15,6 +15,7 @@ import { exchangeDiscordCode, postBotLink, readDiscordUser } from "@/lib/discord
 import { keyMintRefusal } from "@/lib/discord-link-guard";
 import { LinkedElsewhereError, findDiscordLinkByGuild, saveDiscordLink, takeInstallRequest } from "@/lib/discord-links-store";
 import { getMembership } from "@/lib/organizations";
+import { unlinkDiscordServer } from "@/lib/discord-unlink";
 import { hasOrgPermission } from "@/lib/org-permissions";
 import { apiKeyPresence, createApiKey, createConsumer, deleteApiKey } from "@/utils/apisix";
 import { safeNotify } from "@/lib/notifications";
@@ -208,6 +209,16 @@ export const GET: APIRoute = async (ctx) => {
         metadata: { id: old.apiKeyId, environment: old.environment, discordGuildId: guild.id },
       });
     }
+  }
+
+  // Removed from the organization while Discord was open or this ran: the removal may have read the
+  // links before this one was saved. Unlink it (the bot is told, the key revoked), failing closed.
+  const membership = await getMembership(request.orgId, userId).catch(() => undefined);
+  if (!membership) {
+    if (!(await unlinkDiscordServer(saved.link, config))) {
+      console.error(`[discord] org ${request.orgId}: server ${guild.id} was linked by a former member and could not be unlinked`);
+    }
+    return failed(membership === null ? "forbidden" : "internal");
   }
 
   const loc = await geoLocate(ctx.request.headers, ctx.clientAddress).catch(() => null);

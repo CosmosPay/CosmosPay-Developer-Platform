@@ -1,0 +1,261 @@
+---
+title: On-ramp y off-ramp
+description: Permite que clientes verificados compren stablecoins con una transferencia bancaria y las vendan a su propia cuenta bancaria, con cotizaciones, instrucciones de fondeo y webhooks.
+metaDescription: "Permite que clientes verificados compren stablecoins por transferencia bancaria y las vendan a su cuenta bancaria, con cotizaciones, fondeo y webhooks."
+---
+
+Las rampas de fiat mueven dinero entre el banco de un cliente y su billetera. El **on-ramp** convierte un pago
+bancario en stablecoins: lo cotizas, creas un **payin**, y el cliente paga con las instrucciones de
+fondeo que incluye. El **off-ramp** convierte stablecoins en dinero local: lo cotizas, el
+cliente firma la transferencia desde su billetera, y un **payout** se liquida en su cuenta bancaria.
+
+Ambas rampas funcionan solo para un receptor verificado. Sus billeteras reciben lo que entrega el on-ramp, y sus
+cuentas bancarias reciben lo que paga el off-ramp. Configúralas primero con
+[Verificar clientes (KYC)](/guides/kyc).
+
+<Callout title="Los montos son enteros en unidades menores">
+`request_amount: 10000` equivale a 100,00 de su moneda. Las cotizaciones responden los montos como números en unidades menores,
+los payins y los payouts como cadenas en unidades menores.
+</Callout>
+
+## Antes de empezar [#before-you-start]
+
+- **Alcances.** El on-ramp necesita `onramp:write` para crear y `onramp:read` para leer; el off-ramp
+  necesita `offramp:write` y `offramp:read`.
+- **Entorno.** Una clave `dv_` funciona contra la instancia de desarrollo del socio de fiat, que no mueve
+  dinero real y usa el token de prueba `USDB`. Una clave `prod_` funciona contra producción. Las cotizaciones,
+  los payins y los payouts de un entorno no se encuentran con una clave del otro.
+- **Un receptor aprobado**, con una billetera registrada para el on-ramp o una cuenta bancaria para el
+  off-ramp. Si su cuenta de fiat está deshabilitada, las cotizaciones responden `403 account_disabled`.
+
+## On-ramp: cotizar un payin [#on-ramp-quote-a-payin]
+
+Cotiza lo que envía el cliente o lo que recibe su billetera. `blockchain_wallet_id` es el `id` de
+una de las billeteras del receptor, y su red es donde se entrega la stablecoin.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/onramp/quotes \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "blockchain_wallet_id": "clz9xwallet001",
+    "currency_type": "sender",
+    "payment_method": "pix",
+    "token": "USDC",
+    "request_amount": 10000
+  }'
+```
+
+`currency_type: "sender"` fija lo que paga el cliente y `"receiver"` lo que recibe la billetera.
+`token` es `USDC` o `USDT` (`USDB` en la instancia de desarrollo). `cover_fees: true` hace que el remitente
+absorba las comisiones. La cotización vuelve tal como la fija el socio de fiat: `id` (`pq_...`), `expires_at`
+(hora Unix, unos cinco minutos adelante), `commercial_quotation`, `sender_amount` y `receiver_amount`.
+
+| `payment_method` | Dónde | `payer_rules` adicionales |
+| --- | --- | --- |
+| `ach`, `wire`, `rtp` | Estados Unidos | |
+| `pix` | Brasil | Opcional: `pix_allowed_tax_ids` |
+| `ted` | Brasil | |
+| `spei` | México | |
+| `transfers` | Argentina | Obligatorio: `transfers_allowed_tax_id`, el CUIT/CUIL del pagador |
+| `pse` | Colombia | Obligatorios: `pse_full_name`, `pse_document_type` (`CC` o `NIT`), `pse_document_number`, `pse_email`, `pse_bank_code`. Opcionales: `pse_phone`, `pse_allowed_tax_ids` |
+| `international_swift` | Internacional | |
+
+## On-ramp: crear el payin [#on-ramp-create-the-payin]
+
+Crea el payin a partir de la cotización antes de `expires_at`. La respuesta trae las `instructions` que
+el cliente sigue para pagar desde su banco: un código PIX, una CLABE, un CBU o el equivalente del método.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/onramp/payins \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "payin_quote_id": "pq_000000000000" }'
+```
+
+```ts
+const quote = await client.onramp.quote(quoteBody); // the quote body above
+const payin = await client.onramp.createPayin({ payin_quote_id: quote.id });
+```
+
+```json
+{
+  "id": "clz9xpayin0001",
+  "blindpayId": "pi_000000000000",
+  "status": "processing",
+  "token": "USDC",
+  "network": "base",
+  "paymentMethod": "pix",
+  "senderAmount": "10000",
+  "receiverAmount": "9950",
+  "instructions": { "pix_code": "00020126...5204000053039865802BR..." },
+  "createdAt": "2026-06-28T12:00:00.000Z"
+}
+```
+
+Crear un payin es idempotente por cotización: reintentar con el mismo `payin_quote_id` devuelve el mismo
+payin, nunca un segundo. Muestra las `instructions` al cliente y luego sigue el payin por webhook
+o con `GET /v1/onramp/payins/{id}`.
+
+### Las billeteras de Stellar necesitan una trustline [#stellar-wallets-need-a-trustline]
+
+Una cuenta de Stellar debe confiar en la stablecoin antes de poder tenerla. `POST /v1/onramp/trustline` con
+la `address` de la billetera devuelve la transacción sin firmar que agrega la trustline, tal como la
+construye el socio de fiat. El cliente la firma y la envía desde su billetera; Cosmos Pay nunca firma y no almacena
+nada.
+
+### Cuentas virtuales [#virtual-accounts]
+
+Para depósitos recurrentes, abre una **cuenta virtual**: una cuenta bancaria a nombre del receptor cuyos depósitos
+se convierten a `token` y se envían a una billetera. `POST /v1/onramp/receivers/{receiverId}/virtual-accounts`
+recibe `banking_partner` (`jpmorgan`, `citi`, `hsbc` o `cfsb`), `token` y `blockchain_wallet_id`;
+`GET` en la misma ruta las lista.
+
+## Off-ramp: cotizar un payout [#off-ramp-quote-a-payout]
+
+`bank_account_id` es el `id` de una de las cuentas bancarias del receptor. `network` es la red desde donde el
+cliente envía la stablecoin: `ethereum`, `base`, `arbitrum`, `polygon`, `stellar` o `solana`
+(`sepolia`, `base_sepolia`, `arbitrum_sepolia`, `polygon_amoy`, `stellar_testnet` o `solana_devnet`
+para pruebas). Aquí `cover_fees` es obligatorio.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/offramp/quotes \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "bank_account_id": "clz9xbank00001",
+    "currency_type": "sender",
+    "cover_fees": false,
+    "request_amount": 10000,
+    "network": "base",
+    "token": "USDC"
+  }'
+```
+
+La cotización dura unos cinco minutos. `receiver_amount` y `receiver_local_amount` son el dinero local
+que recibe la cuenta bancaria, en unidades menores. En una red EVM la cotización también trae `contract`, la
+llamada `approve` que firma el cliente:
+
+```json
+{
+  "id": "qe_000000000000",
+  "expires_at": 1782692400,
+  "sender_amount": 10000,
+  "receiver_amount": 156129400,
+  "receiver_local_amount": 156129400,
+  "contract": {
+    "abi": [],
+    "address": "0x...",
+    "functionName": "approve",
+    "blindpayContractAddress": "0x...",
+    "amount": "10000",
+    "network": { "name": "base", "chainId": 8453 }
+  }
+}
+```
+
+## Off-ramp: firmar y crear el payout [#off-ramp-sign-and-create-the-payout]
+
+Cómo autoriza el cliente la transferencia depende de la red:
+
+| Enviado desde | Antes del payout | `chain` | `signed_transaction` |
+| --- | --- | --- | --- |
+| Una red EVM | El cliente envía el `approve` de la cotización desde su billetera: el contrato del token en `contract.address` aprueba al gastador `contract.blindpayContractAddress` por `contract.amount`. | `evm` | No se usa |
+| Stellar o Solana | `POST /v1/offramp/payouts/authorize` con `quote_id`, `sender_wallet_address` y `chain`; el cliente firma su `unsigned_transaction`. | `stellar` o `solana` | Obligatorio |
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/offramp/payouts \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "quote_id": "qe_000000000000",
+    "sender_wallet_address": "0x...",
+    "chain": "evm"
+  }'
+```
+
+```ts
+const payout = await client.offramp.createPayout({
+  quote_id: 'qe_000000000000',
+  sender_wallet_address: 'G...',
+  chain: 'stellar',
+  signed_transaction: signedXdr,
+});
+```
+
+Una cotización se paga como máximo una vez: reintentar con el mismo `quote_id` devuelve el mismo payout. La
+respuesta es el payout con su `status`, `token`, `network`, `rail`, `senderAmount`,
+`receiverAmount` y `senderWalletAddress`. Authorize no almacena nada, y Cosmos Pay nunca firma.
+
+### Documentos de cumplimiento [#compliance-documents]
+
+Cuando un payout necesita un documento de respaldo, como una factura, sube el archivo con
+`POST /v1/kyc/upload` y adjúntalo con `POST /v1/offramp/payouts/{id}/documents`:
+`transaction_document_type` (por ejemplo `invoice`), `transaction_document_id` (el número de factura)
+y `transaction_document_file` (el `file_url`).
+
+## Estados [#statuses]
+
+El `status` de un payin o un payout es el del socio de fiat (por ejemplo `processing`). Cuatro estados significan
+que el dinero dejó de moverse:
+
+| `status` | Significado |
+| --- | --- |
+| `completed` | Entregado: la stablecoin llegó a la billetera, o el dinero local llegó a la cuenta bancaria. |
+| `failed` | El socio de fiat no pudo completarlo. |
+| `refunded` | El dinero se devolvió al remitente. |
+| `cancelled` | Cancelado antes de completarse. |
+
+`GET /v1/onramp/payins/{id}` y `GET /v1/offramp/payouts/{id}` responden desde el registro de Cosmos Pay mientras
+se haya actualizado en los últimos 60 segundos, y se actualizan desde el socio de fiat en caso contrario; cuando el socio
+de fiat no puede responder, recibes el registro almacenado. Las listas leen solo los registros almacenados, del más reciente
+al más antiguo, paginadas con `take` (hasta 100) y `skip`.
+
+## Webhooks [#webhooks]
+
+| Evento | Cuándo |
+| --- | --- |
+| `PAYIN_CREATED`, `PAYOUT_CREATED` | El socio de fiat lo registró. |
+| `PAYIN_UPDATED`, `PAYOUT_UPDATED` | Cambió su estado o sus montos. |
+| `PAYIN_COMPLETED`, `PAYOUT_COMPLETED` | Se completó. Se envía una vez por payin o payout. |
+
+Ramifica según `data.status`. `data` trae identificadores, estado y montos: `id` (el `blindpayId` del
+registro), `external_id`, `status`, `token`, `network`, `sender_amount`, `receiver_amount`,
+`receiver_id`, el id de la cotización, `created_at` y `updated_at`, además de `payment_method` en los payins y
+`rail` y `bank_account_id` en los payouts. Nunca trae instrucciones de fondeo ni datos bancarios:
+lee el payin para obtener sus `instructions`. Registra los endpoints como se explica en [Webhooks](/sdk/server/webhooks).
+
+## Errores [#errors]
+
+| Estado y `code` | Cuándo |
+| --- | --- |
+| `400 validation_failed` | El cuerpo no pasó la validación, por ejemplo por un campo de `payer_rules` o un `signed_transaction` faltante. |
+| `400 quote_expired` | La cotización superó su `expires_at`. Cotiza de nuevo. |
+| `403 account_disabled` | La cuenta de fiat del receptor está deshabilitada. |
+| `404 not_found` | La billetera, la cuenta bancaria, el payin o el payout no es tuyo, o pertenece al otro entorno. |
+| `404 quote_not_found` | La cotización no es tuya, es de la otra rampa o del otro entorno. |
+| `429 rate_limited` | Se superó uno de los presupuestos de abajo; espera el `Retry-After`. |
+| `502 provider_error` | El socio de fiat rechazó la solicitud. |
+| `503 provider_unavailable`, `504` | No se pudo contactar al socio de fiat o no respondió a tiempo. Reintenta la misma cotización. |
+| `503 misconfigured` | El socio de fiat no está configurado para el entorno de tu clave. |
+
+## Límites [#limits]
+
+| Qué | Límite |
+| --- | --- |
+| Cotizaciones de payin, cotizaciones de payout | 30 por minuto cada una |
+| Payins | 10 por minuto |
+| Authorize y creación de payouts | 10 por minuto en conjunto |
+| Trustlines | 20 por minuto |
+| Documentos de payouts | 20 cada 10 minutos |
+| Cotizaciones, payins, payouts, authorize y documentos, con las cargas de KYC y los términos de servicio | 60 por minuto por cuenta, en conjunto |
+| Vigencia de la cotización | Unos 5 minutos |
+
+## Próximos pasos [#next-steps]
+
+<Cards>
+  <Card title="Verificar clientes (KYC)" href="/guides/kyc" description="Receptores, billeteras y cuentas bancarias que necesitan las rampas." />
+  <Card title="Referencia de la API de on-ramp" href="/api/onramp" description="Cotizaciones, payins, trustlines y cuentas virtuales." />
+  <Card title="Referencia de la API de off-ramp" href="/api/offramp" description="Cotizaciones, authorize, payouts y documentos." />
+  <Card title="Dinero local" href="/guides/local-money" description="Cobra en dinero local y compra o vende a través del mercado P2P." />
+</Cards>
