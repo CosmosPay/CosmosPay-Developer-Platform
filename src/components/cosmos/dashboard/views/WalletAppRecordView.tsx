@@ -27,7 +27,7 @@ import { AddressLink } from "@/components/cosmos/dashboard/components/AddressLin
 import { ConfirmModal } from "@/components/cosmos/ui/ConfirmModal";
 import { RowMenu } from "@/components/cosmos/dashboard/components/RowMenu";
 import {
-  AppFormModal, AppMark, AppStatePill, ChainChips, CopyRow, DeleteAppConfirm, METHOD_ICON, MethodChips, OAuthClientModal, ReviewPanel, RotateKeyModal,
+  AppFormModal, AppMark, AppStatePill, ChainChips, CopyRow, DeleteAppConfirm, METHOD_ICON, MethodChips, OAuthClientModal, ReviewPanel, RotateKeyModal, logoProofOf,
   chainsOf, copyValue, failure, jwksOf, networkOf,
 } from "@/components/cosmos/dashboard/components/WalletApps";
 import { countBy, matchesQuery } from "@/lib/dashboard-filters";
@@ -78,7 +78,13 @@ export function WalletAppRecordView({ id, orgId, env = "dev", canEdit = true, ca
     [w.tableHead.origins, (app.allowedOrigins || []).join(", ")],
     [w.returnUrls, (app.returnUrls || []).length ? app.returnUrls.join(", ") : "-"],
     [w.tableHead.created, fmtDateTime(app.createdAt)],
+    // An older server says nothing about the email: then neither does the view.
+    ...(app.logoUrl && typeof app.logoInEmail === "boolean"
+      ? [[w.logoEmail.label, app.logoInEmail ? w.logoEmail.shown : w.logoEmail.notShown]]
+      : []),
   ];
+  // What the logo's domain publishes for the email to show it (`logoInEmail`).
+  const proof = app.logoUrl && app.logoInEmail === false ? logoProofOf(app) : null;
 
   return (
     <>
@@ -127,6 +133,15 @@ export function WalletAppRecordView({ id, orgId, env = "dev", canEdit = true, ca
           </div>
         </div>
       </div>
+
+      {proof && (
+        <div className="panel wa-int">
+          <div className="modal-eyebrow">{w.logoEmail.title}</div>
+          <CopyRow t={t} label={w.logoEmail.file} value={proof.url} />
+          <CopyRow t={t} label={w.logoEmail.content} value={proof.body} />
+          <p className="field-help">{w.logoEmail.then}</p>
+        </div>
+      )}
 
       <AppOAuthClients w={w} app={app} orgId={orgId} canEdit={canEdit} onChanged={merge} />
       <AppKeys w={w} app={app} orgId={orgId} canEdit={canEdit} onChanged={merge} />
