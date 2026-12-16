@@ -18,7 +18,7 @@ producto, y una distinta por entorno si quieres mantener separados a los usuario
 | **App** | Nombre de la app | Hasta 60 caracteres. Tus usuarios lo ven en la pantalla de inicio de sesión y en el email con el código ("Your Acme sign-in code" para una app llamada Acme). |
 | | URL del logo (opcional) | Una imagen cuadrada con `https`, de al menos 128 px. Se muestra solo en el panel, nunca en los emails. |
 | **Wallet** | ¿Qué wallet reciben tus usuarios? | **Una wallet por app** (`isolated`) o **Cosmos Pay Wallet** (`shared`). No se puede cambiar una vez creada la app. Consulta [Dos tipos de billetera](/auth/overview#two-kinds-of-wallet). |
-| **Redes** | ¿En qué redes tienen wallets tus usuarios? | Al menos una entre Arc, Monad, Solana y Stellar. Las billeteras nuevas se crean solo en estas redes, y el token de identidad lista solo las billeteras en ellas. |
+| **Redes** | ¿En qué redes tienen wallets tus usuarios? | Con una billetera por app, cualquier red en la que se liquidan pagos salvo Aleo; con la Cosmos Pay Wallet, al menos una entre Arc, Monad, Solana y Stellar, las redes que tiene. Tus usuarios inician sesión solo con billeteras en estas redes, y el token de identidad lista solo las billeteras en ellas. |
 | **Inicio de sesión** | ¿Cómo inician sesión tus usuarios? | Cualquiera entre Google, GitHub, Código por email, X y Discord. |
 | **Dominios** | Dominios permitidos | Los orígenes exactos en los que se ejecutan tus páginas, por ejemplo `https://app.example.com` y `http://localhost:5173`. |
 | | URLs de retorno (opcional) | Páginas a las que el proveedor devuelve al usuario después de iniciar sesión. Déjalo vacío para usar una ventana emergente. Consulta [URLs de retorno](#return-urls-optional). |

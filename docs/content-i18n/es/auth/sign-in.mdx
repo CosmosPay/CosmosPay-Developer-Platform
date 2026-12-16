@@ -61,7 +61,7 @@ type Providers = {
   providers: string[];
   sources: { id: string; name: string }[]; // social buttons: { id: 'google', name: 'Google' }...
   email: boolean;                          // show the email code form
-  chains: ('stellar' | 'solana' | 'monad' | 'arc')[];
+  chains: string[];                        // ids de red: 'stellar', 'base', 'tron'...
 };
 
 const doors = await cosmos<Providers>('/v1/wallet/auth/providers');
@@ -222,7 +222,7 @@ account: {address}
 at: {signedAt}
 ```
 
-En Solana, Monad y Arc una línea `chain: {chain}` va justo después de la línea `app:`. En Stellar no hay
+En todas las redes salvo Stellar una línea `chain: {chain}` va justo después de la línea `app:`. En Stellar no hay
 ninguna. Las líneas se unen con `\n`, sin salto de línea al final. `signedAt` es un instante ISO 8601 UTC
 con una precisión máxima de milisegundos (`new Date().toISOString()`), dentro de los 10 minutos del reloj del
 servidor.
@@ -271,11 +271,24 @@ const done = await finish(ready, keypair);
 
 ### Firmar en cada red [#signing-on-each-network]
 
+La Cosmos Pay Wallet y los usuarios de una app `shared` tienen billeteras en Arc, Monad, Solana y Stellar. En una app con una billetera por app (`isolated`), una billetera puede estar en cualquier red que la app liste: todas las redes en las que se liquidan pagos salvo Aleo. Cada una firma el mensaje como lo firman sus propias billeteras:
+
 | `chain` | Dirección | Firma sobre los bytes UTF-8 del mensaje |
 | :--- | :--- | :--- |
 | `stellar` (u omitido) | `G…` | Ed25519, base64 |
-| `solana` | clave pública en base58 | Ed25519 (`signMessage`), base64 o base58 |
-| `monad`, `arc` | `0x…` en formato checksum EIP-55 | EIP-191 `personal_sign`, hex con `0x` |
+| `solana`, `fogo` | clave pública en base58 | Ed25519 (`signMessage`), base64 o base58 |
+| `monad`, `arc` y las demás redes EVM (`eth`, `base`, `arb`, `op`, `bsc`, `pol`, `avax`, `gnosis`, `bera`, `scroll`, `xlayer`, `abs`, `plasma`, `hood`, `hypercore`) | `0x…` en formato checksum EIP-55 | EIP-191 `personal_sign`, hex con `0x` |
+| `btc`, `ltc`, `doge`, `bch`, `dash`, `zec` | legacy, P2SH-SegWit o SegWit nativa (nunca Taproot); Bitcoin Cash como `bitcoincash:…`, Zcash transparente | mensaje firmado BIP-137 con el prefijo de mensaje de la moneda, base64 |
+| `tron` | `T…` | TIP-191 (`signMessageV2`), hex con `0x` |
+| `sui` | `0x…` | mensaje personal (`signPersonalMessage`), su firma serializada en base64; claves Ed25519, Secp256k1 o Secp256r1 |
+| `near` | cuenta implícita (la clave, 64 hex) | Ed25519, base64, base58 o hex |
+| `xrp` | `r…` | `<public key hex>:<signature hex>`: una clave Ed25519 (`ED…`) firma los bytes, una secp256k1 firma la mitad de su SHA-512 (DER) |
+| `aptos`, `movement` | `0x…` de una cuenta de una sola clave | `<public key hex>:<signature hex>`, Ed25519 |
+| `cardano` | `addr1…` cuya parte de pago es la clave | `<public key hex>:<signature hex>`, Ed25519 |
+| `ton` | la billetera v5r1 o v4r2 de la clave, con el wallet id por defecto | `<public key hex>:<signature hex>`, Ed25519 |
+| `starknet` | `0x…`: la cuenta de la clave en la clase de cuenta estándar o la de Argent, desplegada o no | `<Stark key hex>:<r and s hex>` (64 bytes), ECDSA en la curva Stark sobre el keccak de Starknet de los bytes |
+
+Donde la dirección es un hash de la clave (XRP Ledger, Aptos, Movement, Cardano, TON y Starknet), la firma lleva la clave, y la dirección debe ser la que esa clave produce. Una firma tiene como máximo 256 caracteres.
 
 ```ts
 // Monad or Arc, with viem

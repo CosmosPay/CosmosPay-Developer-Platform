@@ -13,6 +13,10 @@ export const ApiStatus = {
   PLAN_LIMIT: 'plan_limit',
   /* A feature this deployment has not been configured for (503). */
   NOT_CONFIGURED: 'not_configured',
+  /* A service this route depends on (the gateway, the Payments API, the mailer) failed or refused (502). */
+  BAD_GATEWAY: 'bad_gateway',
+  /* A service this route depends on cannot be reached right now (503). */
+  UNAVAILABLE: 'unavailable',
 } as const;
 
 export type ApiStatus = (typeof ApiStatus)[keyof typeof ApiStatus];
