@@ -5,7 +5,8 @@
    Several routes are synced, not one. The main one carries key-auth and serves the whole
    API; the wallet route narrows it to `/v1/wallet/*` with CORS for any origin (wallet apps
    call it from their developers' own sites); the others are keyless, each for callers that hold no API key of ours: the OAuth
-   callback a browser lands on (the wallet sign-in's), the public payment-link read (hosted
+   callback a browser lands on (the wallet sign-in's), the shared public key's read (any site's
+   sign-in page, CORS for any origin), the public payment-link read (hosted
    and embedded checkouts, CORS for any origin), the P2P marketplace's order webhook and the
    bank-transfer provider's webhook (server to server, each signed by its sender), the SEP-1/10/30
    standards any Stellar wallet calls, and -- when configured -- the same standards on each
@@ -22,6 +23,7 @@ import {
   callbackRouteUris,
   createCallbackRoute,
   createPaymentLinksRoute,
+  createPublicKeyRoute,
   createZkCheckoutRoute,
   createP2pWebhookRoute,
   createRecoveryRoute,
@@ -31,6 +33,8 @@ import {
   legacyCallbackRouteId,
   paymentLinksRouteId,
   paymentLinksRouteUris,
+  publicKeyRouteId,
+  publicKeyRouteUris,
   zkCheckoutRouteId,
   zkCheckoutRouteUris,
   p2pWebhookRouteId,
@@ -176,13 +180,23 @@ export async function syncCosmosRoute() {
     "the bank-transfer provider cannot report deposits or conversions, so charges paid by bank transfer are never marked processing or paid",
   );
 
+  /* Before the callback route, for the same reason as the payment-link route: an earlier
+     release served this read there, and this route outranks that one. */
+  const publicKey = await attempt(() => createPublicKeyRoute(APISSIX_ROUTE_ID, COSMOS_API_ENTRY, COSMOS_API_URL));
+  logKeyless(
+    publicKeyRouteId(APISSIX_ROUTE_ID),
+    `${describeUris(() => publicKeyRouteUris(COSMOS_API_ENTRY))} (CORS: any origin)`,
+    publicKey,
+    "wallets and wallet apps' sign-in pages cannot read the shared public key",
+  );
+
   const callbackId = callbackRouteId(APISSIX_ROUTE_ID);
   const callback = await attempt(() => createCallbackRoute(APISSIX_ROUTE_ID, COSMOS_API_ENTRY, COSMOS_API_URL));
   logKeyless(
     callbackId,
     describeUris(() => callbackRouteUris(COSMOS_API_ENTRY)),
     callback,
-    "the wallet sign-in will not complete, wallets cannot read the shared public key and wallet apps' backends cannot fetch the key set",
+    "the wallet sign-in will not complete and wallet apps' backends cannot fetch the key set",
   );
 
   /* Retire the Pollar-only route this one replaced, where it lingers: it is keyless and

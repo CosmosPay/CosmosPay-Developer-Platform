@@ -3,7 +3,8 @@
 
    Two failures this guards, both silent in production:
    - two routes listing the same URI, which leaves the answer to their priorities (the
-     payment-link read used to ride the callback route, with the wallet's CORS list);
+     payment-link read and the public-key read used to ride the callback route, with the
+     wallet's CORS list, which refused every developer's own site);
    - a cors plugin APISIX rejects (`*` with credentials) or one that admits credentials for
      every origin. */
 import { strict as assert } from 'node:assert';
@@ -23,6 +24,10 @@ import {
   PAYMENT_LINKS_CORS,
   PAYMENT_LINKS_METHODS,
   paymentLinksRouteUris,
+  PUBLIC_KEY_CORS,
+  PUBLIC_KEY_METHODS,
+  PUBLIC_KEY_PATH,
+  publicKeyRouteUris,
   ZK_CHECKOUT_CORS,
   ZK_CHECKOUT_METHODS,
   zkCheckoutRouteUris,
@@ -37,13 +42,48 @@ test('the entry prefix drops quotes, the wildcard and trailing slashes', () => {
   assert.equal(entryPrefix(' /cosmos-api/ '), '/cosmos-api');
 });
 
-test("the callback route serves the sign-in callback, the public key and every wallet app's key set, not payment links", () => {
+test("the callback route serves the sign-in callback and every wallet app's key set, not payment links nor the public key", () => {
   assert.deepEqual(callbackRouteUris('/cosmos-api/*'), [
     '/cosmos-api/v1/wallet/auth/oauth/callback/*',
-    '/cosmos-api/v1/public-key',
     '/cosmos-api/v1/wallet-apps/jwks/*',
   ]);
   assert.ok(!callbackRouteUris('/cosmos-api/*').some((uri) => uri.includes('/payment-links')));
+  assert.ok(!callbackRouteUris('/cosmos-api/*').some((uri) => uri.includes('/public-key')));
+});
+
+test('the public-key read has its own route: one exact URI, GET and the preflight, apart from every other route', () => {
+  assert.equal(PUBLIC_KEY_PATH, '/v1/public-key');
+  assert.deepEqual(publicKeyRouteUris('/cosmos-api/*'), ['/cosmos-api/v1/public-key']);
+  assert.deepEqual(publicKeyRouteUris('"/cosmos-api/"'), ['/cosmos-api/v1/public-key']);
+  assert.deepEqual(PUBLIC_KEY_METHODS, ['GET', 'OPTIONS']);
+  const others = new Set([
+    ...callbackRouteUris('/cosmos-api/*'),
+    ...paymentLinksRouteUris('/cosmos-api/*'),
+    ...zkCheckoutRouteUris('/cosmos-api/*'),
+    ...p2pWebhookRouteUris('/cosmos-api/*'),
+    ...transferWebhookRouteUris('/cosmos-api/*'),
+    ...walletRouteUris('/cosmos-api/*'),
+  ]);
+  for (const uri of publicKeyRouteUris('/cosmos-api/*')) {
+    // Exact, never a prefix: nothing under it may lose its authentication.
+    assert.ok(!uri.includes('*'), uri);
+    assert.ok(!others.has(uri), uri);
+    for (const other of others) if (other.endsWith('/*')) assert.ok(!uri.startsWith(other.slice(0, -1)), `${uri} under ${other}`);
+  }
+});
+
+test("the public-key read's CORS admits any origin, without credentials, in a shape APISIX accepts", () => {
+  // Wallet apps' sign-in pages read it from their developers' own sites.
+  assert.equal(PUBLIC_KEY_CORS.allow_origins, '*');
+  assert.match(PUBLIC_KEY_CORS.allow_origins, APISIX_ORIGINS_PATTERN);
+  // APISIX refuses `*` with credentials, and credentials for every origin must never be on.
+  assert.equal(PUBLIC_KEY_CORS.allow_credential, false);
+  assert.ok(!('allow_origins_by_regex' in PUBLIC_KEY_CORS));
+  assert.equal(PUBLIC_KEY_CORS.allow_methods, 'GET,OPTIONS');
+  // Never an API key header: the read is keyless.
+  const allowed = PUBLIC_KEY_CORS.allow_headers.split(',').map((h) => h.toLowerCase());
+  for (const header of ['authorization', 'apikey', 'x-wallet-session']) assert.ok(!allowed.includes(header), header);
+  assert.match(PUBLIC_KEY_CORS.expose_headers, /(^|,)Retry-After(,|$)/);
 });
 
 test('the payment-link read has its own route, and no URI is listed by two routes', () => {

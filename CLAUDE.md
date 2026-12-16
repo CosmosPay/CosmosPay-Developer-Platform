@@ -2323,8 +2323,12 @@ What this app still does for them:
 - **The keyless APISIX routes** (`src/utils/apisix.ts`, synced at boot by
   `src/lib/apisix-route.ts`, upstreams re-pointed by `npm run sync:route`):
   - `<route>-oauth-callbacks`: the wallet sign-in's OAuth callback
-    (`/v1/wallet/auth/oauth/callback/*`) plus the shared public key (`/v1/public-key`), with
-    CORS from `COSMOS_API_CORS_ORIGINS`.
+    (`/v1/wallet/auth/oauth/callback/*`) plus the wallet apps' key sets
+    (`/v1/wallet-apps/jwks/*`), with CORS from `COSMOS_API_CORS_ORIGINS`.
+  - `<route>-public-key`: exactly `GET /v1/public-key` (and its preflight), CORS `*` without
+    credentials (`PUBLIC_KEY_CORS`). Wallet apps' sign-in pages read it from their developers' own
+    sites, as `docs/content/docs/auth/sign-in.mdx` says; on the callback route's list every
+    developer's page failed at its first call. Priority 15, synced before the callback route.
   - `<route>-payment-links`: the public payment-link read (`/v1/payment-links/*`, GET/OPTIONS),
     made from payers' browsers by the hosted and the embedded checkout, so its CORS is `*`
     without credentials. No other keyless route lists that URI. Its preflight allows
