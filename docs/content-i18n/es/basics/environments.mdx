@@ -1,0 +1,215 @@
+---
+title: Entornos y redes
+description: Cómo tu clave de API elige las redes de prueba o la mainnet, qué alcanza cada entorno y qué rutas aceptan la clave pública compartida o ninguna clave.
+---
+
+Cosmos Pay tiene dos entornos: **prueba** y **producción**. Nunca envías una red ni un
+entorno en una solicitud. Lo decide la clave de API que envías: una clave de prueba ejecuta cada solicitud en redes
+de prueba con activos de prueba, y una clave de producción lo hace en mainnet con fondos reales.
+
+Cada solicitud va a la misma URL base, sea cual sea la clave:
+
+```http
+https://api.cosmospay.lat/cosmos-api
+```
+
+Las rutas ya incluyen la versión, por ejemplo `/v1/payment-intents`. La misma solicitud con una clave de prueba
+y con una clave de producción hace lo mismo en un nivel distinto de la misma red.
+
+## Claves de prueba y de producción [#test-and-production-keys]
+
+| | Prueba | Producción |
+| :--- | :--- | :--- |
+| Prefijo de la clave | `dv_` | `prod_` |
+| Interruptor del panel | **Sandbox** | **Producción** |
+| Redes | La red de prueba de cada red | Mainnet |
+| Dinero | Activos de prueba, sin valor real | Fondos reales |
+| `network` en los registros | `testnet` | `public` |
+
+Creas las claves en el panel en [dev.cosmospay.lat](https://dev.cosmospay.lat). Una clave se crea
+para el entorno que muestra el interruptor del panel, así que cambia a **Sandbox** para una clave `dv_` y a
+**Producción** para una clave `prod_`. Consulta [Obtén tu clave de API](/api-keys).
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/payment-intents \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+Con una clave `dv_` esto lista tus intenciones de pago en las redes de prueba; con una clave `prod_`, las de
+mainnet. Las listas y los saldos solo responden registros del nivel de la clave: las intenciones de pago, los swaps,
+las operaciones de liquidez, los pagos privados y `GET /v1/balances` funcionan así.
+
+<Callout title="Compartido entre entornos">
+Los productos, los clientes y los endpoints de webhook no están ligados a un entorno. Tus claves de prueba y de producción
+leen y escriben los mismos, y un endpoint de webhook recibe eventos de ambos. Comprueba el campo
+`network` del registro en cada evento (`testnet` o `public`) antes de actuar.
+</Callout>
+
+## Qué alcanza cada entorno [#what-each-environment-reaches]
+
+| Qué haces | Clave de prueba (`dv_`) | Clave de producción (`prod_`) |
+| :--- | :--- | :--- |
+| Enlaces de pago pagados mediante una dirección de depósito (todas las redes excepto las cuatro de abajo) | Las redes de prueba que liquida el sandbox, en su stablecoin de prueba | Mainnet |
+| Enlaces de pago pagados desde la billetera del pagador en Stellar, Solana, Monad y Arc | Stellar testnet, Solana devnet, Monad testnet y Arc Testnet | Mainnet |
+| Swaps en el DEX de Stellar | Stellar testnet | Mainnet |
+| Swaps en Solana y Monad | No disponible | Mainnet |
+| Swaps entre redes | Solo cotizaciones, a precios de mainnet. Abrir uno responde `400 network_unsupported` | Mainnet |
+| Puente USDT0 (`/v1/usdt0`) y puente USDC (`/v1/cctp`) | No disponible: sus rutas responden `available: false` | Mainnet |
+| Pools de liquidez, vaults de rendimiento, pagos privados y pagos protegidos (todo en Stellar) | Stellar testnet | Mainnet |
+| On-ramp y off-ramp de dinero fiat a través del socio fiat | La instancia de desarrollo del socio, sin dinero real | Producción |
+
+En cualquiera de los dos niveles, Arc está disponible solo donde el despliegue emite direcciones de depósito de Arc. El
+catálogo de redes de abajo siempre te dice qué puede hacer tu clave.
+
+## El catálogo de redes [#the-networks-catalog]
+
+Antes de ofrecer una red en un formulario, consulta el catálogo. Lista cada red en la que puede liquidarse un enlace de pago,
+para **tu** clave: si puedes crear un enlace allí y, si no, por qué.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/payment-intents/networks \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```json
+{
+  "data": [
+    {
+      "id": "base",
+      "name": "Base",
+      "network": "testnet",
+      "settlesThroughDeposits": true,
+      "available": true,
+      "reason": null,
+      "asset": {
+        "symbol": "USDC",
+        "contract": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        "decimals": 6
+      }
+    },
+    {
+      "id": "scroll",
+      "name": "Scroll",
+      "network": "testnet",
+      "settlesThroughDeposits": true,
+      "available": false,
+      "reason": "Scroll's test network was shut down, so the sandbox has no network to settle a Scroll link on.",
+      "asset": null
+    }
+  ]
+}
+```
+
+| Campo | Significado |
+| :--- | :--- |
+| `id` | El valor que pasas como `chain` al crear un enlace de pago |
+| `network` | El nivel que alcanza tu clave: `public` (mainnet) o `testnet` |
+| `settlesThroughDeposits` | `true` cuando el pagador paga a una dirección de depósito creada para cada pago |
+| `available` | Si tu clave puede crear un enlace en esta red |
+| `reason` | Por qué no, cuando `available` es `false`; en otro caso `null` |
+| `asset` | En las redes de prueba, la única stablecoin en la que se paga un enlace con dirección de depósito; `null` donde se admite cualquier activo |
+
+La ruta necesita `payments:read`. La clave pública compartida también puede llamarla.
+
+## Enlaces de pago en redes de prueba [#payment-links-on-test-networks]
+
+En mainnet, un enlace en una red de depósito se paga a través de la ruta entre redes. Esa ruta no tiene red
+de prueba, así que con una clave `dv_` Cosmos Pay liquida esos enlaces por sí mismo, en un sandbox:
+
+- El pagador envía la **stablecoin de prueba** de la red a una dirección de depósito creada para el pago. El
+  `asset` del catálogo la nombra. Los pagadores pueden pagar desde cualquier red de prueba que liquide el sandbox, en la
+  stablecoin de prueba de esa red.
+- El monto se mueve uno a uno y el sandbox **no cobra comisión**.
+- Una dirección de depósito acepta un depósito durante **30 minutos**, como en mainnet.
+- El enlace pasa por los mismos estados y envía los mismos webhooks que en mainnet.
+- Un enlace con `merchantFee` no se liquida en el sandbox. Créalo sin `merchantFee` con una clave de
+  prueba, o usa una clave de producción.
+
+Estas son las redes de prueba que el sandbox está construido para liquidar. Una red está abierta solo cuando el catálogo
+responde `available: true` para ella en tu despliegue.
+
+| Red (`id`) | Red de prueba | Stablecoin de prueba |
+| :--- | :--- | :--- |
+| `eth` | Sepolia | USDC |
+| `base` | Base Sepolia | USDC |
+| `arb` | Arbitrum Sepolia | USDC |
+| `op` | OP Sepolia | USDC |
+| `pol` | Polygon Amoy | USDC |
+| `avax` | Avalanche Fuji | USDC |
+| `xlayer` | X Layer Testnet | USDC |
+| `plasma` | Plasma Testnet | USDC |
+| `xrp` | XRP Ledger Testnet | USDC |
+| `near` | NEAR Testnet | USDC |
+| `sui` | Sui Testnet | USDC |
+| `aptos` | Aptos Testnet | USDC |
+| `bsc` | BNB Smart Chain Testnet | cUSD, la stablecoin de prueba de Cosmos Pay |
+| `gnosis` | Gnosis Chiado | cUSD |
+| `bera` | Berachain Bepolia | cUSD |
+| `hood` | Robinhood Chain Testnet | cUSD |
+
+Todas las demás redes de depósito están abiertas solo en mainnet, y el catálogo da el motivo con las claves de prueba.
+Los enlaces de Stellar, Solana, Monad y Arc se pagan de forma nativa en sus propias redes de prueba.
+
+## La clave pública compartida [#the-shared-public-key]
+
+Algunos llamadores no tienen cuenta ni clave propia, por ejemplo una billetera recién instalada o un
+widget de swap público. Para ellos, Cosmos Pay publica una **clave pública compartida** por
+entorno. Obtenerla no requiere clave:
+
+```bash
+curl "https://api.cosmospay.lat/cosmos-api/v1/public-key?env=prod"
+```
+
+```json
+{
+  "env": "prod",
+  "apiKey": "prod_..."
+}
+```
+
+`env=dev` (el valor por defecto) devuelve la clave de prueba y `env=prod` la de producción. La respuesta se guarda en caché
+durante 5 minutos. Con el SDK: `await client.publicKey.fetch('prod')`.
+
+La clave pública no es un secreto, y es **una cuenta compartida por todos los llamadores anónimos**. Eso
+determina lo que puede hacer:
+
+- Alcanza solo las rutas marcadas con `x-cosmos-public-key` en la referencia de la API, por ejemplo cotizaciones,
+  crear un swap y leerlo, crear un enlace de pago, el catálogo de redes, activos,
+  pools de liquidez, comprar y vender cripto con dinero local en el marketplace P2P, los puentes USDT0 y
+  USDC y el inicio de sesión con billetera. Cualquier otra ruta responde `403 insufficient_scope`.
+- Nunca alcanza webhooks, productos, clientes, KYC, sesiones de checkout ni las listas de intenciones de pago
+  y swaps.
+- Todo lo que se identifica por cuenta (un memo, un `Idempotency-Key`) se comparte con cualquier otro titular.
+- Un registro que crea (un swap, un swap entre redes, una transferencia USDT0, una orden P2P) vuelve con un
+  `publicToken` que solo tiene su creador. Envíalo como `X-Record-Token` para leer o enviar ese registro:
+  sin él, o con uno incorrecto, la API responde `404`, igual que para un registro que no existe.
+- Los swaps hechos con ella pagan la comisión de swap pública, no la tarifa de tu plan.
+
+En tu propia integración, usa tu propia clave secreta en tu servidor.
+
+## Rutas que no requieren clave [#routes-that-take-no-key]
+
+Algunas rutas se llaman desde el navegador de un pagador o por una sonda, así que no requieren ninguna clave de API. La
+referencia de la API las marca con `x-cosmos-public` e indica cómo se llama cada una.
+
+| Ruta | Quién la usa |
+| :--- | :--- |
+| `GET /v1/health/liveness`, `GET /v1/health/readiness` | Sondas de disponibilidad |
+| `GET /v1/public-key` | Clientes que obtienen la clave pública compartida |
+| `/v1/payment-links/{id}` y sus subrutas | El checkout alojado y el [embed](/embed), desde el navegador del pagador |
+| `/v1/payment-links/fiat/{id}` y sus subrutas | La página del pagador de un cobro en dinero local |
+| `GET /v1/payment-links/checkout-sessions/{id}` | La página a la que una [sesión de checkout](/guides/checkout-sessions) envía al comprador |
+| `/v1/zk-checkout/...` | El checkout de un [pago privado](/guides/private-payments) |
+| `GET /v1/wallet-apps/jwks/{id}` | Servidores que verifican los tokens de identidad de una app |
+
+Estas rutas están limitadas por dirección de cliente y devuelven solo lo que un pagador necesita para pagar. Nunca las llames
+en lugar de las lecturas autenticadas en tu servidor.
+
+## Próximos pasos [#next-steps]
+
+<Cards>
+  <Card title="Obtén tu clave de API" href="/api-keys" description="Crea una clave de prueba y luego una de producción con los alcances que necesitas." />
+  <Card title="Solicitudes, errores y límites" href="/basics/requests" description="Encabezados, el sobre de error, límites de tasa e idempotencia." />
+  <Card title="Aceptar un pago" href="/guides/payment-links" description="Crea un enlace de pago en cualquier red con la que trabaja Cosmos Pay." />
+  <Card title="Lista de verificación para producción" href="/basics/go-live" description="Qué comprobar antes de cambiar a una clave de producción." />
+</Cards>

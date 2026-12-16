@@ -1,9 +1,9 @@
 ---
 title: "CrossChainSwap"
-description: "A swap between two chains, settled by NEAR Intents — client.crossChainSwaps. Pay exactly amountIn of the origin asset to depositAddress…"
+description: "A swap between two networks, settled through a deposit address made for the swap, client.crossChainSwaps."
 ---
 
-A swap between two chains, settled by NEAR Intents — `client.crossChainSwaps`. Pay exactly &#123;@link amountIn&#125; of the origin asset to &#123;@link depositAddress&#125; (with &#123;@link depositMemo&#125; on Stellar, as a MEMO_TEXT) — &#123;@link depositUri&#125; is that payment as a wallet link. NEAR Intents pays &#123;@link recipient&#125; on the destination chain, or refunds &#123;@link refundTo&#125;. The server follows it; poll with `await swap.fetch()` or subscribe to the `CROSS_CHAIN_SWAP_*` webhooks.
+A swap between two networks, settled through a deposit address made for the swap, `client.crossChainSwaps`. Pay exactly &#123;@link amountIn&#125; of the origin asset to &#123;@link depositAddress&#125; (with &#123;@link depositMemo&#125; on Stellar, as a MEMO_TEXT); &#123;@link depositUri&#125; is that payment as a wallet link. The swap pays &#123;@link recipient&#125; on the destination chain, or refunds &#123;@link refundTo&#125;. The server follows it; poll with `await swap.fetch()` or subscribe to the `CROSS_CHAIN_SWAP_*` webhooks.
 
 ## Constructor
 
@@ -28,7 +28,7 @@ status: CrossChainSwapStatus
 
 ### providerStatus
 
-NEAR Intents' own status word.
+The route's own status word.
 
 ```ts
 providerStatus: string
@@ -43,7 +43,7 @@ network: string
 ### originChain
 
 ```ts
-originChain: SwapChain
+originChain: CrossChainNetwork
 ```
 
 ### originAsset
@@ -61,7 +61,7 @@ originContract: string | null
 ### destinationChain
 
 ```ts
-destinationChain: SwapChain
+destinationChain: CrossChainNetwork
 ```
 
 ### destinationAsset
@@ -194,7 +194,7 @@ correlationId: string
 
 ### quoteSignature
 
-Keep it: NEAR Intents' signature over the quote settles a dispute.
+Keep it: the route's signature over the quote settles a dispute.
 
 ```ts
 quoteSignature: string
@@ -258,7 +258,7 @@ fetch(): Promise<this>
 
 ### reportDeposit()
 
-Report the transaction that paid the deposit address so NEAR Intents starts without waiting for its indexer. Updates this instance in place.
+Report the transaction that paid the deposit address so the swap starts without waiting for its indexer. Updates this instance in place.
 
 ```ts
 reportDeposit(txHash: string): Promise<this>

@@ -1,0 +1,260 @@
+---
+title: Verificar clientes (KYC)
+description: Cadastre as pessoas e empresas por trás do seu on-ramp e off-ramp de moeda fiduciária, conduza-as pela análise e pelos termos e depois adicione as carteiras e contas bancárias delas.
+metaDescription: "Cadastre as pessoas e empresas do seu on-ramp e off-ramp de moeda fiduciária, conduza-as pela análise e pelos termos e adicione carteiras e contas."
+---
+
+Antes de um cliente poder comprar stablecoins com uma transferência bancária ou vendê-las para uma conta bancária, ele
+precisa ser verificado. No Cosmos Pay, esse cliente é um **recebedor** (receiver): uma pessoa (`individual`, KYC) ou uma
+empresa (`business`, KYB). Um payin do on-ramp entrega em uma das **carteiras** do recebedor, e um
+payout do off-ramp é liquidado em uma das suas **contas bancárias**.
+
+A verificação roda no parceiro de moeda fiduciária. O Cosmos Pay guarda primeiro o cadastro, o submete a análise,
+coleta o aceite do cliente aos termos de serviço do parceiro de moeda fiduciária e só então cria
+o recebedor no parceiro. Use este guia antes de seguir [On-ramp e off-ramp](/guides/fiat-ramps).
+
+## Antes de começar [#before-you-start]
+
+- **Escopos.** As leituras exigem `kyc:read`; toda escrita exige `kyc:write`.
+- **Ambiente.** Uma chave `dv_` funciona na instância de desenvolvimento do parceiro de moeda fiduciária e uma chave `prod_`
+  na produção. Recebedores, carteiras e contas bancárias de um não são encontrados no outro.
+- **Lista de redirecionamentos permitidos.** A página de termos de serviço envia o cliente de volta para uma `redirect_url`
+  que você escolhe. Ela deve ser uma URL `https` sem credenciais, sem fragmento (`#...`) e sem barra invertida,
+  espaço em branco ou caractere de controle, em um host permitido para a sua conta (o host exato ou um
+  subdomínio dele). Sem nenhum host permitido, toda requisição que traga uma `redirect_url` responde
+  `400 validation_failed`. Entre em contato com o Cosmos Pay para adicionar seus hosts.
+
+## O ciclo de vida da verificação [#the-verification-lifecycle]
+
+O `kycStatus` de um recebedor indica em que ponto ele está. Os três primeiros status pertencem ao Cosmos Pay;
+depois que o recebedor é habilitado, `kycStatus` espelha o status do parceiro de moeda fiduciária.
+
+| `kycStatus` | Significado | O que o move |
+| --- | --- | --- |
+| `inactive` | Um cadastro ainda sem dados de KYC. | Adicionar dados de KYC com `PATCH` o move para `pending_review`. |
+| `pending_review` | Dados de KYC enviados, aguardando análise. | A aprovação o move para `pending_user`. |
+| `pending_user` | Aprovado; o cliente precisa aceitar os termos do parceiro de moeda fiduciária. | Habilitar com um `tos_id` o cria no parceiro de moeda fiduciária. Editar os dados o devolve a `pending_review`. |
+| `verifying` | Criado no parceiro de moeda fiduciária, que o está verificando. | O parceiro de moeda fiduciária. |
+| `approved` | Verificado pelo parceiro de moeda fiduciária. | Final. |
+| `rejected` | Recusado pelo parceiro de moeda fiduciária. | Final. |
+
+## Passo 1: Colete os termos de serviço [#step-1-collect-the-terms-of-service]
+
+O parceiro de moeda fiduciária não cria um recebedor sem o aceite do cliente aos seus termos. Peça
+a página hospedada, envie o cliente até ela e guarde o `tos_id` que ela retorna.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/terms-of-service \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "redirect_url": "https://yourapp.com/kyc/return" }'
+```
+
+A resposta é `{ "url": "..." }`, a página hospedada. Depois de aceitar, o cliente chega em
+`https://yourapp.com/kyc/return?tos_id=to_...`: guarde esse `tos_id` para o passo 5. `idempotency_key`
+é opcional. Para que um recebedor habilitado aceite termos atualizados, adicione `receiver_id` (o seu `blindpayId`).
+
+## Passo 2: Envie os documentos [#step-2-upload-the-documents]
+
+Envie primeiro cada documento de identidade e guarde o `file_url` que ele retorna. Os campos `*_file`
+do recebedor recebem essas URLs, nunca os bytes do arquivo.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/upload \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -F "file=@passport.jpg;type=image/jpeg" \
+  -F "bucket=onboarding"
+```
+
+A resposta é `{ "file_url": "..." }`. O formulário recebe um `file` (JPEG, PNG, WebP, HEIC/HEIF ou PDF,
+até 10 MB, com os bytes verificados em relação ao tipo declarado) e um `bucket` opcional: `onboarding`
+(o padrão), `avatar` ou `limit_increase`. O parceiro de moeda fiduciária guarda o arquivo; o Cosmos Pay não guarda nada.
+
+## Passo 3: Crie o recebedor [#step-3-create-the-receiver]
+
+`type`, `kyc_type` (`light`, `standard` ou `enhanced`), `email` e `country` são obrigatórios. Adicione os
+campos de KYC que o nível de verificação exige: a [referência da API](/api/kyc) lista todos os campos.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/receivers \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "individual",
+    "kyc_type": "standard",
+    "email": "jane@acme.com",
+    "country": "US",
+    "first_name": "Jane",
+    "last_name": "Doe",
+    "date_of_birth": "1985-04-12T00:00:00.000Z",
+    "tax_id": "123-45-6789",
+    "id_doc_country": "US",
+    "id_doc_type": "PASSPORT",
+    "id_doc_front_file": "https://files.partner.example/uploads/onboarding/doc_example.pdf",
+    "external_id": "cust_001"
+  }'
+```
+
+```ts
+// Same body as above
+const receiver = await client.kyc.createReceiver({ type: 'individual', kyc_type: 'standard', ...kycFields });
+```
+
+- `country` e `id_doc_country` são códigos ISO 3166-1 alpha-2 em maiúsculas.
+- `date_of_birth` e `formation_date` são data e hora ISO 8601 com deslocamento: um valor apenas com a data é recusado.
+- Uma empresa envia `legal_name`, os campos da empresa, os documentos e os seus `owners`.
+- Um corpo com dados de KYC (`tax_id`, `date_of_birth`, `id_doc_front_file`, `selfie_file`, `legal_name`,
+  `formation_date` ou `owners`) começa em `pending_review`; um cadastro simples começa em `inactive`.
+
+Nada chega ao parceiro de moeda fiduciária ainda. A resposta é o recebedor (`id`, `blindpayId`, `type`,
+`kycType`, `kycStatus`, `email`, `name`, `country`, `externalId`, `disabled`, `dossierVersion`,
+`reviewedVersion`, `createdAt`, `updatedAt`) e nunca devolve os dados de KYC. Use `id` em todas as
+rotas do recebedor; `blindpayId` é um marcador `local_` até o recebedor ser habilitado.
+
+**Edição.** Antes de ser habilitado, `PATCH /v1/kyc/receivers/{id}` mescla as suas alterações e incrementa
+`dossierVersion`. Editar um recebedor `pending_user`, ou adicionar dados de KYC a um `inactive`, o move
+para `pending_review`. Depois que o recebedor existe no parceiro de moeda fiduciária, a sua chave de API pode alterar somente
+`external_id` e `image_url`: qualquer outro campo resulta em `403 kyc_review_required`, porque essa edição
+reescreveria a identidade no parceiro de moeda fiduciária sem análise. `tos_id` é sempre ignorado em uma edição.
+
+## Passo 4: Análise e aprovação [#step-4-review-and-approval]
+
+Uma segunda parte analisa cada recebedor antes de ele chegar ao parceiro de moeda fiduciária. Uma chave pode enviar dados de KYC
+ou aprová-los, não os dois: `POST /v1/kyc/receivers/{id}/approve` com uma chave de API do seu dashboard
+responde `403 kyc_review_required`. Um proprietário ou administrador da sua organização aprova o recebedor
+na plataforma para desenvolvedores. A aprovação fica vinculada ao `dossierVersion` analisado (dados alterados desde então
+resultam em `409 kyc_state_invalid`). Ela move o recebedor para `pending_user`, registra `reviewedVersion` e
+a plataforma para desenvolvedores envia ao cliente, por e-mail, o link dos termos do parceiro de moeda fiduciária.
+
+## Passo 5: Habilite o recebedor [#step-5-enable-the-receiver]
+
+Envie o `tos_id` aceito para criar o recebedor no parceiro de moeda fiduciária:
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/receivers/clz9xreceiver01/enable \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "tos_id": "to_a1b2c3d4e5f6g7h" }'
+```
+
+```ts
+await client.kyc.enableReceiver('clz9xreceiver01', { tos_id: 'to_a1b2c3d4e5f6g7h' });
+```
+
+O Cosmos Pay envia o cadastro analisado com o `tos_id`, `blindpayId` passa a ser o id do parceiro
+de moeda fiduciária (`re_...`) e `kycStatus` passa a ser o status do parceiro de moeda fiduciária. Somente um recebedor `pending_user`
+cujo `dossierVersion` seja igual ao seu `reviewedVersion` pode ser habilitado; qualquer outro caso, ou uma
+segunda habilitação em execução ao mesmo tempo, resulta em `409 kyc_state_invalid`. Habilitar um recebedor que já
+existe no parceiro de moeda fiduciária o atualiza e o retorna.
+
+Para um novo link de termos com a sua própria `redirect_url`, chame `POST /v1/kyc/receivers/{id}/tos` em um
+recebedor `pending_user` com `redirect_url` e `channel`; ele responde `{ url, email, channel }` e
+não envia nenhum e-mail. Com `channel: "code"` (o padrão) você mostra o link; com `"email"` o envio é
+registrado, uma vez a cada 24 horas por recebedor (`400 validation_failed` dentro dessa janela), e você envia o e-mail.
+
+## Acompanhe o status [#follow-the-status]
+
+`GET /v1/kyc/receivers/{id}` lê um recebedor habilitado primeiro no parceiro de moeda fiduciária, então `kycStatus`
+está atualizado; quando o parceiro de moeda fiduciária não pode ser alcançado, você recebe o registro armazenado. `GET /v1/kyc/receivers`
+lê apenas os registros do Cosmos Pay, do mais recente ao mais antigo (`take` até 100, `skip`).
+
+O webhook `RECEIVER_UPDATED` é disparado quando o parceiro de moeda fiduciária informa uma mudança. Ele traz somente identidade e
+estado, nunca dados pessoais: `data` contém `id` (o `blindpayId` do recebedor), `external_id`,
+`type`, `kyc_type`, `kyc_status`, `country`, `created_at` e `updated_at`. Registre endpoints como
+descrito em [Webhooks](/sdk/server/webhooks).
+
+## Desative uma conta de moeda fiduciária [#disable-a-fiat-account]
+
+Um recebedor tem uma chave de bloqueio, `disabled`, independente do seu status de KYC. Enquanto ela estiver ativa, as cotações
+de on-ramp e off-ramp para as carteiras e contas bancárias dele, e novas carteiras, contas bancárias ou contas virtuais
+para ele, respondem `403 account_disabled`. Proprietários e administradores da sua organização a ativam na
+plataforma para desenvolvedores. `PATCH /v1/kyc/receivers/{id}/access` com uma chave de API responde `403 insufficient_scope`,
+então uma chave não pode desfazer um bloqueio definido por um operador. O bloqueio é local: nada é enviado ao parceiro de moeda fiduciária.
+
+## Registre carteiras [#register-wallets]
+
+Depois que o recebedor é habilitado, registre as carteiras para as quais o on-ramp entrega e a partir das quais o off-ramp
+envia. `name` e `network` são obrigatórios. `network` é `ethereum`, `base`, `arbitrum`, `polygon`,
+`stellar`, `solana` ou `tron`, ou uma rede de teste: `sepolia`, `base_sepolia`, `arbitrum_sepolia`,
+`polygon_amoy`, `stellar_testnet` ou `solana_devnet`.
+
+Comprove a carteira de uma de duas formas:
+
+- **Por endereço.** Envie `address` e `is_account_abstraction: true` para uma carteira de abstração de conta.
+- **Por mensagem assinada (fluxo seguro, para uma carteira cuja chave o cliente possui).**
+  `GET /v1/kyc/receivers/{receiverId}/wallets/sign-message` retorna a mensagem, o cliente a assina
+  na própria carteira e você envia `signature_tx_hash` no lugar de `address`.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/receivers/clz9xreceiver01/wallets \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "Primary wallet", "network": "base", "address": "0x..." }'
+```
+
+O `id` da resposta é o `blockchain_wallet_id` das cotações de on-ramp e das contas virtuais. Liste as carteiras
+com `GET .../wallets`; `DELETE .../wallets/{id}` pode ser repetido com segurança.
+
+## Adicione contas bancárias [#add-bank-accounts]
+
+Os payouts do off-ramp são liquidados na conta bancária de um recebedor. `type` nomeia o meio de pagamento e decide quais
+campos se aplicam; `name` é um rótulo.
+
+| Meio (`type`) | Onde | Campos principais |
+| --- | --- | --- |
+| `ach`, `wire`, `rtp` | Estados Unidos | `account_number`, `routing_number`, `account_class`, `account_type` |
+| `pix` | Brasil | `pix_key` |
+| `pix_safe` | Brasil | `pix_safe_bank_code`, `pix_safe_branch_code`, `pix_safe_cpf_cnpj` |
+| `ted` | Brasil | `ted_bank_code`, `ted_branch_code`, `ted_cpf_cnpj` |
+| `spei_bitso` | México | `spei_clabe`, `spei_institution_code`, `spei_protocol` |
+| `transfers_bitso` | Argentina | `transfers_account`, `transfers_type` (`CVU`, `CBU` ou `ALIAS`) |
+| `ach_cop_bitso` | Colômbia | campos de beneficiário e banco `ach_cop_*` |
+| `international_swift` | Internacional | campos de conta, banco e beneficiário `swift_*` |
+| `sepa` | Zona do euro | `sepa_iban`, `sepa_beneficiary_*` |
+
+Leia o esquema exato em tempo de execução em vez de fixá-lo no código: `GET /v1/kyc/rails` retorna o catálogo
+de meios de pagamento e `GET /v1/kyc/bank-details?rail=ach` os campos de que um meio precisa, ambos como o parceiro de moeda fiduciária
+os responde.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/kyc/receivers/clz9xreceiver01/bank-accounts \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "type": "pix", "name": "Jane BRL", "pix_key": "jane@acme.com" }'
+```
+
+A resposta traz apenas identificadores (`id`, `blindpayId`, `rail`, `name`, `country`), nunca números
+de conta. O seu `id` é o `bank_account_id` das cotações de off-ramp.
+
+## Erros [#errors]
+
+| Status e `code` | Quando |
+| --- | --- |
+| `400 validation_failed` | Um campo falhou na validação, uma `redirect_url` foi recusada ou um e-mail de termos foi solicitado duas vezes em 24 horas. |
+| `403 kyc_review_required` | Aprovar com uma chave de API ou alterar campos de identidade de um recebedor que existe no parceiro de moeda fiduciária. |
+| `403 account_disabled` | A conta de moeda fiduciária do recebedor está desativada. |
+| `403 insufficient_scope` | Alternar a chave de bloqueio com uma chave de API ou um escopo ausente. |
+| `404 not_found` | O recebedor não é seu ou pertence ao outro ambiente. |
+| `409 kyc_state_invalid` | O status não permite a ação ou os dados mudaram desde que foram analisados. |
+| `413 payload_too_large` | O envio é maior que 10 MB. |
+| `429 rate_limited` | Um limite abaixo foi excedido; aguarde `Retry-After`. |
+| `503 misconfigured` | O parceiro de moeda fiduciária não está configurado para o ambiente da sua chave. |
+
+## Limites [#limits]
+
+| O quê | Limite |
+| --- | --- |
+| `POST /v1/kyc/upload` | 20 a cada 10 minutos |
+| `POST /v1/kyc/terms-of-service` | 10 a cada 10 minutos |
+| Envios, termos de serviço e as cotações, payins, payouts e documentos das rampas | 60 por minuto por conta, no total |
+
+Os limites por rota contam por conta e endereço do cliente; o limite compartilhado conta por conta.
+
+## Próximos passos [#next-steps]
+
+<Cards>
+  <Card title="On-ramp e off-ramp" href="/guides/fiat-ramps" description="Compre stablecoins com transferência bancária e venda-as para uma conta bancária." />
+  <Card title="Referência da API de KYC" href="/api/kyc" description="Todas as rotas de recebedores, com o esquema completo." />
+  <Card title="Carteiras e contas bancárias" href="/api/kyc-accounts" description="Carteiras, contas bancárias, meios de pagamento e seus campos." />
+  <Card title="Webhooks" href="/sdk/server/webhooks" description="Registre endpoints e verifique as entregas." />
+</Cards>

@@ -1,6 +1,7 @@
 ---
 title: Introducción
 description: Acepta pagos en stablecoins desde todas las redes con las que trabaja Cosmos Pay, y haz swaps entre ellas, con el SDK de JavaScript/TypeScript y la API REST de pagos.
+metaDescription: "Acepta pagos en stablecoins desde todas las redes con las que trabaja Cosmos Pay y haz swaps entre ellas, con el SDK JavaScript/TypeScript y la API REST."
 ---
 
 **Cosmos Pay** te permite aceptar pagos que tus clientes hacen desde cualquier red con la que
@@ -13,6 +14,10 @@ clientes y analíticas. Esta documentación cubre ambas formas de integrar:
   <Card title="SDK · Inicio rápido" href="/sdk/server/quickstart" description="El flujo de extremo a extremo más pequeño: crear una intención, completarla en la billetera, validarla." />
   <Card title="Referencia de la API" href="/api" description="La API REST de pagos (OpenAPI): intenciones de pago, webhooks, productos, clientes, analíticas." />
   <Card title="Webhooks" href="/sdk/server/webhooks" description="Registra endpoints, recibe eventos y verifica firmas." />
+  <Card title="Aceptar un pago" href="/guides/payment-links" description="Enlaces de pago y el checkout alojado en todas las redes, estados, comisiones del comercio y webhooks." />
+  <Card title="Inicia sesión de tus usuarios" href="/auth/overview" description="Google, GitHub, X, Discord o un código por email, con una billetera para cada usuario y un token para tu backend." />
+  <Card title="Eventos de webhook" href="/basics/webhooks" description="Cada evento, lo que trae, los reintentos y cómo verificar la firma." />
+  <Card title="Solicitudes, errores y límites" href="/basics/requests" description="URL base, autenticación, el formato de error, idempotencia y límites de uso." />
 </Cards>
 
 ## El flujo de pago
@@ -29,8 +34,9 @@ En Solana y Monad, indica `chain`, con el SDK (`createPay({ chain: 'solana', ...
 recibes un enlace Solana Pay o EIP-681, el pagador lo paga desde cualquier billetera de esa red, y
 la API de pagos detecta el pago en cadena y dispara los mismos webhooks.
 En cualquier otra red que lista la API de pagos (Ethereum, Base, Tron, Bitcoin, TON y las demás), indica su
-`chain` con una clave `prod_` y un `amount`: el `uri` del enlace es el checkout alojado, donde el pagador elige
-la red y el token con que paga y recibe una dirección de depósito creada para ese pago. Tú recibes exactamente
-el `amount` en la red del enlace, y se disparan los mismos webhooks. Cualquier enlace en mainnet con monto y sin
-comisión del comercio también se puede pagar así desde otra red.
+`chain`: el `uri` del enlace es el checkout alojado, donde el pagador elige la red y el token con que paga y
+recibe una dirección de depósito creada para ese pago. Tú recibes exactamente el `amount` en la red del enlace
+(si lo omites, el pagador lo escribe), y se disparan los mismos webhooks. Con una clave `dv_` estos enlaces se
+liquidan en el sandbox, en la stablecoin de prueba de cada red. Un enlace en mainnet de Stellar, Solana o Monad
+sin comisión del comercio también se puede pagar así desde otra red ([Aceptar un pago](/guides/payment-links)).
 

@@ -1,0 +1,308 @@
+---
+title: Accepter un paiement
+description: Créez un lien de paiement sur n'importe quel réseau avec lequel travaille Cosmos Pay, laissez le payeur payer depuis un portefeuille ou le checkout hébergé, et confirmez-le sur votre serveur.
+metaDescription: "Créez un lien de paiement sur n'importe quel réseau de Cosmos Pay, laissez le payeur payer depuis un portefeuille ou le checkout hébergé, et confirmez-le."
+---
+
+Une **intention de paiement** est un paiement que vous attendez à une adresse que vous contrôlez. La plupart des intentions sont des
+**liens de paiement** : vous en créez un avec votre clé API, vous envoyez au payeur son lien, son code QR ou sa page de checkout
+hébergé, et Cosmos Pay surveille le réseau, règle l'intention lorsque l'argent arrive et vous envoie
+un webhook.
+
+Utilisez un lien de paiement pour une facture, une commande, un don ou tout encaissement ponctuel. Si vous voulez un
+achat avec votre propre référence de commande et des URL de retour, utilisez une [session de checkout](/guides/checkout-sessions),
+qui crée un lien de paiement pour vous.
+
+## Avant de commencer [#before-you-start]
+
+- Une [clé API](/api-keys) avec `payments:write` et `payments:read`. Une clé `dv_` fonctionne sur les réseaux de test
+  et une clé `prod_` sur le mainnet : vous ne choisissez jamais le niveau dans la requête.
+- Une adresse qui reçoit le paiement, sur le réseau sur lequel vous serez payé.
+- Aucun code n'est nécessaire : le tableau de bord crée les mêmes liens sous **Liens de paiement → Créer un lien de paiement**.
+
+## Liens de paiement et transactions [#pay-links-and-transactions]
+
+| Type | Créer avec | À utiliser quand | Ce que vous obtenez |
+| :--- | :--- | :--- | :--- |
+| `PAY` | `POST /v1/payment-intents/pay` | Vous ne savez pas qui paie | Un lien de paiement (`uri`) et son code QR (`qr`) que n'importe quel portefeuille peut payer |
+| `TX` | `POST /v1/payment-intents/tx` | Vous connaissez le compte Stellar du payeur (`source`) | Une transaction non signée (`xdr`), son lien `web+stellar:tx` et son QR, que ce compte doit signer |
+
+Les intentions `TX` n'existent que sur Stellar, où l'on peut remettre une transaction à signer à un payeur. Le reste de
+ce guide porte sur les intentions `PAY`.
+
+## Choisir le réseau [#choose-the-network]
+
+Passez `chain` pour indiquer où vous êtes payé ; omettez-le pour Stellar. Avant de proposer un réseau, lisez le
+catalogue, qui répond avec chaque réseau sur lequel un lien peut être réglé pour **votre** clé :
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/payment-intents/networks \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+| Champ | Signification |
+| :--- | :--- |
+| `id` | La valeur à envoyer comme `chain` (`base`, `tron`, `btc`, `solana`, etc.) |
+| `name` | Le nom du réseau |
+| `network` | `public` (mainnet) ou `testnet`, le niveau qu'atteint votre clé |
+| `settlesThroughDeposits` | `true` lorsque le payeur paie via une adresse de dépôt créée pour chaque paiement |
+| `available` | Indique si vous pouvez y créer un lien avec cette clé ; `reason` dit pourquoi non |
+| `asset` | Sur les réseaux de test, l'unique stablecoin de test dans lequel est libellé un lien payé par dépôt ; `null` là où tout actif convient |
+
+La façon dont le payeur paie dépend du réseau :
+
+- **Liens de portefeuille.** Sur Stellar, Solana, Monad et Arc, `uri` est un lien que le portefeuille du payeur ouvre : SEP-7
+  (`web+stellar:pay`) sur Stellar, Solana Pay sur Solana et EIP-681 sur Monad et Arc. Les liens Monad et Arc
+  paient une adresse créée pour cette intention (`chainReference`), qui vous transmet le paiement
+  moins le coût de transfert indiqué dans `networkFee`. Un lien Monad sans une telle adresse exige un `amount`,
+  car le montant sert à reconnaître le paiement.
+- **Checkout hébergé et adresses de dépôt.** Sur tous les autres réseaux, `uri` est le checkout hébergé
+  `https://payments.cosmospay.lat/{id}`. Le payeur choisit le réseau et le jeton avec lesquels il paie, obtient une
+  adresse de dépôt créée pour ce paiement, et vous recevez exactement le montant du lien, dans son actif, sur
+  le réseau du lien. Avec une clé `dv_`, cela fonctionne sur les réseaux que le catalogue marque `available`, dans
+  leur stablecoin de test, sans commission.
+- **Payer un lien de portefeuille depuis un autre réseau.** Un lien mainnet sur Stellar, Solana ou Monad sans
+  frais du marchand peut aussi être payé depuis un autre réseau, avec ou sans montant, via son checkout hébergé
+  (pas un lien Monad reconnu par son montant). La lecture publique du lien
+  (`GET /v1/payment-links/{id}`) répond `crossChainPayment: true` lorsque c'est possible. Les liens Arc ne sont payés
+  que sur Arc.
+
+Lorsque quelqu'un paie depuis un autre réseau, la commission de Cosmos Pay (`feeBps` et `feeAmount` sur le
+dépôt) est comprise dans ce que le payeur envoie. Vous recevez toujours le montant complet.
+
+## Créer un lien de paiement [#create-a-payment-link]
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/payment-intents/pay \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "chain": "base",
+    "destination": "0x...",
+    "amount": "25",
+    "assetCode": "USDC",
+    "memo": "1001",
+    "msg": "Order #1001",
+    "checkoutTheme": "ticket"
+  }'
+```
+
+```ts
+// The SDK's createPay covers Stellar, Solana, Monad and Arc links.
+const intent = await client.paymentIntents.createPay({
+  chain: 'solana',
+  destination: '7xKX...',
+  amount: '25',
+  assetCode: 'USDC',
+  assetIssuer: 'EPjF...Dt1v',
+  memo: '1001',
+});
+console.log(intent.uri, intent.qr);
+```
+
+| Champ | Requis | Notes |
+| :--- | :--- | :--- |
+| `chain` | Non | Un `id` de réseau du catalogue. Par défaut `stellar` |
+| `destination` | Oui | Votre adresse sur ce réseau, dans son propre format (`G...`, base58, `0x...`, `bc1...`, `T...`) |
+| `amount` | Non | Ce que vous recevez, dans les unités de l'actif. 7 décimales au maximum sur Stellar, les décimales propres de l'actif ailleurs. Omettez-le pour un montant libre |
+| `assetCode`, `assetIssuer` | Non | Le jeton que vous recevez. Omettez les deux pour la monnaie native du réseau. `assetIssuer` est l'émetteur Stellar, le mint Solana, le contrat ERC-20, ou, sur les autres réseaux, le `contract` que liste `GET /v1/cross-chain-swaps/assets` |
+| `memo` | Non | Un MEMO_ID numérique, généré si vous l'omettez. C'est la clé d'idempotence (voir ci-dessous) |
+| `msg` | Non | Jusqu'à 300 caractères affichés dans le portefeuille sur Stellar et Solana, et sur le checkout hébergé ailleurs. Non affiché sur Monad ni Arc |
+| `callback` | Non | URL de callback SEP-7, Stellar uniquement |
+| `checkoutTheme` | Non | Design du checkout hébergé : `classic` (par défaut), `split`, `ticket` ou `card` |
+| `merchantFee` | Non | Vos propres frais sur le paiement, voir [Frais du marchand](#merchant-fee) |
+| `depositLimits` | Non | Limites sur les paiements depuis un autre réseau, voir [Limites](#limits) |
+
+La réponse est l'intention, avec `status: "PENDING"`, l'`uri` à afficher, `qr` (une data URL PNG de
+`uri`) et `expiresAt`. Elle déclenche `PAYMENT_INTENT_CREATED`.
+
+**Idempotence.** Le `memo` identifie l'intention. Envoyer le même `memo` avec les mêmes conditions renvoie
+l'intention stockée au lieu d'une nouvelle, de sorte qu'une nouvelle tentative est sûre. Le même `memo` avec d'autres conditions donne
+`409 idempotency_conflict`. Dérivez le memo de votre numéro de commande pour rendre les nouvelles tentatives sûres.
+
+**Montant libre.** Omettez `amount` et le payeur saisit ce qu'il paie (dons, pourboires). `amount` vaut
+alors `null` sur l'intention. Des frais du marchand exigent un montant.
+
+**Expiration.** Chaque intention reçoit un `expiresAt` à sa création ; lisez-le dans la réponse. Une intention
+que personne n'a payée à cette date passe à `EXPIRED`.
+
+## Envoyer le payeur payer [#send-the-payer-to-pay]
+
+- **Checkout hébergé.** Chaque lien a une page à `https://payments.cosmospay.lat/{id}`, en sept
+  langues et avec le design que vous avez choisi. Envoyez le payeur là, ou ouvrez-la depuis votre site avec le
+  [bouton de paiement ou le checkout intégré](/embed).
+- **Votre propre page.** Affichez `uri` comme lien ou bouton et `qr` comme image. Dans le navigateur, le
+  [client web](/sdk/web/web-client) paie un lien Stellar depuis le portefeuille du payeur et renvoie le hash de
+  la transaction.
+- **Suivre le checkout.** Tant que le checkout hébergé est ouvert, l'intention rapporte `checkoutSeenAt`,
+  `checkoutWalletAt`, `checkoutWalletClosedAt` et `checkoutSentAt`. Ils sont informatifs : seul
+  le réseau change le statut.
+
+## Frais du marchand [#merchant-fee]
+
+`merchantFee` prélève vos propres frais sur un paiement, versés à un autre de vos portefeuilles. Il exige un
+`amount`.
+
+| Champ | Signification |
+| :--- | :--- |
+| `bps` | La part en pourcentage, en points de base (150 = 1,5 %), 1000 (10 %) au maximum |
+| `fixed` | Une part fixe dans l'actif du paiement, ajoutée au pourcentage |
+| `wallet` | Où vont les frais, jamais `destination` (voir plus bas le compte qu'il doit être) |
+| `paidBy` | `recipient` (par défaut) : prélevés sur `amount`. `payer` : ajoutés en plus |
+
+Au moins l'un de `bps` et `fixed` doit être supérieur à zéro. La façon dont les frais sont payés change selon le réseau :
+
+- **Stellar :** `wallet` est un compte Stellar qui peut recevoir l'actif. `uri` devient le checkout hébergé,
+  qui demande le compte du payeur et construit une seule transaction avec les deux paiements.
+- **Solana :** `wallet` est un compte Solana. `uri` est une transaction request Solana Pay.
+- **Monad et Arc :** `wallet` est une adresse `0x...`. L'adresse propre de l'intention paie les frais ; un lien
+  Monad sans elle répond `merchant_fee_unsupported`.
+- **Les réseaux payés via des adresses de dépôt :** `wallet` est une adresse EVM (`0x...`) ou un compte NEAR,
+  et chaque dépôt paie les frais dans le cadre du paiement depuis l'autre réseau. Les clés de test
+  le refusent (`merchant_fee_unsupported`).
+
+Un lien Stellar, Solana ou Monad avec des frais du marchand ne peut pas être payé depuis un autre réseau.
+
+## Statuts [#statuses]
+
+| Statut | Signification | Final |
+| :--- | :--- | :--- |
+| `PENDING` | Créé, en attente du paiement | Non |
+| `SUBMITTED` | Signalé comme envoyé avec `PATCH`, en attente du réseau | Non |
+| `SUCCEEDED` | Le paiement a été vérifié sur la chaîne | Oui |
+| `FAILED` | Une transaction échouée portant le memo ou la référence de l'intention a été constatée (Stellar, Solana), ou vous l'avez défini avec `PATCH` | Oui |
+| `CANCELLED` | Vous l'avez annulée | Oui |
+| `EXPIRED` | Personne ne l'a payée avant `expiresAt` | Non, voir ci-dessous |
+
+`PENDING` peut passer à n'importe quel autre statut et `SUBMITTED` à tous sauf `PENDING`. **`EXPIRED` n'est pas
+final :** un paiement vérifié après l'expiration, par l'observateur du réseau, par `validate` ou via une
+adresse de dépôt, la fait quand même passer à `SUCCEEDED` et déclenche `PAYMENT_INTENT_SUCCEEDED`. Gérez toujours
+un succès qui arrive après une expiration.
+
+`GET /v1/payment-intents/{id}/transitions` liste chaque changement de statut, du plus ancien au plus récent, avec
+`fromStatus`, `toStatus`, `txHash`, `reason` et l'`actor` (`api`, `validate`, `observer` ou `system`).
+
+## Valider, mettre à jour et annuler [#validate-update-and-cancel]
+
+Vous n'avez pas besoin de signaler les paiements : Cosmos Pay les trouve sur le réseau. Si votre page a déjà la
+transaction (par exemple via le client web), `validate` règle l'intention immédiatement :
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/payment-intents/$ID/validate \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "txHash": "3389e9f0d6b3e3f1c2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9" }'
+```
+
+Elle vérifie que la transaction a réussi et paie cette intention (destination, actif, montant, memo ou
+référence, ancienneté) et répond `{ valid, status, reason, paymentIntent }`. Une discordance répond
+`valid: false` avec une `reason` et laisse le statut inchangé. Une transaction ne règle qu'une seule
+intention au plus. Sur les réseaux payés via des adresses de dépôt, il n'y a rien à valider : le dépôt règle le lien.
+Avec le SDK : `await intent.validate(txHash)`.
+
+`PATCH /v1/payment-intents/{id}` change `reference` (votre propre identifiant, 255 caractères au maximum, jamais montré
+au payeur), `checkoutTheme` et `depositLimits` dans n'importe quel statut. Il définit aussi `status` : `CANCELLED`
+pour annuler une intention non payée (`intent.cancel()` dans le SDK), ou `SUCCEEDED` avec un `txHash`, qui est
+vérifié sur la chaîne comme `validate`. `DELETE /v1/payment-intents/{id}` supprime une intention dans n'importe quel statut
+sauf `SUCCEEDED`.
+
+## Paiements depuis un autre réseau [#payments-from-another-network]
+
+`GET /v1/payment-intents/{id}/deposits` liste, du plus récent au plus ancien et 50 au maximum, chaque adresse de dépôt
+créée pour un payeur du lien : `originChain`, `originAsset`, `amountIn` (ce que le payeur envoie,
+commission comprise), `amountOut` (exactement le montant du lien), `refundTo` et `status`. Lorsqu'un dépôt
+règle l'intention, `paidFrom` sur l'intention le nomme et `txHash` est le versement qui vous est fait.
+
+| Statut du dépôt | Signification |
+| :--- | :--- |
+| `AWAITING_DEPOSIT` | Rien n'est encore arrivé |
+| `DEPOSIT_DETECTED`, `PROCESSING` | Le paiement est en route |
+| `INCOMPLETE_DEPOSIT` | Moins que `minAmountIn` est arrivé ; le reste doit suivre avant `expiresAt` |
+| `SUCCEEDED` | Vous avez été payé et le lien est réglé |
+| `REFUNDED`, `FAILED` | Le dépôt retourne à `refundTo` ; le lien peut être payé à nouveau |
+| `EXPIRED` | Rien n'est arrivé à temps ; un dépôt ultérieur est remboursé |
+
+Les routes ont leurs propres montants minimums. `GET /v1/payment-intents/{id}/route-check` exécute une cotation à blanc
+par origine principale (USDC et USDT sur les réseaux où la plupart des payeurs les détiennent, et Bitcoin) et
+répond `{ chain, asset, available, reason, amount }` pour chacune. Rien ne bloque le lien : le checkout hébergé
+désactive les origines qui ne peuvent pas payer. La liste est vide pour un montant libre ou un lien qui
+ne peut pas être payé depuis un autre réseau.
+
+## E-mails des payeurs et reçus [#payer-emails-and-receipts]
+
+Le checkout hébergé demande un e-mail au payeur avant de montrer comment payer. Lorsque le paiement
+réussit, Cosmos Pay lui envoie un reçu par e-mail dans la langue du checkout. L'intention indique où il est allé
+(`receiptTo`, `receiptSentAt`) ou quand il a été décidé qu'aucun ne partirait (`receiptSkippedAt` : pas
+d'e-mail, ou plusieurs payeurs en ont donné un et aucun n'a pu être associé au paiement).
+
+`GET /v1/payment-intents/{id}/payer-emails` liste, du plus récent au plus ancien et 50 au maximum, chaque e-mail donné
+(`email`, `lang`, `sentAt`, `recordedAt`). Personne ne vérifie ces adresses : quiconque détient le lien peut
+saisir n'importe quel e-mail, traitez-les donc comme des indices de contact, pas comme une identité.
+
+## Webhooks [#webhooks]
+
+| Événement | Quand |
+| :--- | :--- |
+| `PAYMENT_INTENT_CREATED` | L'intention a été créée |
+| `PAYMENT_INTENT_UPDATED` | Un `PATCH` qui n'a défini aucun statut final, et les passages à `SUBMITTED` et `EXPIRED` |
+| `PAYMENT_INTENT_SUCCEEDED` | Le paiement a été réglé, y compris un paiement tardif sur une intention `EXPIRED` |
+| `PAYMENT_INTENT_FAILED` | L'intention a échoué |
+| `PAYMENT_INTENT_CANCELLED` | Vous l'avez annulée |
+| `PAYMENT_INTENT_DELETED` | Vous l'avez supprimée |
+
+Chaque livraison est `{ id, type, createdAt, data }` avec l'intention dans `data`, signée avec le secret de votre
+point de terminaison. Voir [Webhooks](/sdk/server/webhooks) pour enregistrer un point de terminaison et vérifier les signatures.
+
+## Confirmer un paiement sur votre serveur [#confirm-a-payment-on-your-server]
+
+1. Marquez la commande comme payée à partir du webhook `PAYMENT_INTENT_SUCCEEDED`, après avoir vérifié sa signature.
+   Utilisez l'`id` de l'événement pour ignorer une livraison répétée.
+2. Vérifiez que `data.amount`, `data.asset` et `data.destination` correspondent à ce que vous avez demandé, et associez l'`id` de
+   l'intention (ou votre `reference`) à votre commande.
+3. Si vous avez manqué un webhook, lisez `GET /v1/payment-intents/{id}` (`client.paymentIntents.fetch(id)`) ;
+   `status` est la source de vérité.
+
+<Callout type="warn" title="Ne faites jamais confiance au navigateur">
+Le bouton de paiement et le checkout intégré déclenchent des événements dans la page, et un payeur peut modifier la page. Utilisez-les
+pour mettre à jour ce que voit le payeur, et ne libérez les marchandises que sur ce que votre serveur lit auprès de Cosmos Pay.
+</Callout>
+
+## Erreurs [#errors]
+
+| Code | Statut | Cause |
+| :--- | :--- | :--- |
+| `validation_failed` | 400 | Un mauvais champ, un champ que le réseau n'accepte pas (`callback` hors Stellar), ou un `amount` requis manquant |
+| `invalid_amount` | 400 | Plus de décimales que l'actif n'en a, ou pas supérieur à zéro |
+| `invalid_memo` | 400 | `memo` n'est pas un MEMO_ID numérique |
+| `network_unsupported` | 400 | Le réseau n'est pas disponible pour votre clé ; lisez le catalogue |
+| `asset_unsupported` | 400 | L'actif n'est pas échangé sur ce réseau (sur un réseau de test : ce n'est pas son stablecoin de test) |
+| `merchant_fee_unsupported` | 400 | Des frais du marchand là où le réseau n'en accepte pas |
+| `transaction_rejected` | 400 | `PATCH` vers `SUCCEEDED` avec une transaction que le réseau ne confirme pas |
+| `invalid_state_transition` | 400 | Un changement de statut que le cycle de vie n'autorise pas, ou la suppression d'une intention payée |
+| `idempotency_conflict` | 409 | Le `memo` est pris par une intention avec d'autres conditions, ou le `txHash` figure sur une autre de vos intentions |
+| `transaction_already_settled` | 409 | La transaction a déjà réglé une autre intention |
+| `provider_unavailable` | 503 | Un nœud du réseau ou la route inter-chaînes est indisponible ; réessayez |
+
+## Limites [#limits]
+
+| Élément | Limite |
+| :--- | :--- |
+| Création d'intentions (`/pay` et `/tx` ensemble) | 30 par minute par clé et adresse client |
+| Lecture publique d'un lien (`GET /v1/payment-links/{id}`) | 60 par minute par adresse client |
+| `route-check` | 30 par minute par clé et adresse client |
+| Adresses de dépôt ouvertes par payeur sur un même lien | 2 par défaut, jusqu'à 10 avec `depositLimits.perPayer` (`409 operation_in_flight` au-delà) |
+| Nouvelles adresses de dépôt par lien | 20 toutes les 5 minutes par défaut, jusqu'à 200 avec `depositLimits.perWindow` (`429` avec `Retry-After` au-delà) |
+| Reçus | 10 par jour par adresse e-mail et 1 000 par jour par marchand ; les reçus supplémentaires attendent et partent plus tard |
+| Taille de page des listes | `take` jusqu'à 100 (20 par défaut) |
+
+`depositLimits` ne peut qu'augmenter les valeurs par défaut, jamais les diminuer. Augmentez-les pour un lien que de nombreuses personnes paient
+en même temps, comme un événement ou une borne.
+
+## Étapes suivantes [#next-steps]
+
+<Cards>
+  <Card title="Intégrer un bouton de paiement ou un checkout" href="/embed" description="Encaissez sur votre propre site avec une seule balise script." />
+  <Card title="Sessions de checkout" href="/guides/checkout-sessions" description="Un achat avec votre référence de commande, des URL de retour et un seul webhook." />
+  <Card title="Intentions de paiement dans le SDK" href="/sdk/server/payment-intents" description="client.paymentIntents : créer, lire, lister, valider et annuler." />
+  <Card title="API des intentions de paiement" href="/api/payment-intents" description="Chaque route et chaque schéma, avec un bac à sable de requêtes." />
+</Cards>

@@ -1,0 +1,187 @@
+---
+title: Tokens de identidade
+description: Verifique o token de identidade que seus usuários enviam ao seu backend, leia as claims dele, renove-o a partir da carteira e rotacione as chaves de assinatura do seu app.
+metaDescription: "Verifique o token de identidade enviado ao seu backend, leia as claims, renove-o a partir da carteira e rotacione as chaves de assinatura do seu app."
+---
+
+Quando um login termina, sua página recebe um **token de identidade**: um JSON Web Token que diz
+quem é o usuário no seu app. Seu backend o verifica com qualquer biblioteca JOSE padrão, usando o
+conjunto de chaves públicas do seu app, sem nenhuma chamada ao Cosmos Pay por requisição.
+
+Cada app tem chaves de assinatura próprias, geradas aleatoriamente para ele. Um token só é
+verificado com o conjunto de chaves do seu próprio app, então um token emitido para outro app nunca
+é aceito pelo seu.
+
+## O token [#the-token]
+
+```json
+// Header
+{ "alg": "EdDSA", "typ": "JWT", "kid": "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs" }
+
+// Payload
+{
+  "iss": "https://api.cosmospay.lat/cosmos-api",
+  "aud": "app_3f9a2c71d04e8b5a6c1f2e90",
+  "sub": "cmabc123def456ghi789jkl0",
+  "iat": 1797364800,
+  "exp": 1797368400,
+  "email": "ana@example.com",
+  "email_verified": true,
+  "name": "Ana",
+  "picture": "https://lh3.googleusercontent.com/a/...",
+  "auth_method": "authentik",
+  "wallets": [
+    { "chain": "stellar", "address": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN" },
+    { "chain": "solana", "address": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU" }
+  ]
+}
+```
+
+| Claim | Significado |
+| :--- | :--- |
+| `iss` | O emissor: o `jwksUrl` do seu app sem `/v1/wallet-apps/jwks/{appId}`. |
+| `aud` | Seu App ID. |
+| `sub` | O id do usuário no seu app. Estável e diferente em cada app. Identifique seus usuários por ele. |
+| `iat`, `exp` | Emitido em e expiração, em segundos. Um token vive **uma hora**. |
+| `email` | O e-mail que o login comprovou, em minúsculas. |
+| `email_verified` | Sempre `true`: um token só é emitido depois que o e-mail foi comprovado por um provedor ou pela própria caixa de entrada. |
+| `name`, `picture` | Vêm do provedor. `name` recorre à parte do e-mail antes do `@`; `picture` é `null` quando o provedor não informou nenhuma. |
+| `auth_method` | Como o e-mail foi comprovado da última vez: `authentik` para uma conta social (Google, GitHub, X ou Discord pelo login do Cosmos Pay) ou `email` para um código por e-mail. |
+| `wallets` | Todas as carteiras que o usuário possui no seu app, nas redes que o app lista. |
+
+O token é assinado com Ed25519 (`alg: EdDSA`). É uma credencial ao portador: verifique-o e envie-o
+somente por HTTPS.
+
+## Verifique-o [#verify-it]
+
+O conjunto de chaves do seu app fica em seu `jwksUrl` (painel, a visualização do app,
+**Integração**):
+
+```text
+https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/{appId}
+```
+
+Ele não exige chave de API. Responde `{ "keys": [ { "kty": "OKP", "crv": "Ed25519", "x": "…", "kid": "…",
+"alg": "EdDSA", "use": "sig" } ] }` com `Cache-Control: max-age=600`. Verifique a assinatura, `aud`,
+`iss` e `exp`, e aceite somente `EdDSA`.
+
+```ts
+// Node.js, with jose
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+
+const APP_ID = 'app_3f9a2c71d04e8b5a6c1f2e90';
+const JWKS_URL = `https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/${APP_ID}`;
+const ISSUER = JWKS_URL.slice(0, JWKS_URL.indexOf('/v1/wallet-apps/jwks/'));
+
+// Cached, and fetched again when a token names a key id it does not have.
+const jwks = createRemoteJWKSet(new URL(JWKS_URL));
+
+export async function verifyIdentityToken(token: string) {
+  const { payload } = await jwtVerify(token, jwks, {
+    issuer: ISSUER,
+    audience: APP_ID,
+    algorithms: ['EdDSA'],
+  });
+  return payload as {
+    sub: string;
+    email: string;
+    name: string | null;
+    picture: string | null;
+    auth_method: string;
+    wallets: { chain: string; address: string }[];
+  };
+}
+```
+
+```python
+# Python, with PyJWT and cryptography
+import jwt
+
+APP_ID = "app_3f9a2c71d04e8b5a6c1f2e90"
+JWKS_URL = f"https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/{APP_ID}"
+ISSUER = JWKS_URL.split("/v1/wallet-apps/jwks/")[0]
+jwks = jwt.PyJWKClient(JWKS_URL)
+
+def verify_identity_token(token: str) -> dict:
+    key = jwks.get_signing_key_from_jwt(token)
+    return jwt.decode(token, key.key, algorithms=["EdDSA"], audience=APP_ID, issuer=ISSUER)
+```
+
+Em seguida, inicie sua própria sessão para o `sub`. Não decodifique um token sem verificá-lo e não
+confie em um só porque ele veio da sua própria página: qualquer pessoa pode enviar uma string ao seu
+backend.
+
+## Renove-o a partir da carteira [#renew-it-from-the-wallet]
+
+Um token dura uma hora e não pode ser renovado com um segredo armazenado: não existe refresh token.
+Quem o renova é a carteira do usuário, com uma assinatura, de modo que o usuário não passa de novo
+pelo e-mail nem pelo provedor enquanto a carteira estiver no dispositivo.
+
+A carteira assina esta mensagem, montada byte a byte como no [login](/auth/sign-in#5-finish-attach-the-wallet-and-get-the-identity-token)
+(uma linha `chain: {chain}` depois de `app:` na Solana, Monad e Arc):
+
+```text
+Cosmos Pay Wallet session
+app: {appId}
+account: {address}
+at: {signedAt}
+```
+
+```ts
+const signedAt = new Date().toISOString();
+const message = ['Cosmos Pay Wallet session', `app: ${APP_ID}`, `account: ${keypair.publicKey()}`, `at: ${signedAt}`].join('\n');
+const signature = toBase64(keypair.sign(new TextEncoder().encode(message) as Buffer));
+
+const renewed = await cosmos<{ status: 'ok'; userId: string; identityToken: string; expiresInSeconds: number }>(
+  '/v1/wallet/auth/token',
+  { address: keypair.publicKey(), signedAt, signature },
+);
+```
+
+- `address` é uma carteira vinculada à conta do usuário no seu app: aquela com que ele se cadastrou
+  ou uma cujo backup ele guarda ali. Qualquer outro endereço resulta em `404 wallet_account_mismatch`.
+- Renove alguns minutos antes de `exp`. A rota permite 30 requisições por endereço de cliente a
+  cada 10 minutos, o bastante para uma renovação por hora em cada aba aberta.
+- Um app desativado responde `400 wallet_app_unavailable`: desativar um app interrompe as
+  renovações de imediato.
+
+## Chaves de assinatura [#signing-keys]
+
+A visualização do app lista suas **Chaves de assinatura**: a que está assinando agora (`Assinando`)
+e as que uma rotação desativou e que ainda estão publicadas (`Desativada`), cada uma pelo seu ID de
+chave, o `kid` do token.
+
+**Rotacionar chave** cria uma chave nova que assina todos os tokens a partir daí. Escolha como a
+antiga sai:
+
+| Escolha | `revokePrevious` | Efeito |
+| :--- | :--- | :--- |
+| **Manter a chave atual por um tempo** | `false` | Os tokens que ela assinou continuam funcionando até expirarem, em no máximo 70 minutos. Ninguém é desconectado. |
+| **Revogar agora** | `true` | Ela sai do conjunto de chaves na hora, e todos os tokens que ela assinou deixam de ser verificados à medida que os backends buscam o conjunto de chaves de novo. Para uma chave que pode ter vazado. |
+
+Com a API (escopo `wallet-apps:write`):
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/$APP_ID/keys/rotate \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "revokePrevious": false }'
+```
+
+`GET /v1/wallet-apps/{id}/keys` as lista (`kid`, `status`, `createdAt`, `retiredAt`). Somente
+chaves públicas são publicadas ou respondidas; as chaves privadas de um app são armazenadas
+criptografadas e nunca saem do Cosmos Pay.
+
+## Encerrar uma sessão [#ending-a-session]
+
+Um token não pode ser revogado individualmente: é uma credencial que seu backend aceita por conta
+própria. Para encerrar o acesso de um usuário antes de a hora terminar, encerre a sua própria sessão
+para esse `sub`. Para barrar todos os usuários do app, desative o app (sem login, sem renovação) e
+rotacione a chave dele com `revokePrevious: true`.
+
+## Próximos passos [#next-steps]
+
+<Cards>
+  <Card title="Backups de carteira" href="/auth/wallet-backups" description="Guarde a carteira para o próximo dispositivo do usuário." />
+  <Card title="Referência de Wallet Apps" href="/api/wallet-apps" description="As rotas do conjunto de chaves, das chaves e da rotação." />
+</Cards>

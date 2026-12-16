@@ -1,0 +1,20 @@
+{
+  "title": "Guides",
+  "description": "Chaque produit de bout en bout : paiements, monnaie locale, swaps, bridges, liquidité, vaults, alias et plugins.",
+  "pages": [
+    "payment-links",
+    "checkout-sessions",
+    "protected-payments",
+    "private-payments",
+    "local-payments",
+    "local-money",
+    "fiat-ramps",
+    "kyc",
+    "swaps",
+    "bridges",
+    "liquidity-pools",
+    "yield-vaults",
+    "aliases",
+    "plugins"
+  ]
+}

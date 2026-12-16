@@ -1,6 +1,7 @@
 ---
 title: Einführung
 description: Akzeptieren Sie Stablecoin-Zahlungen aus allen Netzwerken, mit denen Cosmos Pay arbeitet, und tauschen Sie zwischen ihnen, über das JavaScript/TypeScript-SDK und die Payments-REST-API.
+metaDescription: "Akzeptieren Sie Stablecoins aus allen Netzwerken, mit denen Cosmos Pay arbeitet, und tauschen Sie zwischen ihnen, per JavaScript/TypeScript-SDK und REST-API."
 ---
 
 Mit **Cosmos Pay** akzeptieren Sie Zahlungen, die Ihre Kunden aus jedem Netzwerk leisten, mit dem wir
@@ -13,6 +14,10 @@ verwalten Webhooks, Produkte, Kunden und Analysen. Diese Dokumentation behandelt
   <Card title="SDK · Schnellstart" href="/sdk/server/quickstart" description="Der kleinste End-to-End-Ablauf: eine Absicht erstellen, sie im Wallet abschließen, sie validieren." />
   <Card title="API-Referenz" href="/api" description="Die Payments-REST-API (OpenAPI): Zahlungsabsichten, Webhooks, Produkte, Kunden, Analysen." />
   <Card title="Webhooks" href="/sdk/server/webhooks" description="Endpunkte registrieren, Ereignisse empfangen und Signaturen verifizieren." />
+  <Card title="Eine Zahlung annehmen" href="/guides/payment-links" description="Zahlungslinks und der gehostete Checkout in jedem Netzwerk, Status, Händlergebühren und Webhooks." />
+  <Card title="Ihre Nutzer anmelden" href="/auth/overview" description="Google, GitHub, X, Discord oder ein Code per E-Mail, mit einem Wallet für jeden Nutzer und einem Token für Ihr Backend." />
+  <Card title="Webhook-Ereignisse" href="/basics/webhooks" description="Jedes Ereignis, was es enthält, Wiederholungen und die Prüfung der Signatur." />
+  <Card title="Anfragen, Fehler und Limits" href="/basics/requests" description="Basis-URL, Authentifizierung, das Fehlerformat, Idempotenz und Rate Limits." />
 </Cards>
 
 ## Der Zahlungsablauf
@@ -29,9 +34,10 @@ Auf Solana und Monad geben Sie `chain` an, mit dem SDK (`createPay({ chain: 'sol
 Sie erhalten einen Solana-Pay- oder EIP-681-Link, der Zahler bezahlt ihn aus einem beliebigen Wallet dieser Chain,
 und die Payments-API erkennt die Zahlung on-chain und löst dieselben Webhooks aus.
 In jedem anderen Netzwerk, das die Payments-API listet (Ethereum, Base, Tron, Bitcoin, TON und die übrigen),
-geben Sie seine `chain` mit einem `prod_`-Schlüssel und einem `amount` an: Die `uri` des Links ist der gehostete
-Checkout, in dem der Zahler das Netzwerk und den Token wählt, mit dem er bezahlt, und eine für diese Zahlung
-erstellte Einzahlungsadresse erhält. Sie erhalten genau den `amount` im Netzwerk des Links, und es werden dieselben
-Webhooks ausgelöst. Jeder Mainnet-Link mit Betrag und ohne Händlergebühr lässt sich so auch aus einem anderen
-Netzwerk bezahlen.
+geben Sie seine `chain` an: Die `uri` des Links ist der gehostete Checkout, in dem der Zahler das Netzwerk und
+den Token wählt, mit dem er bezahlt, und eine für diese Zahlung erstellte Einzahlungsadresse erhält. Sie erhalten
+genau den `amount` im Netzwerk des Links (lassen Sie ihn weg, gibt der Zahler ihn ein), und es werden dieselben
+Webhooks ausgelöst. Mit einem `dv_`-Schlüssel werden diese Links in der Sandbox abgewickelt, im Test-Stablecoin
+des jeweiligen Netzwerks. Ein Mainnet-Link auf Stellar, Solana oder Monad ohne Händlergebühr lässt sich so auch aus
+einem anderen Netzwerk bezahlen ([Eine Zahlung annehmen](/guides/payment-links)).
 

@@ -1,0 +1,160 @@
+---
+title: Yield vaults
+description: Show your users yield vaults on Stellar, read their balances, and build deposits and withdrawals they sign in their own wallet.
+---
+
+A **yield vault** is a Stellar smart contract that takes deposits of one or more assets and puts them
+to work through the vault protocol's strategies. A depositor receives **vault shares**, whose value
+follows the assets the vault holds. Burning shares returns the underlying assets.
+
+Cosmos Pay lets you discover vaults, read an account's position, and build deposits and withdrawals.
+Your user's wallet signs every transaction. Cosmos Pay relays only a transaction it built for your
+key, signed and otherwise unchanged, so a submit cannot be used to send anything else.
+
+## Before you start
+
+- An [API key](/api-keys) with `liquidity:read` and `liquidity:write` (keys holding `swaps:read` and
+  `swaps:write` are accepted too). The shared public key cannot use vaults.
+- The key picks the network: a `prod_` key reads and builds on Stellar mainnet, a `dv_` key on
+  testnet.
+- Vaults are Soroban contracts (`C...` addresses); the depositor is a Stellar account (`G...`).
+- A deployment that does not serve yield vaults answers 404 on these routes, and one without the
+  vault protocol's credentials answers `503 misconfigured`.
+
+## Discover vaults
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/defindex/vaults \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```ts
+import { Client } from '@cosmosapp/pay_sdk';
+
+const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
+
+const vaults = await client.defindex.vaults();
+const vault = await client.defindex.vault('C...');
+```
+
+`GET /v1/defindex/vaults` lists the vaults on your key's network and `GET /v1/defindex/vaults/{vault}`
+reads one. Both answer with the vault protocol's own data, passed through as it comes: read the
+vault's assets (and their order) there before you build a deposit.
+
+## Read a balance
+
+```bash
+curl "https://api.cosmospay.lat/cosmos-api/v1/defindex/vaults/C.../balance?account=G..." \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```ts
+const balance = await client.defindex.balance('C...', 'G...');
+```
+
+The answer gives the account's shares in the vault and their underlying value, as the vault protocol
+reports them.
+
+## Build a deposit
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/defindex/vaults/C.../deposit \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "amounts": ["10000000"],
+    "caller": "G...",
+    "invest": true,
+    "slippageBps": 100
+  }'
+```
+
+```ts
+const build = await client.defindex.deposit('C...', {
+  amounts: ['10000000'],
+  caller: 'G...',
+});
+```
+
+| Field | Meaning |
+| :--- | :--- |
+| `amounts` | One amount per vault asset, in that asset's minor units, as integer strings (at most 9007199254740991 each). For an asset with 7 decimals, `"10000000"` is 1 unit |
+| `caller` | The account that deposits and signs |
+| `invest` | Passed to the vault's `deposit` call; defaults to `true` |
+| `slippageBps` | How far below `amounts` the deposit's minimums may go, from 0 to 10000. Defaults to 100 (1%) |
+
+## Build a withdrawal
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/defindex/vaults/C.../withdraw \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "shares": "1000000", "caller": "G..." }'
+```
+
+```ts
+const build = await client.defindex.withdraw('C...', { shares: '1000000', caller: 'G...' });
+```
+
+`shares` is how many vault shares to burn, as an integer string. `slippageBps` (default 100) sets
+the minimum outputs the withdrawal accepts.
+
+Both builds answer `201` with:
+
+| Field | Meaning |
+| :--- | :--- |
+| `xdr` | The unsigned transaction, with `caller` as its source |
+| `functionName` | The vault function it calls |
+| `params` | The call's arguments |
+| `simulationResponse` | The vault protocol's simulation of the transaction |
+
+Cosmos Pay checks that `xdr` is exactly the call you asked for, then records it for your key for up
+to 15 minutes, or less if the transaction's time bounds close sooner. Builds share a budget of 20 a
+minute.
+
+## Sign and submit
+
+Have `caller` sign `xdr` without changing anything else, then submit it:
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/defindex/submit \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "xdr": "AAAA...signed" }'
+```
+
+```ts
+const result = await client.defindex.submit(signedXdr);
+```
+
+| Field | Meaning |
+| :--- | :--- |
+| `txHash` | The transaction hash |
+| `success` | Whether it succeeded on chain |
+| `result` | `vault_deposit` with `sharesMinted`, `vault_withdraw` with `amountsOut`, or `unknown` with `value` |
+| `ledger` | The ledger it closed in |
+| `feeCharged` | The network fee, in stroops |
+
+Submit relays a transaction only when it is a signed copy of one built for **this API key** on its
+network, before it expires. Each transaction is relayed once: submitting it again returns the stored
+answer without sending it again.
+
+## Errors that matter
+
+| Answer | Meaning and what to do |
+| :--- | :--- |
+| `400 validation_failed` | The body is invalid, or `xdr` is not a transaction envelope, is a fee bump, or carries no signature |
+| `400 invalid_state_transition` | The transaction expired before you submitted it; build a new one |
+| `404` on submit | No transaction built for this key on this network matches: it was changed after the build (anything but the signatures), built for another key or network, or never built here |
+| `409` on submit | Another submit of the same transaction is still waiting; submit again when it finishes to read its answer |
+| `502 provider_error`, `503 provider_unavailable` | The vault protocol refused or did not answer. You can submit the same transaction again |
+
+Submits allow 20 calls a minute.
+
+## Next steps
+
+<Cards>
+  <Card title="Yield vaults API" href="/api/yield-vaults" description="Every route and error of the vault endpoints." />
+  <Card title="Liquidity pools" href="/guides/liquidity-pools" description="Provide liquidity to Stellar's built-in pools." />
+  <Card title="Swaps" href="/guides/swaps" description="Get the asset a vault takes before you deposit." />
+</Cards>

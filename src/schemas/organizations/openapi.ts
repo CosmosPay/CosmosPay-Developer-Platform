@@ -194,7 +194,8 @@ registerRoutes([
     summary: 'Delete an organization',
     description:
       'Owner only, and refused with 403 when it is the last organization the account has: everyone keeps at least one. ' +
-      'Its linked Discord servers are unlinked first (the bot told, their API keys revoked); a key that cannot be revoked keeps the organization (500), so the delete can be asked again.',
+      'Its linked Discord servers are unlinked first (the bot told, their API keys revoked); a key that cannot be revoked keeps the organization (500), so the delete can be asked again. ' +
+      "Then every member's API keys for the organization are revoked; one that cannot be revoked keeps the organization too (502).",
     security: sessionSecurity,
     request: { params: orgIdParam },
     responses: {
@@ -203,6 +204,10 @@ registerRoutes([
       403: errors.forbidden,
       404: errors.notFound,
       500: errors.internalError,
+      502: {
+        description: "A member's API key could not be revoked: nothing was deleted",
+        content: errors.internalError.content,
+      },
     },
   },
   {
@@ -252,15 +257,29 @@ registerRoutes([
     path: '/api/organizations/{id}/members/{userId}',
     tags: [TAG],
     summary: 'Remove a member',
-    description: 'Owner or admin only. The owner can never be removed (403).',
+    description:
+      'Owner or admin only. The owner can never be removed (403). ' +
+      'The API keys the member made for the organization are revoked and the Discord servers they linked to it are unlinked, ' +
+      'before the member is removed: when one cannot be, the member stays (502) and the removal can be asked again.',
     security: sessionSecurity,
     request: { params: memberParams },
     responses: {
-      200: jsonOk(z.null(), 'RemoveOrganizationMemberResponse', 'Member removed'),
+      200: jsonOk(
+        z.object({
+          keysRevoked: z.number().int().nonnegative().openapi({ example: 2 }),
+          discordUnlinked: z.number().int().nonnegative().openapi({ example: 0 }),
+        }),
+        'RemoveOrganizationMemberResponse',
+        'Member removed',
+      ),
       401: errors.unauthorized,
       403: errors.forbidden,
       404: errors.notFound,
       500: errors.internalError,
+      502: {
+        description: "An API key or Discord link of the member could not be revoked: the member was not removed",
+        content: errors.internalError.content,
+      },
     },
   },
   {

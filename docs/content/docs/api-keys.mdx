@@ -10,20 +10,45 @@ belongs to (which picks testnet or mainnet, on every chain) and the **scopes** i
 ## Create a key
 
 1. **Sign in** to the developer platform at [dev.cosmospay.lat](https://dev.cosmospay.lat) and open the **Dashboard**.
-2. **Pick the environment** with the dashboard's **Test / Production** switch:
-   - **Test** issues `dv_…` keys that run on **testnet**; use these while developing.
+2. **Pick the environment** with the dashboard's **Sandbox / Production** switch:
+   - **Sandbox** issues `dv_…` keys that run on **testnet**; use these while developing.
    - **Production** issues `prod_…` keys that run on **mainnet**; use these to go live.
-3. Go to **API Keys → Create**.
-4. Give the key a **name** (and an optional description) so you can recognise it later.
+3. Go to **Developers → API keys → Create secret key**.
+4. Give the key a **name** (and an optional description) so you can recognize it later.
 5. Choose a **role**:
-   - **User**: scoped. Pick exactly the permissions it needs from the matrix (per resource: **read** and/or **write** for payments, webhooks, products, customers and analytics).
-   - **Admin**: full access, which bypasses the scope matrix. Use sparingly.
+   - **User**: scoped. Pick exactly the permissions it needs from the matrix: **read** and/or **write** for each resource it uses (see [Scopes](#scopes)).
+   - **Admin**: full access, holding every scope of every resource. Use sparingly.
 6. **Create**, then **copy the key immediately**.
 
 <Callout type="warn" title="Shown only once">
-The full key is displayed **once**, at creation (and again only if you rotate it). Store it in
-a secret manager or your server's environment variables right away, because you can't view it again.
+The full key is displayed **once**, at creation. Store it in a secret manager or your server's
+environment variables right away, because you can't view it again.
 </Callout>
+
+## Scopes
+
+A **User** key holds only the scopes you tick. Each resource has two: `<resource>:read` for the
+routes that read, and `<resource>:write` for the routes that create or change something. They are
+independent, so a key that creates and reads payments needs both `payments:write` and `payments:read`.
+
+Every route in the [API reference](/api/payment-intents) names the scope it requires at the end of
+its description. A key without it gets `403 insufficient_scope`, and the message names the missing
+scope. A few routes accept either of two scopes, and say so.
+
+| Resource (dashboard label) | Scopes | What it covers |
+| :--- | :--- | :--- |
+| `payments` (Payments) | `payments:read`, `payments:write` | Payment intents and payment links, checkout sessions, protected payments, private payments, analytics (summaries, balances and request logs), aliases and wallet sign-in |
+| `swaps` (Swaps) | `swaps:read`, `swaps:write` | Swaps on one chain, cross-chain swaps, the USDT0 and USDC bridges; also accepted for liquidity pools and yield vaults |
+| `liquidity` (Liquidity) | `liquidity:read`, `liquidity:write` | Liquidity pools and yield vaults |
+| `webhooks` (Webhooks) | `webhooks:read`, `webhooks:write` | Webhook endpoints, their deliveries and the webhook delivery log |
+| `products` (Products) | `products:read`, `products:write` | The product catalog |
+| `customers` (Customers) | `customers:read`, `customers:write` | Customers and their wallets |
+| `kyc` (KYC) | `kyc:read`, `kyc:write` | KYC receivers, their documents, wallets and bank accounts |
+| `onramp` (On-ramp) | `onramp:read`, `onramp:write` | Buying crypto with local money: the fiat partner's payins, the P2P marketplace's buy side, bank transfer charges and local payments |
+| `offramp` (Off-ramp) | `offramp:read`, `offramp:write` | Selling crypto for local money: the fiat partner's payouts, the P2P marketplace's sell side and local payments |
+| `activity` (Activity) | `activity:read`, `activity:write` | Activity events your apps report about a session |
+| `plugins` (Plugins) | `plugins:read`, `plugins:write` | Plugins: list them, install one and run its actions |
+| `wallet-apps` (Auth apps) | `wallet-apps:read`, `wallet-apps:write` | The apps that sign your users in with a wallet |
 
 ## Use the key
 
@@ -42,19 +67,19 @@ Authorization: Bearer dv_xxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
 <Callout title="Least privilege">
-Give each key only the scopes it needs. A server that just creates payments can use a key with
+Give each key only the scopes it needs. A server that only creates payments can use a key with
 `payments:write` and `payments:read` and nothing else, so a leaked key can't do more than its job.
 </Callout>
 
 ## Good practice
 
-- **One key per environment / service.** Don't reuse a `prod_` key in test, and rotate keys per service so you can revoke one without taking down the rest.
+- **One key per environment / service.** Don't reuse a `prod_` key in test, and use a separate key per service so you can revoke one without taking down the rest.
 - **Never ship a key to the browser.** The [web client](/sdk/web/web-client) signs transactions with the user's wallet and does not need your key.
-- **Rotate on exposure.** If a key leaks, rotate it in the dashboard. The old value stops working immediately.
+- **Revoke on exposure.** If a key leaks, revoke it in the dashboard and create a new one. The revoked key stops working immediately.
 
 ## Next steps
 
 <Cards>
-  <Card title="Quickstart" href="/sdk/server/quickstart" description="Create your first payment intent with the key you just made." />
+  <Card title="Quickstart" href="/sdk/server/quickstart" description="Create your first payment intent with the key you made." />
   <Card title="Authentication" href="/sdk/server/authentication" description="How the key selects the network and how to keep it safe." />
 </Cards>

@@ -1,9 +1,9 @@
 ---
 title: "Usdt0Transfer"
-description: "A USDT0 transfer from Stellar to an EVM network through LayerZero, from client.usdt0."
+description: "A USDT0 transfer from Stellar to an EVM network through the USDT0 bridge, from client.usdt0."
 ---
 
-A USDT0 transfer from Stellar to an EVM network through LayerZero, from `client.usdt0`. Non-custodial like a &#123;@link Swap&#125;: the API builds one Soroban transaction (&#123;@link xdr&#125;, or the SEP-7 &#123;@link uri&#125;), the account that holds the USDT0 (&#123;@link source&#125;) signs it, and `await transfer.submit({ signedXdr })` relays it. LayerZero then delivers it (about 27 minutes on every route); follow it with `await transfer.fetch()` until &#123;@link isFinal&#125;.
+A USDT0 transfer from Stellar to an EVM network through the USDT0 bridge, from `client.usdt0`. Non-custodial like a &#123;@link Swap&#125;: the API builds one Soroban transaction (&#123;@link xdr&#125;, or the SEP-7 &#123;@link uri&#125;), the account that holds the USDT0 (&#123;@link source&#125;) signs it, and `await transfer.submit({ signedXdr })` relays it. The bridge then delivers it (about 27 minutes on every route); follow it with `await transfer.fetch()` until &#123;@link isFinal&#125;.
 
 ## Constructor
 
@@ -50,7 +50,7 @@ to: Usdt0Destination
 
 ### eid
 
-The destination network's LayerZero endpoint id.
+The destination network's bridge endpoint id.
 
 ```ts
 eid: number
@@ -96,7 +96,7 @@ dust: string
 
 ### nativeFee
 
-LayerZero's quoted messaging fee, in XLM.
+The bridge's quoted messaging fee, in XLM.
 
 ```ts
 nativeFee: string
@@ -104,7 +104,7 @@ nativeFee: string
 
 ### nativeFeeLimit
 
-What the transaction offers LayerZero, in XLM; the unused part is refunded.
+What the transaction offers the bridge, in XLM; the unused part is refunded.
 
 ```ts
 nativeFeeLimit: string
@@ -168,7 +168,7 @@ txHash: string | null
 
 ### guid
 
-LayerZero's message id, once the transaction landed.
+The bridge's message id, once the transaction landed.
 
 ```ts
 guid: string | null
@@ -182,7 +182,7 @@ destinationTxHash: string | null
 
 ### scanStatus
 
-LayerZero Scan's own status word, verbatim.
+The bridge explorer's own status word, verbatim.
 
 ```ts
 scanStatus: string | null
@@ -294,7 +294,7 @@ submit(options: { signedXdr: string
 
 ### fetch()
 
-Re-read it (the API refreshes it from the ledger and LayerZero Scan), updating this instance in place.
+Re-read it (the API refreshes it from the ledger and the bridge's explorer), updating this instance in place.
 
 ```ts
 fetch(): Promise<this>

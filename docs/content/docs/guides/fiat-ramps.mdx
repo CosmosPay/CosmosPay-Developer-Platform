@@ -1,0 +1,260 @@
+---
+title: On-ramp and off-ramp
+description: Let verified customers buy stablecoins with a bank transfer and sell them to their own bank account, with quotes, funding instructions and webhooks.
+---
+
+The fiat ramps move money between a customer's bank and their wallet. The **on-ramp** turns a bank
+payment into stablecoins: you quote it, create a **payin**, and the customer pays with the funding
+instructions it carries. The **off-ramp** turns stablecoins into local money: you quote it, the
+customer signs the transfer from their wallet, and a **payout** settles to their bank account.
+
+Both ramps work for a verified receiver only. Its wallets receive what the on-ramp delivers, and its
+bank accounts receive what the off-ramp pays out. Set those up first with
+[Verify customers (KYC)](/guides/kyc).
+
+<Callout title="Amounts are integers in minor units">
+`request_amount: 10000` is 100.00 of its currency. Quotes answer amounts as numbers in minor units,
+payins and payouts as strings in minor units.
+</Callout>
+
+## Before you start
+
+- **Scopes.** The on-ramp needs `onramp:write` to create and `onramp:read` to read; the off-ramp
+  needs `offramp:write` and `offramp:read`.
+- **Environment.** A `dv_` key works against the fiat partner's development instance, which moves
+  no real money and uses the `USDB` test token. A `prod_` key works against production. Quotes,
+  payins and payouts of one environment are not found with a key of the other.
+- **An approved receiver**, with a registered wallet for the on-ramp or a bank account for the
+  off-ramp. If its fiat account is disabled, quotes answer `403 account_disabled`.
+
+## On-ramp: quote a payin
+
+Quote what the customer sends or what their wallet receives. `blockchain_wallet_id` is the `id` of
+one of the receiver's wallets, and its network is where the stablecoin is delivered.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/onramp/quotes \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "blockchain_wallet_id": "clz9xwallet001",
+    "currency_type": "sender",
+    "payment_method": "pix",
+    "token": "USDC",
+    "request_amount": 10000
+  }'
+```
+
+`currency_type: "sender"` fixes what the customer pays and `"receiver"` what the wallet receives.
+`token` is `USDC` or `USDT` (`USDB` on the development instance). `cover_fees: true` has the sender
+absorb the fees. The quote comes back as the fiat partner prices it: `id` (`pq_...`), `expires_at`
+(Unix time, about five minutes out), `commercial_quotation`, `sender_amount` and `receiver_amount`.
+
+| `payment_method` | Where | Extra `payer_rules` |
+| --- | --- | --- |
+| `ach`, `wire`, `rtp` | United States | |
+| `pix` | Brazil | Optional: `pix_allowed_tax_ids` |
+| `ted` | Brazil | |
+| `spei` | Mexico | |
+| `transfers` | Argentina | Required: `transfers_allowed_tax_id`, the payer's CUIT/CUIL |
+| `pse` | Colombia | Required: `pse_full_name`, `pse_document_type` (`CC` or `NIT`), `pse_document_number`, `pse_email`, `pse_bank_code`. Optional: `pse_phone`, `pse_allowed_tax_ids` |
+| `international_swift` | International | |
+
+## On-ramp: create the payin
+
+Create the payin from the quote before `expires_at`. The answer carries the `instructions` the
+customer follows to pay from their bank: a PIX code, a CLABE, a CBU or the method's equivalent.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/onramp/payins \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "payin_quote_id": "pq_000000000000" }'
+```
+
+```ts
+const quote = await client.onramp.quote(quoteBody); // the quote body above
+const payin = await client.onramp.createPayin({ payin_quote_id: quote.id });
+```
+
+```json
+{
+  "id": "clz9xpayin0001",
+  "blindpayId": "pi_000000000000",
+  "status": "processing",
+  "token": "USDC",
+  "network": "base",
+  "paymentMethod": "pix",
+  "senderAmount": "10000",
+  "receiverAmount": "9950",
+  "instructions": { "pix_code": "00020126...5204000053039865802BR..." },
+  "createdAt": "2026-06-28T12:00:00.000Z"
+}
+```
+
+Creating a payin is idempotent per quote: retrying with the same `payin_quote_id` returns the same
+payin, never a second one. Show the `instructions` to the customer, then follow the payin by webhook
+or with `GET /v1/onramp/payins/{id}`.
+
+### Stellar wallets need a trustline
+
+A Stellar account must trust the stablecoin before it can hold it. `POST /v1/onramp/trustline` with
+the wallet's `address` returns the unsigned transaction that adds the trustline, as the fiat partner
+builds it. The customer signs and submits it from their wallet; Cosmos Pay never signs and stores
+nothing.
+
+### Virtual accounts
+
+For repeat deposits, open a **virtual account**: a bank account in the receiver's name whose deposits
+are converted to `token` and sent to a wallet. `POST /v1/onramp/receivers/{receiverId}/virtual-accounts`
+takes `banking_partner` (`jpmorgan`, `citi`, `hsbc` or `cfsb`), `token` and `blockchain_wallet_id`;
+`GET` on the same path lists them.
+
+## Off-ramp: quote a payout
+
+`bank_account_id` is the `id` of one of the receiver's bank accounts. `network` is where the
+customer sends the stablecoin from: `ethereum`, `base`, `arbitrum`, `polygon`, `stellar` or `solana`
+(`sepolia`, `base_sepolia`, `arbitrum_sepolia`, `polygon_amoy`, `stellar_testnet` or `solana_devnet`
+for tests). `cover_fees` is required here.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/offramp/quotes \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "bank_account_id": "clz9xbank00001",
+    "currency_type": "sender",
+    "cover_fees": false,
+    "request_amount": 10000,
+    "network": "base",
+    "token": "USDC"
+  }'
+```
+
+The quote lasts about five minutes. `receiver_amount` and `receiver_local_amount` are the local money
+the bank account receives, in minor units. On an EVM network the quote also carries `contract`, the
+`approve` call the customer signs:
+
+```json
+{
+  "id": "qe_000000000000",
+  "expires_at": 1782692400,
+  "sender_amount": 10000,
+  "receiver_amount": 156129400,
+  "receiver_local_amount": 156129400,
+  "contract": {
+    "abi": [],
+    "address": "0x...",
+    "functionName": "approve",
+    "blindpayContractAddress": "0x...",
+    "amount": "10000",
+    "network": { "name": "base", "chainId": 8453 }
+  }
+}
+```
+
+## Off-ramp: sign and create the payout
+
+How the customer authorizes the transfer depends on the network:
+
+| Sent from | Before the payout | `chain` | `signed_transaction` |
+| --- | --- | --- | --- |
+| An EVM network | The customer sends the quote's `approve` from their wallet: the token contract at `contract.address` approves the spender `contract.blindpayContractAddress` for `contract.amount`. | `evm` | Not used |
+| Stellar or Solana | `POST /v1/offramp/payouts/authorize` with `quote_id`, `sender_wallet_address` and `chain`; the customer signs its `unsigned_transaction`. | `stellar` or `solana` | Required |
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/offramp/payouts \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "quote_id": "qe_000000000000",
+    "sender_wallet_address": "0x...",
+    "chain": "evm"
+  }'
+```
+
+```ts
+const payout = await client.offramp.createPayout({
+  quote_id: 'qe_000000000000',
+  sender_wallet_address: 'G...',
+  chain: 'stellar',
+  signed_transaction: signedXdr,
+});
+```
+
+A quote is paid out at most once: retrying with the same `quote_id` returns the same payout. The
+answer is the payout with its `status`, `token`, `network`, `rail`, `senderAmount`,
+`receiverAmount` and `senderWalletAddress`. Authorize stores nothing, and Cosmos Pay never signs.
+
+### Compliance documents
+
+When a payout needs a supporting document, such as an invoice, upload the file with
+`POST /v1/kyc/upload` and attach it with `POST /v1/offramp/payouts/{id}/documents`:
+`transaction_document_type` (for example `invoice`), `transaction_document_id` (the invoice number)
+and `transaction_document_file` (the `file_url`).
+
+## Statuses
+
+A payin's or payout's `status` is the fiat partner's (for example `processing`). Four statuses mean
+the money stopped moving:
+
+| `status` | Meaning |
+| --- | --- |
+| `completed` | Delivered: the stablecoin reached the wallet, or the local money reached the bank account. |
+| `failed` | The fiat partner could not complete it. |
+| `refunded` | The money was returned to the sender. |
+| `cancelled` | Canceled before it completed. |
+
+`GET /v1/onramp/payins/{id}` and `GET /v1/offramp/payouts/{id}` answer from Cosmos Pay's record while
+it was updated in the last 60 seconds, and refresh from the fiat partner otherwise; when the fiat
+partner cannot answer, you get the stored record. The lists read the stored records only, newest
+first, paginated with `take` (up to 100) and `skip`.
+
+## Webhooks
+
+| Event | When |
+| --- | --- |
+| `PAYIN_CREATED`, `PAYOUT_CREATED` | The fiat partner registered it. |
+| `PAYIN_UPDATED`, `PAYOUT_UPDATED` | Its status or amounts changed. |
+| `PAYIN_COMPLETED`, `PAYOUT_COMPLETED` | It completed. Sent once per payin or payout. |
+
+Branch on `data.status`. `data` carries identifiers, status and amounts: `id` (the record's
+`blindpayId`), `external_id`, `status`, `token`, `network`, `sender_amount`, `receiver_amount`,
+`receiver_id`, the quote id, `created_at` and `updated_at`, plus `payment_method` for payins and
+`rail` and `bank_account_id` for payouts. It never carries funding instructions or bank details:
+read the payin for its `instructions`. Register endpoints as in [Webhooks](/sdk/server/webhooks).
+
+## Errors
+
+| Status and `code` | When |
+| --- | --- |
+| `400 validation_failed` | The body failed validation, such as a missing `payer_rules` field or `signed_transaction`. |
+| `400 quote_expired` | The quote is past its `expires_at`. Quote again. |
+| `403 account_disabled` | The receiver's fiat account is disabled. |
+| `404 not_found` | The wallet, bank account, payin or payout is not yours, or belongs to the other environment. |
+| `404 quote_not_found` | The quote is not yours, is from the other ramp or from the other environment. |
+| `429 rate_limited` | A budget below was exceeded; wait for `Retry-After`. |
+| `502 provider_error` | The fiat partner refused the request. |
+| `503 provider_unavailable`, `504` | The fiat partner could not be reached or did not answer in time. Retry the same quote. |
+| `503 misconfigured` | The fiat partner is not configured for your key's environment. |
+
+## Limits
+
+| What | Limit |
+| --- | --- |
+| Payin quotes, payout quotes | 30 a minute each |
+| Payins | 10 a minute |
+| Payout authorize and create | 10 a minute together |
+| Trustlines | 20 a minute |
+| Payout documents | 20 per 10 minutes |
+| Quotes, payins, payouts, authorize and documents, with KYC uploads and terms of service | 60 a minute per account, together |
+| Quote lifetime | About 5 minutes |
+
+## Next steps
+
+<Cards>
+  <Card title="Verify customers (KYC)" href="/guides/kyc" description="Receivers, wallets and bank accounts the ramps need." />
+  <Card title="On-ramp API reference" href="/api/onramp" description="Quotes, payins, trustlines and virtual accounts." />
+  <Card title="Off-ramp API reference" href="/api/offramp" description="Quotes, authorize, payouts and documents." />
+  <Card title="Local money" href="/guides/local-money" description="Charge in local money and buy or sell through the P2P market." />
+</Cards>

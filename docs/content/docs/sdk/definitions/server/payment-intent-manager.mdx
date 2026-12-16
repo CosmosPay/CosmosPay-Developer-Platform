@@ -1,9 +1,9 @@
 ---
 title: "PaymentIntentManager"
-description: "Manages Stellar payment intents — client.paymentIntents. Reference for the PaymentIntentManager class of @cosmosapp/pay_sdk: its members and their signatures."
+description: "Manages Stellar payment intents, client.paymentIntents. Reference for the PaymentIntentManager class of @cosmosapp/pay_sdk: its members and their signatures."
 ---
 
-Manages Stellar payment intents — `client.paymentIntents`.
+Manages Stellar payment intents, `client.paymentIntents`.
 
 ## Methods
 
@@ -23,7 +23,7 @@ createTx(options: CreateTxPaymentIntentOptions): Promise<PaymentIntent>
 
 ### createPay()
 
-Create a `pay` intent (no source → a payment link + QR, no XDR): SEP-7 on Stellar (the default), Solana Pay with `chain: 'solana'`, EIP-681 with `chain: 'monad'`.
+Create a `pay` intent (no source → a payment link + QR, no XDR): SEP-7 on Stellar (the default), Solana Pay with `chain: 'solana'`, EIP-681 with `chain: 'monad'` or `'arc'`.
 
 ```ts
 createPay(options: CreatePayPaymentIntentOptions): Promise<PaymentIntent>
@@ -51,7 +51,7 @@ fetch(id: string): Promise<PaymentIntent>
 
 ### transitions()
 
-Every status change an intent went through, oldest first — who moved it (`api`, `validate`, `observer`, `system`), when, and with which transaction.
+Every status change an intent went through, oldest first, who moved it (`api`, `validate`, `observer`, `system`), when, and with which transaction.
 
 ```ts
 transitions(id: string): Promise<PaymentIntentTransitionData[]>

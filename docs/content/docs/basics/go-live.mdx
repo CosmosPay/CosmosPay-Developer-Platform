@@ -1,0 +1,136 @@
+---
+title: Go live checklist
+description: What to check before you switch your Cosmos Pay integration from test networks to mainnet, from keys and webhooks to statuses, retries and limits.
+---
+
+Moving to production means swapping a `dv_` key for a `prod_` key: the key alone moves every request
+from test networks to mainnet, where real funds move. Your requests stay the same, so what needs
+checking is everything around them: keys, receiving addresses, webhooks and error handling. Work
+through this list before you take real payments, then run one small real payment end to end.
+
+## Test the whole flow on test networks first
+
+- Build and run the complete flow with a `dv_` key: create the payment or swap, pay it, receive the
+  webhook, fulfill the order. See [Environments and networks](/basics/environments).
+- Read `GET /v1/payment-intents/networks` with your test key to see which networks you can test on.
+  On networks paid through a deposit address, the sandbox settles links in a test stablecoin, with no
+  commission and no merchant fee.
+- Some products exist on mainnet only: swaps on Solana and Monad, opening cross-chain swaps, and the
+  USDT0 and USDC bridges. Test those with a production key and a small amount.
+- Exercise the unhappy paths too: an expired link, a failed or canceled payment, a webhook your server
+  rejects.
+
+## Use a production key with the least scope
+
+- Switch the dashboard to **Production** and create a `prod_` key for each service that calls the API.
+  See [Get your API key](/api-keys).
+- Give each key the **User** role and only the [scopes](/api-keys#scopes) it uses. A server that only
+  creates and reads payments needs `payments:write` and `payments:read`. Keep **Admin** keys, which hold
+  every scope, for the rare tool that needs them.
+- Confirm your plan's limits leave room for the keys you need. See
+  [plans and limits](/basics/team#plans-and-limits).
+
+## Protect your keys and secrets
+
+- Keep API keys and webhook secrets on your server, in environment variables or a secret manager.
+  Never put them in a web page, a mobile app or a repository.
+- Call the API from your server only. Routes that take an API key do not answer cross-origin requests
+  from your web pages.
+- If a key leaks, revoke it in **Developers > API keys** and create a new one. A revoked key stops
+  working at once.
+- When someone leaves your team, remove them in **Settings > Organization**: the API keys they made for the organization are
+  revoked with them. Each person sees only their own keys, so first move any integration that runs on their keys to
+  a key of your own.
+
+## Check where the money goes
+
+- Make sure every receiving address is one you control **on that network**. Payments are delivered
+  to the `destination` you send, and a payment sent to a wrong address cannot be recalled.
+- In the dashboard, connect your receiving wallets under **Settings > Organization**. Each wallet is
+  proven with a signature, and payment links created in the dashboard can only pay into them.
+- On Stellar, an account that receives an issued asset, such as USDC, must trust it first. Routes that
+  check it answer `400 trustline_missing` (a Stellar transaction intent, for example), and only that
+  account can add the trustline. Protected payments require the merchant's account to trust USDC.
+
+## Register and verify a production webhook
+
+- Register an endpoint with an `https` URL on a public host. See [Webhook events](/basics/webhooks).
+- Store its secret, verify the `X-Cosmos-Signature` of every delivery against the raw body, and refuse
+  old timestamps.
+- Answer `2xx` within a few seconds and do slow work from a queue. Failed deliveries are retried a
+  limited number of times.
+- Deduplicate on the event `id`: delivery is at least once and in no guaranteed order.
+- Your endpoints receive events from your test keys too. Check `network` in the record (`public` on
+  mainnet) before you fulfill anything.
+- Send a test event with **Send test** in the dashboard, or `POST /v1/webhooks/{id}/ping`, and check
+  your server accepted it.
+
+## Handle every final status
+
+Fulfill on the status of the record, never on a browser event or a redirect. For payment intents:
+
+| Status | What to do |
+| :--- | :--- |
+| `SUCCEEDED` | Fulfill the order. Final |
+| `FAILED` | Do not fulfill. Final |
+| `CANCELLED` | Do not fulfill. Final |
+| `EXPIRED` | Stop offering the link, but keep listening: a payment verified later still settles it as `SUCCEEDED` |
+
+The same holds for other products: a checkout session can complete after it expired, a swap marked
+failed can still succeed if its transaction lands, and a cross-chain swap can end refunded. Each
+guide lists its statuses: [payment links](/guides/payment-links),
+[checkout sessions](/guides/checkout-sessions), [swaps](/guides/swaps) and
+[protected payments](/guides/protected-payments).
+
+## Make every create safe to retry
+
+- Send an `Idempotency-Key` on every create that takes one, and reuse it when you retry the same
+  operation. The same key with a different request answers `409 idempotency_conflict`. See
+  [idempotency keys](/basics/requests#retry-safely-with-idempotency-keys).
+- For payment intents, set your own `memo` (numeric) so a retry returns the intent already created.
+  When you omit it, every call creates a new intent.
+- The SDK retries network errors and `408`, `429`, `500`, `502`, `503` and `504` answers on its own,
+  creates included, so pass an idempotency key or memo when you create through it too.
+
+## Reconcile with reads
+
+Webhooks tell you something changed. The API is the source of truth.
+
+- Before you release goods, read the record with your key, for example
+  `GET /v1/payment-intents/{id}`, and check its `status`, `amount`, `asset` and `network`.
+- Run a periodic job that lists recent records (`GET /v1/payment-intents?createdFrom=...`) and settles
+  any your webhook handler missed.
+- After an outage on your side, look for failed deliveries in `GET /v1/webhooks/{id}/deliveries` and
+  redeliver them, or reconcile from the lists.
+
+## Respect rate limits and retry well
+
+- Read `RateLimit-Remaining` and slow down before you hit `0`. On `429`, wait `Retry-After` seconds.
+  See [rate limits](/basics/requests#rate-limits).
+- Retry `502`, `503`, `504` and `500` with exponential backoff and the same idempotency key.
+- Do not retry `misconfigured` (`503`): it needs support, not another attempt. Do not retry `4xx`
+  answers other than `408` and `429` without changing the request.
+- Branch on the error's `code`, never on its `message`.
+
+## Embed: allow Cosmos Pay in your Content Security Policy
+
+If you use the [pay button or the embedded checkout](/embed) and your site sends a
+`Content-Security-Policy`, allow:
+
+| Directive | Value |
+| :--- | :--- |
+| `script-src` | `https://payments.cosmospay.lat` |
+| `connect-src` | `https://api.cosmospay.lat` |
+| `img-src` | `data:` |
+
+If your page sends `Cross-Origin-Opener-Policy: same-origin`, use `same-origin-allow-popups` so the
+pay button keeps receiving updates from its popup. Treat the elements' events as hints for your page
+only, and confirm every payment on your server.
+
+## Next steps
+
+<Cards>
+  <Card title="Environments and networks" href="/basics/environments" description="What a production key reaches on every network." />
+  <Card title="Webhook events" href="/basics/webhooks" description="Every event, its signature and its retries." />
+  <Card title="Requests, errors and limits" href="/basics/requests" description="Error codes, rate limits and idempotency in detail." />
+</Cards>

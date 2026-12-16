@@ -1,0 +1,69 @@
+---
+title: "CheckoutSessionManager"
+description: "Checkout sessions: client.checkoutSessions. One purchase paid to your wallet, offered to the buyer in every way you can be paid, and reported with one webhook…"
+---
+
+Checkout sessions: `client.checkoutSessions`. One purchase paid to your wallet, offered to the buyer in every way you can be paid, and reported with one webhook (`CHECKOUT_SESSION_COMPLETED`, or `CHECKOUT_SESSION_EXPIRED`), however the buyer paid. Today the method is `crypto`: the session's payment intent, paid from any wallet or from another network. New methods appear in `methods` with no change here.
+
+## Methods
+
+### create()
+
+Create a session and its payment intent.
+
+```ts
+create(options: CreateCheckoutSessionOptions): Promise<CheckoutSession>
+```
+
+**Parameters**
+
+- `options`: `CreateCheckoutSessionOptions`
+
+**Returns** [`Promise<CheckoutSession>`](/sdk/definitions/server/checkout-session)
+
+### list()
+
+Your sessions on the key's network, newest first.
+
+```ts
+list(options?: ListCheckoutSessionsOptions): Promise<CheckoutSessionPage>
+```
+
+**Parameters**
+
+- `options` _(optional)_: `ListCheckoutSessionsOptions`
+
+**Returns** `Promise<CheckoutSessionPage>`
+
+### fetch()
+
+One session, completed first if its payment landed.
+
+```ts
+fetch(id: string): Promise<CheckoutSession>
+```
+
+**Parameters**
+
+- `id`: `string`
+
+**Returns** [`Promise<CheckoutSession>`](/sdk/definitions/server/checkout-session)
+
+### expire()
+
+End an open session before its time (the order was cancelled): its payment intent is cancelled first, so it can no longer be paid. A session already paid answers `completed`.
+
+```ts
+expire(id: string): Promise<CheckoutSession>
+```
+
+**Parameters**
+
+- `id`: `string`
+
+**Returns** [`Promise<CheckoutSession>`](/sdk/definitions/server/checkout-session)
+
+## Related
+
+- [CheckoutSession](/sdk/definitions/server/checkout-session)
+- [BaseManager](/sdk/definitions/server/base-manager)

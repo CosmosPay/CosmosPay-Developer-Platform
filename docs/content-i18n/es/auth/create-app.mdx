@@ -1,0 +1,154 @@
+---
+title: Crear una app
+description: Registra una app en el panel o a través de la API, elige su billetera, redes, métodos de inicio de sesión y dominios, y encuentra su App ID y su conjunto de claves.
+metaDescription: "Registra una app en el panel o por API, elige su billetera, redes, métodos de inicio de sesión y dominios, y encuentra tu App ID y tu conjunto de claves."
+---
+
+Una **app** es un producto que inicia sesión de sus usuarios con Cosmos Pay. Tiene sus propios usuarios, sus propias
+claves de firma y su propia configuración. Una organización puede tener hasta **20 apps**. Crea una por
+producto, y una distinta por entorno si quieres mantener separados a los usuarios de prueba de los reales.
+
+## Créala en el panel [#create-it-in-the-dashboard]
+
+1. Inicia sesión en [dev.cosmospay.lat](https://dev.cosmospay.lat) y abre **Auth** en la barra lateral.
+2. Pulsa **Nueva app** y completa los cinco pasos:
+
+| Paso | Campo | Qué ingresar |
+| :--- | :--- | :--- |
+| **App** | Nombre de la app | Hasta 60 caracteres. Tus usuarios lo ven en la pantalla de inicio de sesión y en el email con el código ("Your Acme sign-in code" para una app llamada Acme). |
+| | URL del logo (opcional) | Una imagen cuadrada con `https`, de al menos 128 px. Se muestra solo en el panel, nunca en los emails. |
+| **Wallet** | ¿Qué wallet reciben tus usuarios? | **Una wallet por app** (`isolated`) o **Cosmos Pay Wallet** (`shared`). No se puede cambiar una vez creada la app. Consulta [Dos tipos de billetera](/auth/overview#two-kinds-of-wallet). |
+| **Redes** | ¿En qué redes tienen wallets tus usuarios? | Al menos una entre Arc, Monad, Solana y Stellar. Las billeteras nuevas se crean solo en estas redes, y el token de identidad lista solo las billeteras en ellas. |
+| **Inicio de sesión** | ¿Cómo inician sesión tus usuarios? | Cualquiera entre Google, GitHub, Código por email, X y Discord. |
+| **Dominios** | Dominios permitidos | Los orígenes exactos en los que se ejecutan tus páginas, por ejemplo `https://app.example.com` y `http://localhost:5173`. |
+| | URLs de retorno (opcional) | Páginas a las que el proveedor devuelve al usuario después de iniciar sesión. Déjalo vacío para usar una ventana emergente. Consulta [URLs de retorno](#return-urls-optional). |
+
+3. Pulsa **Crear app**. El panel confirma que la app está lista y se abre en su propia vista.
+
+Una app con **Cosmos Pay Wallet** también pregunta qué es la app y por qué necesita la billetera propia de tus usuarios (de 20
+a 1000 caracteres). Cosmos Pay lo lee antes de aprobar la app, y nadie puede iniciar sesión en ella hasta
+que se apruebe.
+
+## Dominios permitidos [#allowed-domains]
+
+Las rutas de inicio de sesión comparan el encabezado `Origin` del navegador con esta lista, de forma exacta. Una página en cualquier
+otro origen recibe `403 wallet_app_origin_not_allowed`.
+
+- Escribe solo el origen: esquema, host y un puerto opcional. Sin ruta y sin barra final
+  (`https://app.example.com`, no `https://app.example.com/`).
+- `https` en todos los casos, y `http` simple solo en `localhost`, `127.0.0.1` y `[::1]` para desarrollo.
+- Cada subdominio es su propio origen. No hay comodines.
+- Hasta 20 orígenes por app.
+
+## URLs de retorno (opcional) [#return-urls-optional]
+
+Por defecto, cuando una persona termina en Google o GitHub, el callback del proveedor muestra una página breve
+que cierra la ventana emergente por sí sola, y tu página conoce el resultado mediante sondeo. Indica una **URL de retorno**
+solo si quieres que el callback envíe el navegador a una de tus páginas (por ejemplo en una
+app móvil con un esquema personalizado, o en un inicio de sesión que se ejecuta en la misma pestaña):
+
+- Hasta 20 por app, cada una una URL absoluta sin query ni fragmento.
+- `https`, un esquema personalizado (`myapp://auth/done`), o `http` en la interfaz de loopback (el puerto de
+  una entrada `127.0.0.1` no se compara).
+- El callback redirige a ella con `?state=…`, más `&error=<reason>` cuando el inicio de sesión falló.
+  Tu página canjea entonces el inicio de sesión exactamente igual que tras una ventana emergente.
+- La página debe mantener su fragmento de URL para sí misma (sin analíticas ni redirecciones que lo lean): puede
+  llegar ahí un valor de un solo uso.
+
+Configúralas en el paso **Dominios**, o como `returnUrls` a través de la API.
+
+## Valores de integración [#integration-values]
+
+La vista de la app tiene un panel **Integración** con lo que tu código necesita:
+
+| Valor | Ejemplo | Lo usa |
+| :--- | :--- | :--- |
+| **Encabezado** | `X-Cosmos-App: app_3f9a2c71d04e8b5a6c1f2e90` | Tus páginas, en cada solicitud de inicio de sesión. El App ID es público. |
+| **Conjunto de claves (JWKS)** | `https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/app_3f9a…` | Tu backend, para verificar los tokens de identidad. |
+
+La vista también lista los usuarios de la app, sus [claves de firma](/auth/identity-tokens#signing-keys) y
+sus [clientes de Google y GitHub](/auth/oauth-clients).
+
+## Cambiar, deshabilitar o eliminar [#change-disable-or-delete]
+
+- **Editar** cambia el nombre, el logo, las redes, los métodos de inicio de sesión y los dominios. Cambiar el nombre, el logo
+  o los dominios de una app aprobada con Cosmos Pay Wallet la devuelve a revisión.
+- **Quitar una red** nunca deja a nadie fuera: los usuarios conservan las billeteras que crearon en ella, y tu
+  app simplemente deja de recibirlas en el token de identidad.
+- **Deshabilitar** detiene de inmediato todos los inicios de sesión y renovaciones de tokens y conserva los usuarios y sus copias de seguridad.
+  **Habilitar** lo restablece todo.
+- **Eliminar** borra la app de forma definitiva: su inicio de sesión se detiene, su App ID nunca vuelve a funcionar y, en una
+  app con Una wallet por app, se eliminan todas las cuentas junto con las copias de seguridad en la nube de sus billeteras (las
+  billeteras en sí permanecen en los dispositivos de los usuarios). Esto no se puede deshacer. Deshabilita la app en su lugar
+  para conservar todo.
+
+En una organización, los miembros necesitan los permisos de **Auth** (crear, editar, eliminar) que un propietario o
+administrador les otorga. Consulta [Organizaciones, equipo y roles](/basics/team).
+
+## Administra apps con la API [#manage-apps-with-the-api]
+
+El mismo registro está disponible con una clave secreta que tenga el alcance `wallet-apps:write` (las lecturas
+necesitan `wallet-apps:read`). La organización de la clave es la propietaria de la app.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/wallet-apps \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Acme Rewards",
+    "mode": "isolated",
+    "chains": ["stellar", "solana"],
+    "methods": ["google", "github", "email"],
+    "allowedOrigins": ["https://app.acme.example", "http://localhost:5173"]
+  }'
+```
+
+```json
+{
+  "id": "app_3f9a2c71d04e8b5a6c1f2e90",
+  "name": "Acme Rewards",
+  "logoUrl": null,
+  "mode": "isolated",
+  "allowedOrigins": ["https://app.acme.example", "http://localhost:5173"],
+  "returnUrls": [],
+  "methods": ["google", "github", "email"],
+  "chains": ["stellar", "solana"],
+  "status": "active",
+  "review": null,
+  "jwksUrl": "https://api.cosmospay.lat/cosmos-api/v1/wallet-apps/jwks/app_3f9a2c71d04e8b5a6c1f2e90",
+  "createdAt": "2026-12-06T20:00:00.000Z",
+  "updatedAt": "2026-12-06T20:00:00.000Z"
+}
+```
+
+| Operación | Ruta |
+| :--- | :--- |
+| Crear | `POST /v1/wallet-apps` (una app `shared` también envía `reviewRequest`) |
+| Listar | `GET /v1/wallet-apps` |
+| Leer una, con conteo de usuarios, claves y clientes OAuth | `GET /v1/wallet-apps/{id}` |
+| Cambiar, deshabilitar (`"status": "disabled"`) o habilitar | `PATCH /v1/wallet-apps/{id}` |
+| Eliminar | `DELETE /v1/wallet-apps/{id}` |
+| Pedir revisión de nuevo (apps compartidas) | `POST /v1/wallet-apps/{id}/review` |
+| Listar usuarios (`take` hasta 100, `skip`) | `GET /v1/wallet-apps/{id}/users` |
+
+Si omites `chains` al crear, se usa solo Stellar. Una clave que no pertenece a ninguna organización recibe
+`403 wallet_app_organization_required`, y una app número 21 recibe `409 wallet_app_limit`. La app de otra
+organización responde `404`. Cada campo está en la [referencia de Wallet Apps](/api/wallet-apps).
+
+## Usuarios [#users]
+
+**Usuarios** en la vista de la app, o `GET /v1/wallet-apps/{id}/users`, lista a todos los que iniciaron sesión,
+primero los vistos más recientemente. Cada usuario tiene un `id` (el `sub` de sus tokens de identidad en esta app),
+email, nombre, avatar, el método con el que inició sesión por última vez, sus billeteras en las redes de la app, y
+cuándo se creó y se vio por última vez. La lectura de la propia app añade `users.total` y `users.active30d`
+(que iniciaron sesión o renovaron un token en los últimos 30 días).
+
+La misma persona tiene un **id distinto en cada app**, de modo que dos apps no pueden correlacionar a sus usuarios por id.
+
+## Próximos pasos [#next-steps]
+
+<Cards>
+  <Card title="Construir el inicio de sesión" href="/auth/sign-in" description="Llama a las rutas de inicio de sesión desde tus páginas." />
+  <Card title="Tus propios clientes OAuth" href="/auth/oauth-clients" description="Muestra el nombre de tu app en las pantallas de Google y GitHub." />
+  <Card title="Referencia de Wallet Apps" href="/api/wallet-apps" description="Cada campo y respuesta del registro." />
+</Cards>

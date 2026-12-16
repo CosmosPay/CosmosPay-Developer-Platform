@@ -16,6 +16,7 @@
     "recipes",
     "swaps",
     "private-payments",
-    "usdt0"
+    "usdt0",
+    "checkout-sessions"
   ]
 }

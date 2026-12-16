@@ -1,0 +1,229 @@
+---
+title: "Monnaie locale : P2P et paiements par QR"
+description: Facturez vos clients en monnaie locale avec un QR qui se règle vers votre portefeuille sous forme de jeton, et permettez d'acheter ou de vendre des cryptos contre de la monnaie locale via le marché P2P.
+metaDescription: "Facturez en monnaie locale avec un QR réglé vers votre portefeuille sous forme de jeton, et achetez ou vendez des cryptos contre monnaie locale via le P2P."
+---
+
+Vos clients paient en pesos et dans d'autres monnaies locales ; vous recevez un jeton sur votre propre compte EVM.
+Un **paiement à encaisser** (une demande de paiement) est un montant en monnaie locale présenté sous forme de QR et de
+page de paiement. Le payeur le règle par virement bancaire ou avec un moyen de paiement local, et le jeton est livré
+directement au compte que vous avez indiqué. Cosmos Pay ne détient jamais les fonds.
+
+Le même marché P2P permet aussi à une personne d'**acheter** un jeton avec de la monnaie locale ou d'en **vendre** un
+contre de la monnaie locale, dans une fenêtre hébergée où elle vérifie son identité et échange avec des vendeurs et des
+acheteurs P2P. Vous ouvrez l'ordre ; le marché s'occupe du reste.
+
+<Callout title="Votre clé détermine le marché">
+Une clé `prod_` lit et échange sur le mainnet. Une clé `dv_` utilise le sandbox de la place de marché, qui propose
+uniquement Arbitrum Sepolia (`chainId` 421614) et son USDT de test. Les enregistrements de l'un ne se retrouvent pas avec
+l'autre.
+</Callout>
+
+## Avant de commencer [#before-you-start]
+
+- **Scopes.** Les paiements à encaisser et les achats exigent `onramp:read` et `onramp:write` ; les ventes exigent
+  `offramp:read` et `offramp:write`.
+- **Un compte EVM que vous contrôlez** sur la chaîne que vous choisissez. Cosmos Pay ne le vérifie pas : contrôlez donc
+  l'adresse avant de créer un paiement à encaisser.
+- **La clé publique partagée** peut lire le marché, obtenir une cotation, ouvrir des sessions et créer des paiements à
+  encaisser. Chaque enregistrement qu'elle crée revient avec un `publicToken` ; envoyez-le comme `X-Record-Token` pour
+  lire ou annuler cet enregistrement. Elle ne peut pas lister les enregistrements.
+
+## Lire le marché [#read-the-market]
+
+Le marché liste ce qui peut être échangé maintenant : chaque devise avec son prix (monnaie locale par stablecoin USD), son
+minimum et ses moyens de paiement, ainsi que les chaînes qu'un ordre peut désigner.
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/onramp/p2p/market \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```json
+{
+  "currencies": [
+    {
+      "id": "ARS",
+      "name": "Argentine Pesos",
+      "price": "1677.89",
+      "minAmount": "8389.45",
+      "paymentMethods": [{ "id": "bank_tx_ar", "name": "Bank Transfer (ARS)" }]
+    }
+  ],
+  "networks": [{ "chainId": 42161, "name": "Arbitrum", "tokenCount": 2768 }],
+  "defaultToken": { "chainId": 42161, "address": "0x...", "symbol": "USDT0", "decimals": 6 }
+}
+```
+
+Il est mis en cache pendant une minute au maximum. `GET /v1/onramp/p2p/market` décrit les achats et les paiements à
+encaisser, et `GET /v1/offramp/p2p/market` décrit les ventes (son `minAmount` est en USD). Pour choisir un jeton,
+parcourez `GET /v1/onramp/p2p/tokens?chainId=42161` page par page (`q` recherche par symbole ou adresse exacte, `take`
+jusqu'à 200) : les principaux actifs de la chaîne viennent en premier. L'adresse zéro désigne la monnaie native de la
+chaîne.
+
+## Encaisser avec un QR [#charge-with-a-qr]
+
+Créez le paiement à encaisser avec le montant en monnaie locale, le jeton souhaité et le compte vers lequel il va.
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/onramp/p2p/payment-requests \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "currency": "ARS",
+    "amount": "15000",
+    "chainId": 42161,
+    "token": "0x...",
+    "address": "0x...",
+    "description": "Table 4",
+    "expiresInMinutes": 1440
+  }'
+```
+
+| Champ | Règles |
+| --- | --- |
+| `currency` | Un `id` des `currencies` du marché. |
+| `amount` | De la monnaie locale sous forme de chaîne décimale, deux décimales au maximum, au moins le `minAmount` de la devise. |
+| `chainId`, `token` | Une chaîne des `networks` du marché et un contrat de jeton sur celle-ci. |
+| `address` | Votre compte EVM sur cette chaîne. Chaque paiement y est livré ; le payeur ne le voit jamais. |
+| `description` | Facultatif. Une ligne de 1 à 140 caractères, affichée au payeur. |
+| `expiresInMinutes` | Facultatif. De 5 à 43200 (30 jours) ; un jour par défaut. |
+
+Le paiement à encaisser est créé quand au moins un moyen de paiement accepte ses conditions ; sinon la réponse est
+`400 validation_failed` avec la raison. La réponse comprend :
+
+- `url`, la page du payeur (`https://payments.cosmospay.lat/fiat/{id}`), et `qr`, une URL de données PNG de celle-ci.
+  Présentez l'un ou l'autre.
+- `methods`, la façon dont il peut être payé, dans l'ordre où la page les propose : `transfer` (un virement bancaire) et
+  `p2p` (d'autres moyens locaux).
+- `estimatedAmountOut`, la quantité approximative de jeton que le montant achète au prix du marché. Le payeur se voit
+  proposer le chiffre ferme, frais compris, avant de payer.
+
+### Statuts d'un paiement à encaisser [#charge-statuses]
+
+| `status` | Signification |
+| --- | --- |
+| `open` | En attente d'un paiement. |
+| `processing` | Un paiement est arrivé et le jeton est en route. Il n'expire pas et ne peut pas être annulé. |
+| `paid` | Livré. `paidAt`, `paidAmount`, `paidTxHash` et `paidMethod` indiquent quand, combien, la transaction et comment. |
+| `expired` | Après `expiresAt` sans paiement. |
+| `cancelled` | Vous l'avez annulé. |
+
+Suivez un paiement à encaisser en le lisant avec `GET /v1/onramp/p2p/payment-requests/{id}` jusqu'à ce qu'il soit `paid` ;
+`GET /v1/onramp/p2p/payment-requests` les liste, du plus récent au plus ancien. Un paiement à encaisser passe à `paid`
+uniquement lorsque la confirmation signée de la place de marché, ou la propre lecture de l'ordre par Cosmos Pay, montre un
+achat qui a livré au moins le montant, dans la devise du paiement, à son adresse, sa chaîne et son jeton. Le premier
+paiement qui y parvient l'emporte. Un paiement déjà en cours se termine encore après l'expiration ou l'annulation du
+paiement à encaisser, qui indique alors `paid`.
+
+Pour arrêter de nouveaux paiements, appelez `POST /v1/onramp/p2p/payment-requests/{id}/cancel`. Un paiement à encaisser qui
+n'est pas `open` répond `409 request_closed`.
+
+## Comment le payeur paie [#how-the-payer-pays]
+
+Le payeur ouvre la page, choisit comment payer, et n'a jamais besoin d'un compte chez vous.
+
+- **Virement bancaire** (`transfer`, ARS). Le payeur saisit son CUIT/CUIL ou son DNI et obtient un alias, un CVU et le
+  montant exact à envoyer depuis un compte à son nom. Détails ci-dessous.
+- **Un autre moyen local** (`p2p`). La page ouvre la fenêtre hébergée de la place de marché dans un nouvel onglet, où le
+  payeur vérifie son identité et paie un vendeur P2P, qui livre le jeton à votre adresse.
+- **Un virement vers une personne vérifiée, dans la page.** Quand le `p2pDirect` du paiement à encaisser vaut `true` (les
+  paiements en ARS), le choix `p2p` reste sur votre page : le payeur vérifie une fois son e-mail, son téléphone et sa pièce
+  d'identité, choisit le compte bancaire depuis lequel il paie, et vire le montant exact à un vendeur vérifié. Le paiement
+  à encaisser indique `processing` dès que le payeur déclare avoir viré, et `paid` quand le vendeur livre. Si l'ordre est
+  annulé, le paiement à encaisser se rouvre ; s'il est contesté, il reste `processing` ; si personne ne répond dans un jour
+  après l'échéance, il se rouvre. Un payeur a au plus deux paiements en cours.
+
+## Accepter les virements bancaires [#accept-bank-transfers]
+
+Les virements bancaires sont versés sur un compte à votre nom. Ouvrez-le une fois par environnement :
+
+```bash
+curl -X POST https://api.cosmospay.lat/cosmos-api/v1/onramp/transfer/account \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "person",
+    "name": "Juan Pérez",
+    "taxId": "20-12345678-6",
+    "email": "juan@example.com",
+    "address": "Av. Corrientes 1234",
+    "dateOfBirth": "1990-01-15"
+  }'
+```
+
+`taxId` est le CUIT/CUIL (11 chiffres avec une clé de contrôle valide) ; une entreprise indique son CUIT, qui commence par
+30, 33 ou 34. Une personne envoie aussi `dateOfBirth`. `phone`, `city` et `postalCode` sont facultatifs. Seuls le nom, le
+type et les trois derniers chiffres de l'identifiant fiscal sont conservés.
+
+| `status` | Signification |
+| --- | --- |
+| `none` | Pas encore de compte. |
+| `pending` | Terminez la vérification à `verificationUrl`. |
+| `in_review` | Le partenaire de virements bancaires l'examine. |
+| `approved` | Les paiements à encaisser peuvent être réglés par virement vers son `alias` et son `cvu`. |
+| `rejected` | Voir `reason` ; ouvrez-le de nouveau avec des informations corrigées. |
+
+Lisez-le avec `GET /v1/onramp/transfer/account`. Une fois approuvé, un paiement à encaisser propose `transfer` lorsqu'il
+est en ARS, que son montant respecte les limites des virements bancaires et que son jeton est de ceux que le rail livre :
+sur le mainnet, de l'USDC ou de l'USDT sur Ethereum, Polygon ou Base, ou de l'USDT sur BNB Chain.
+
+**Comment un virement est rapproché.** Le document du payeur identifie le virement. Un dépôt règle le virement ouvert du
+même payeur, chez le même marchand, qui demande exactement son montant. Quand le même payeur a deux paiements à encaisser
+ouverts du même montant chez vous, le second virement demande quelques centimes de plus : dites donc aux payeurs d'envoyer
+le montant exact affiché. Un virement est encore rapproché jusqu'à 24 heures après son expiration. Un dépôt plus élevé ne
+règle un virement que si ce payeur n'a qu'un seul virement ouvert chez vous, et la totalité est alors convertie. Un dépôt
+qui ne correspond à rien (un autre document, un montant insuffisant) n'est pas converti, et Cosmos Pay le restitue. Le
+paiement à encaisser indique `processing` depuis le dépôt jusqu'à la livraison du jeton, puis `paid` avec
+`paidMethod: "transfer"`.
+
+## Acheter et vendre avec des sessions P2P [#buy-and-sell-with-p2p-sessions]
+
+Une **session** est un achat ou une vente dans la fenêtre hébergée de la place de marché. Les deux côtés prennent le même
+ordre : `currency`, `paymentMethod` (issu du marché), `chainId`, `token`, `amount` et `address`.
+
+| Côté | `amount` | `address` |
+| --- | --- | --- |
+| Achat (`/v1/onramp/p2p`) | La monnaie locale payée, deux décimales au maximum. | Où le jeton est livré. Fixé dans la fenêtre. |
+| Vente (`/v1/offramp/p2p`) | Le jeton vendu, jusqu'à ses décimales, d'une valeur d'au moins `minAmount` USD. | Le compte depuis lequel il est envoyé. Le vendeur connecte ce portefeuille. |
+
+1. `POST .../p2p/quotes` renvoie un prix ferme : `amountIn`, `amountOut`, `minAmountOut`, `exchangeRate`, le `fee` et
+   `expiresAt`. Rien n'est stocké.
+2. `POST .../p2p/sessions` enregistre l'ordre et renvoie `widgetUrl`. Ouvrez-le dans un nouvel onglet ou une nouvelle
+   fenêtre, pas dans une iframe.
+3. `GET .../p2p/sessions/{id}` renvoie la session avec le dernier `status` de la place de marché (`REQUESTED`,
+   `ACCEPTED`, `FIAT_PAID`, `FIAT_RECEIVED`, `COMPLETED`, `CANCELLED`, `DISPUTED` et d'autres) ; il vaut `null` tant que
+   la place de marché n'en a signalé aucun.
+
+## Erreurs [#errors]
+
+| Statut et `code` | Quand |
+| --- | --- |
+| `400 validation_failed` | L'ordre ou le paiement à encaisser ne correspond pas au marché (devise, moyen, chaîne, jeton, décimales ou minimum), avec la raison. |
+| `400 invalid_tax_id` | Le CUIT/CUIL ne se vérifie pas, ou ne correspond pas au type de compte. |
+| `403 account_required` | La clé publique partagée ne peut pas détenir de compte de virement bancaire. |
+| `404 not_found` | L'enregistrement n'est pas à vous, se trouve sur l'autre réseau, ou est de l'autre côté. |
+| `409 request_closed` | Le paiement à encaisser n'est pas `open`. |
+| `409 account_exists` | Un compte de virement bancaire existe et n'est pas rejeté. |
+| `429 rate_limited` | Un quota ci-dessous a été dépassé ; attendez `Retry-After`. |
+| `503 misconfigured` | Les cotations fermes ne sont pas disponibles sur ce déploiement. Le marché et les sessions fonctionnent toujours. |
+| `503 transfer_unavailable` | Les comptes de virement bancaire ne peuvent pas être ouverts pour le moment. |
+
+## Limites [#limits]
+
+| Quoi | Limite |
+| --- | --- |
+| Paiements à encaisser créés | 20 par minute |
+| Cotations | 30 par minute et par côté |
+| Sessions | 20 par minute et par côté |
+| Compte de virement bancaire | 5 requêtes par minute |
+| Pages de jetons | `take` jusqu'à 200 ; listes d'enregistrements jusqu'à 100 |
+
+## Étapes suivantes [#next-steps]
+
+<Cards>
+  <Card title="Référence de l'API on-ramp P2P" href="/api/p2p-onramp" description="Marché, jetons, cotations, sessions et paiements à encaisser." />
+  <Card title="Référence de l'API des virements bancaires" href="/api/bank-transfers" description="Ouvrez et lisez votre compte de virement bancaire." />
+  <Card title="Routes du payeur" href="/api/fiat-charges" description="Les routes sans clé qu'appelle la page du payeur." />
+  <Card title="Paiements locaux" href="/guides/local-payments" description="Rampes, paiements par QR et comptes locaux pour une personne vérifiée." />
+</Cards>

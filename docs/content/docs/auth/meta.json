@@ -1,0 +1,5 @@
+{
+  "title": "Auth",
+  "description": "Sign your users in with Google, GitHub, X, Discord or an email code, and give each a wallet.",
+  "pages": ["overview", "create-app", "sign-in", "identity-tokens", "wallet-backups", "oauth-clients"]
+}

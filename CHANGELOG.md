@@ -2,6 +2,28 @@
 
 All notable changes to the Cosmos Pay Developer Platform are documented here.
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by [git-cliff](https://git-cliff.org).
+## [0.40.4] - 2026-12-16
+
+### Bug Fixes
+- Keys:orphans skips a consumer with no keys (4ef23fa)
+
+## [0.40.3] - 2026-12-16
+
+### Bug Fixes
+- Revoke a removed member's API keys (35cf346)
+- Revoke a key minted while its creator was removed (621e32f)
+- Semver 7.8.6 under freighter-api (GHSA-rfgr-cjwv-66j6) (aff974e)
+
+## [0.40.2] - 2026-12-15
+
+### Bug Fixes
+- Pin css-what to 8.1.0 for three new advisories (cc396c7)
+
+### Documentation
+- Cover wallet sign-in, the basics and a guide per product (212c230)
+- Give six long translated descriptions a search description (c95e3bb)
+- Regenerate the SDK reference from its cleaned prose (78c8e83)
+
 ## [0.40.1] - 2026-12-08
 
 ### Miscellaneous

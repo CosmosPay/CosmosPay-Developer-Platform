@@ -1,0 +1,161 @@
+---
+title: Yield-Vaults
+description: Zeigen Sie Ihren Nutzern Yield-Vaults auf Stellar, lesen Sie deren Guthaben und erstellen Sie Einzahlungen und Abhebungen, die sie in ihrem eigenen Wallet signieren.
+metaDescription: "Zeigen Sie Ihren Nutzern Yield-Vaults auf Stellar, lesen Sie Guthaben und erstellen Sie Einzahlungen und Abhebungen, die sie im eigenen Wallet signieren."
+---
+
+Ein **Yield-Vault** ist ein Stellar-Smart-Contract, der Einzahlungen eines oder mehrerer Assets entgegennimmt und sie
+über die Strategien des Vault-Protokolls arbeiten lässt. Ein Einzahler erhält **Vault-Anteile**, deren Wert
+den vom Vault gehaltenen Assets folgt. Das Verbrennen von Anteilen gibt die zugrunde liegenden Assets zurück.
+
+Mit Cosmos Pay können Sie Vaults entdecken, die Position eines Kontos lesen und Einzahlungen und Abhebungen erstellen.
+Das Wallet Ihres Nutzers signiert jede Transaktion. Cosmos Pay leitet nur eine Transaktion weiter, die es für Ihren
+Schlüssel erstellt hat, signiert und ansonsten unverändert, sodass ein Submit nicht dazu dienen kann, irgendetwas anderes zu senden.
+
+## Bevor Sie beginnen [#before-you-start]
+
+- Ein [API-Schlüssel](/api-keys) mit `liquidity:read` und `liquidity:write` (Schlüssel mit `swaps:read` und
+  `swaps:write` werden ebenfalls akzeptiert). Der gemeinsame öffentliche Schlüssel kann keine Vaults nutzen.
+- Der Schlüssel bestimmt das Netzwerk: Ein `prod_`-Schlüssel liest und erstellt im Stellar-Mainnet, ein `dv_`-Schlüssel im
+  Testnet.
+- Vaults sind Soroban-Contracts (`C...`-Adressen); der Einzahler ist ein Stellar-Konto (`G...`).
+- Eine Bereitstellung, die keine Yield-Vaults anbietet, antwortet auf diesen Routen mit 404, und eine ohne die
+  Zugangsdaten des Vault-Protokolls antwortet mit `503 misconfigured`.
+
+## Vaults entdecken [#discover-vaults]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/defindex/vaults \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```ts
+import { Client } from '@cosmosapp/pay_sdk';
+
+const client = new Client({ apiKey: process.env.COSMOS_PAY_API_KEY });
+
+const vaults = await client.defindex.vaults();
+const vault = await client.defindex.vault('C...');
+```
+
+`GET /v1/defindex/vaults` listet die Vaults im Netzwerk Ihres Schlüssels auf, und `GET /v1/defindex/vaults/{vault}`
+liest einen. Beide antworten mit den eigenen Daten des Vault-Protokolls, unverändert durchgereicht: Lesen Sie dort die
+Assets des Vaults (und ihre Reihenfolge), bevor Sie eine Einzahlung erstellen.
+
+## Ein Guthaben lesen [#read-a-balance]
+
+```bash
+curl "https://api.cosmospay.lat/cosmos-api/v1/defindex/vaults/C.../balance?account=G..." \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY"
+```
+
+```ts
+const balance = await client.defindex.balance('C...', 'G...');
+```
+
+Die Antwort nennt die Anteile des Kontos im Vault und deren zugrunde liegenden Wert, so wie das Vault-Protokoll
+sie meldet.
+
+## Eine Einzahlung erstellen [#build-a-deposit]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/defindex/vaults/C.../deposit \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "amounts": ["10000000"],
+    "caller": "G...",
+    "invest": true,
+    "slippageBps": 100
+  }'
+```
+
+```ts
+const build = await client.defindex.deposit('C...', {
+  amounts: ['10000000'],
+  caller: 'G...',
+});
+```
+
+| Feld | Bedeutung |
+| :--- | :--- |
+| `amounts` | Ein Betrag pro Vault-Asset, in den kleinsten Einheiten dieses Assets, als Integer-Strings (jeweils höchstens 9007199254740991). Bei einem Asset mit 7 Nachkommastellen ist `"10000000"` 1 Einheit |
+| `caller` | Das Konto, das einzahlt und signiert |
+| `invest` | An den `deposit`-Aufruf des Vaults übergeben; Standard `true` |
+| `slippageBps` | Wie weit die Minima der Einzahlung unter `amounts` liegen dürfen, von 0 bis 10000. Standard 100 (1 %) |
+
+## Eine Abhebung erstellen [#build-a-withdrawal]
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/defindex/vaults/C.../withdraw \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "shares": "1000000", "caller": "G..." }'
+```
+
+```ts
+const build = await client.defindex.withdraw('C...', { shares: '1000000', caller: 'G...' });
+```
+
+`shares` gibt an, wie viele Vault-Anteile verbrannt werden, als Integer-String. `slippageBps` (Standard 100) legt
+die Mindestausgaben fest, die die Abhebung akzeptiert.
+
+Beide Builds antworten mit `201` und:
+
+| Feld | Bedeutung |
+| :--- | :--- |
+| `xdr` | Die unsignierte Transaktion, mit `caller` als Quelle |
+| `functionName` | Die Vault-Funktion, die sie aufruft |
+| `params` | Die Argumente des Aufrufs |
+| `simulationResponse` | Die Simulation der Transaktion durch das Vault-Protokoll |
+
+Cosmos Pay prüft, dass `xdr` genau der von Ihnen angeforderte Aufruf ist, und erfasst ihn dann für Ihren Schlüssel für bis
+zu 15 Minuten, oder weniger, wenn die Zeitgrenzen der Transaktion früher enden. Builds teilen sich ein Budget von 20 pro
+Minute.
+
+## Signieren und übermitteln [#sign-and-submit]
+
+Lassen Sie `caller` `xdr` signieren, ohne etwas anderes zu ändern, und übermitteln Sie es dann:
+
+```bash
+curl https://api.cosmospay.lat/cosmos-api/v1/defindex/submit \
+  -H "Authorization: Bearer $COSMOS_PAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "xdr": "AAAA...signed" }'
+```
+
+```ts
+const result = await client.defindex.submit(signedXdr);
+```
+
+| Feld | Bedeutung |
+| :--- | :--- |
+| `txHash` | Der Transaktions-Hash |
+| `success` | Ob sie On-Chain erfolgreich war |
+| `result` | `vault_deposit` mit `sharesMinted`, `vault_withdraw` mit `amountsOut` oder `unknown` mit `value` |
+| `ledger` | Das Ledger, in dem sie geschlossen wurde |
+| `feeCharged` | Die Netzwerkgebühr, in Stroops |
+
+Submit leitet eine Transaktion nur weiter, wenn sie eine signierte Kopie einer für **diesen API-Schlüssel** in seinem
+Netzwerk erstellten ist, bevor sie abläuft. Jede Transaktion wird einmal weitergeleitet: Wird sie erneut übermittelt, liefert das die gespeicherte
+Antwort, ohne sie erneut zu senden.
+
+## Fehler, auf die es ankommt [#errors-that-matter]
+
+| Antwort | Bedeutung und was zu tun ist |
+| :--- | :--- |
+| `400 validation_failed` | Der Body ist ungültig, oder `xdr` ist kein Transaktions-Envelope, ist ein Fee Bump oder trägt keine Signatur |
+| `400 invalid_state_transition` | Die Transaktion ist abgelaufen, bevor Sie sie übermittelt haben; erstellen Sie eine neue |
+| `404` bei Submit | Keine für diesen Schlüssel in diesem Netzwerk erstellte Transaktion passt: Sie wurde nach dem Build geändert (alles außer den Signaturen), für einen anderen Schlüssel oder ein anderes Netzwerk erstellt oder nie hier erstellt |
+| `409` bei Submit | Ein anderer Submit derselben Transaktion wartet noch; übermitteln Sie erneut, wenn er fertig ist, um seine Antwort zu lesen |
+| `502 provider_error`, `503 provider_unavailable` | Das Vault-Protokoll hat abgelehnt oder nicht geantwortet. Sie können dieselbe Transaktion erneut übermitteln |
+
+Submits erlauben 20 Aufrufe pro Minute.
+
+## Nächste Schritte [#next-steps]
+
+<Cards>
+  <Card title="Yield-Vaults-API" href="/api/yield-vaults" description="Jede Route und jeder Fehler der Vault-Endpunkte." />
+  <Card title="Liquiditätspools" href="/guides/liquidity-pools" description="Stellen Sie den eingebauten Pools von Stellar Liquidität bereit." />
+  <Card title="Swaps" href="/guides/swaps" description="Besorgen Sie das Asset, das ein Vault entgegennimmt, bevor Sie einzahlen." />
+</Cards>

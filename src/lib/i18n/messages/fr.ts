@@ -2273,7 +2273,7 @@ export default {
       memberUpdateError: "Impossible de mettre à jour le membre.",
       adminAllNote: "Les admins peuvent tout faire dans l’organisation.",
       removeMemberTitle: "Retirer le membre",
-      removeMemberBody: "Retirer {name} de {org} ? L’accès sera perdu immédiatement.",
+      removeMemberBody: "Retirer {name} de {org} ? L’accès sera perdu immédiatement : les clés d’API créées pour cette organisation cessent de fonctionner et les serveurs Discord liés sont dissociés.",
       removeMemberConfirm: "Retirer",
       join: "Rejoindre",
       joined: "Vous avez rejoint l’organisation",

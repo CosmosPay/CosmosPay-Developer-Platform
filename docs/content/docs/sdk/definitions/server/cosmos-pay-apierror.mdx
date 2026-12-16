@@ -1,0 +1,78 @@
+---
+title: "CosmosPayAPIError"
+description: "Error thrown when the Cosmos Pay API responds with a non-2xx status. Carries the HTTP status, the parsed response body and the request context so callers can…"
+---
+
+Error thrown when the Cosmos Pay API responds with a non-2xx status. Carries the HTTP status, the parsed response body and the request context so callers can branch on `error.status` (e.g. 404 → not found, 403 → gateway).
+
+## Properties
+
+### status
+
+HTTP status code returned by the API.
+
+```ts
+readonly status: number
+```
+
+### method
+
+HTTP method of the failed request.
+
+```ts
+readonly method: string
+```
+
+### url
+
+Absolute URL of the failed request.
+
+```ts
+readonly url: string
+```
+
+### body
+
+Parsed response body (object when JSON, string otherwise, or null).
+
+```ts
+readonly body: unknown
+```
+
+### code
+
+Machine-readable error code extracted from the body when present.
+
+```ts
+readonly code: string | undefined
+```
+
+### constructor
+
+```ts
+constructor(options: { status: number
+```
+
+### method
+
+```ts
+method: string
+```
+
+### url
+
+```ts
+url: string
+```
+
+### body
+
+```ts
+body: unknown
+```
+
+### member
+
+```ts
+})
+```
