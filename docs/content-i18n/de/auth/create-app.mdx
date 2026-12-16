@@ -18,7 +18,7 @@ Produkt und, wenn Sie Testnutzer von echten trennen möchten, zusätzlich eine p
 | **App** | App-Name | Bis zu 60 Zeichen. Ihre Nutzer sehen ihn auf dem Anmeldebildschirm und in der Code-E-Mail („Your Acme sign-in code“ bei einer App namens Acme). |
 | | Logo-URL (optional) | Ein quadratisches `https`-Bild, mindestens 128 px. Wird nur im Dashboard angezeigt, nie in E-Mails. |
 | **Wallet** | Welche Wallet erhalten Ihre Benutzer? | **Eine Wallet pro App** (`isolated`) oder **Cosmos Pay Wallet** (`shared`). Nach dem Erstellen der App nicht mehr änderbar. Siehe [Zwei Arten von Wallet](/auth/overview#two-kinds-of-wallet). |
-| **Netzwerke** | Auf welchen Netzwerken haben Ihre Benutzer Wallets? | Mindestens eines von Arc, Monad, Solana und Stellar. Neue Wallets entstehen nur auf diesen, und das Identitätstoken listet nur die Wallets auf ihnen. |
+| **Netzwerke** | Auf welchen Netzwerken haben Ihre Benutzer Wallets? | Mit einer Wallet pro App jedes Netzwerk, auf dem Zahlungen abgewickelt werden, außer Aleo; mit der Cosmos Pay Wallet mindestens eines von Arc, Monad, Solana und Stellar, den Netzwerken, die sie hält. Ihre Nutzer melden sich nur mit Wallets auf diesen an, und das Identitätstoken listet nur die Wallets auf ihnen. |
 | **Anmeldung** | Wie melden sich Ihre Benutzer an? | Beliebige von Google, GitHub, E-Mail-Code, X und Discord. |
 | **Domains** | Erlaubte Domains | Die genauen Origins, auf denen Ihre Seiten laufen, zum Beispiel `https://app.example.com` und `http://localhost:5173`. |
 | | Rücksprung-URLs (optional) | Seiten, zu denen der Anbieter den Nutzer nach der Anmeldung zurückschickt. Leer lassen, um ein Popup zu verwenden. Siehe [Rücksprung-URLs](#return-urls-optional). |

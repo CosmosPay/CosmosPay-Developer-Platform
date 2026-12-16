@@ -1460,6 +1460,14 @@ html:not([data-theme="dark"]) .inst .pill-st.fail { color: #B42F2F; }
 .wa-methods { grid-template-columns: 1fr 1fr; gap: 8px; }
 .wa-methods .chk { padding: 10px 12px; border: 1.5px solid var(--line); border-radius: var(--r-field, 12px); transition: border-color .15s ease; }
 .wa-methods .chk.on { border-color: var(--ink); }
+/* An isolated app picks from every network a payment settles on (35): a search, the count, and
+   the list in a scroller of its own, three to a row, so the step keeps the dialog's height. */
+.wa-nets-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.wa-nets-tools .fbar-search { flex: 1 1 200px; max-width: none; }
+.wa-nets-n { margin-right: auto; font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wa-methods.wa-nets { grid-template-columns: repeat(3, minmax(0, 1fr)); max-height: 316px; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+.wa-nets .wa-chip-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wa-chip-n { width: auto; min-width: 26px; padding: 0 7px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .wa-next { display: grid; gap: 10px; margin: 18px 0 0; padding: 0; list-style: none; }
 .wa-next li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
 .wa-next li b { display: block; color: var(--ink); }
@@ -1488,4 +1496,11 @@ td .wa-code { display: inline-block; max-width: 30ch; overflow: hidden; text-ove
   .wa-copy { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding: 6px 0; }
   .wa-copy .pf-k { grid-column: 1 / -1; }
   .wa-methods { grid-template-columns: minmax(0, 1fr); }
+  .wa-methods.wa-nets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .wa-methods.wa-nets { grid-template-columns: minmax(0, 1fr); max-height: 50svh; }
+  /* The search on its own line, then both buttons together, the count under them. */
+  .wa-nets-tools .fbar-search { flex-basis: 100%; }
+  .wa-nets-n { order: 1; flex-basis: 100%; }
 }

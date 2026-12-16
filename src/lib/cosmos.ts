@@ -453,9 +453,10 @@ export interface WalletApp {
   allowedOrigins: string[];
   returnUrls: string[];
   methods: ("google" | "github" | "email" | "x" | "discord")[];
-  /** The chains its users hold wallets on: a sign-in attaches a new wallet only on these, and the
-      identity token lists only the wallets on these. */
-  chains: ("stellar" | "solana" | "monad" | "arc")[];
+  /** The networks its users hold wallets on: a sign-in attaches a new wallet only on these, and the
+      identity token lists only the wallets on these. Any payment network but Aleo in an isolated
+      app, only the four `Chain`s in a shared one (`WalletAppChain` in `@/schemas/wallet-apps`). */
+  chains: Exclude<NetworkId, "aleo">[];
   status: "active" | "disabled";
   /** Cosmos Pay's review of a shared app (null for an isolated app, which needs none). */
   review: WalletAppReview | null;

@@ -20,6 +20,7 @@ import {
   rotateWalletAppKeyBodySchema,
   saveWalletAppOAuthClientBodySchema,
   updateWalletAppBodySchema,
+  type WalletAppChain,
 } from '@/schemas/wallet-apps';
 import { jsonBody, pathParam, requiredOrgQuery, skipQuery, takeQuery } from '@/schemas/shared/openapi-params';
 
@@ -77,9 +78,9 @@ const walletAppSchema = z
     allowedOrigins: z.array(z.string()).openapi({ example: ['https://acme.example'] }),
     returnUrls: z.array(z.string()).openapi({ example: ['https://acme.example/auth/done'] }),
     methods: z.array(z.enum(WALLET_APP_METHODS)).openapi({ example: ['google', 'email'] }),
-    chains: z.array(z.enum(WALLET_APP_CHAINS)).openapi({
-      example: ['stellar', 'solana'],
-      description: "The chains its users hold wallets on. A sign-in attaches a new wallet only on these, and the identity token lists only the wallets on these.",
+    chains: z.array(z.enum(WALLET_APP_CHAINS as [WalletAppChain, ...WalletAppChain[]])).openapi({
+      example: ['stellar', 'solana', 'base', 'tron'],
+      description: "The networks its users hold wallets on: any network a payment settles on but Aleo for an isolated app, only stellar, solana, monad and arc for a shared one. A sign-in attaches a new wallet only on these, and the identity token lists only the wallets on these.",
     }),
     status: z.enum(WALLET_APP_STATUSES).openapi({ example: 'active' }),
     review: walletAppReviewSchema.nullable().openapi({ description: 'Null for an isolated app, which needs no review.' }),
@@ -172,7 +173,7 @@ registerRoutes([
     tags: [TAG],
     summary: 'Register a wallet app',
     description:
-      'Creates an app for the organization (at most 20). `mode` is fixed at creation: `isolated` gives each person a wallet per app, `shared` uses their own Cosmos Pay Wallet and needs `reviewRequest`: it starts pending until Cosmos Pay approves it. `chains` are the chains its users hold wallets on (Stellar when none is named). Requires `walletApps:create`.',
+      'Creates an app for the organization (at most 20). `mode` is fixed at creation: `isolated` gives each person a wallet per app, `shared` uses their own Cosmos Pay Wallet and needs `reviewRequest`: it starts pending until Cosmos Pay approves it. `chains` are the networks its users hold wallets on (Stellar when none is named): an isolated app may pick any network a payment settles on but Aleo, a shared one only stellar, solana, monad and arc. Requires `walletApps:create`.',
     security: sessionSecurity,
     request: { query: orgOnly, ...jsonBody(createWalletAppBodySchema.openapi('CreateWalletAppBody')) },
     responses: {

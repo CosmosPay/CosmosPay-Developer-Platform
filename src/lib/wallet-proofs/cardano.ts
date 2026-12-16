@@ -6,7 +6,7 @@
    `hashed`, its BLAKE2b-224), the signature holds for the COSE_Key, and BLAKE2b-224 of that key is
    the address's payment key hash. Only Shelley payment addresses whose payment part is a key
    (base, pointer, enterprise) can sign; a script address cannot and is refused. Server-only, pure. */
-import { ed25519 } from "@noble/curves/ed25519";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { bech32 } from "@scure/base";
 import { concat, equalBytes, fromHex, str, utf8 } from "@/lib/wallet-proofs/bytes";

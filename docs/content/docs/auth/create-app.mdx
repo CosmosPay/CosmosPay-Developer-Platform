@@ -17,7 +17,7 @@ product, and a separate one per environment if you want test users kept apart fr
 | **App** | App name | Up to 60 characters. Your users see it on the sign-in screen and in the code email ("Your Acme sign-in code" for an app named Acme). |
 | | Logo URL (optional) | A square `https` image, at least 128 px. Shown in the dashboard only, never in emails. |
 | **Wallet** | Which wallet do your users get? | **One wallet per app** (`isolated`) or **Cosmos Pay Wallet** (`shared`). Fixed once the app exists. See [Two kinds of wallet](/auth/overview#two-kinds-of-wallet). |
-| **Networks** | Which networks do your users hold wallets on? | At least one of Arc, Monad, Solana and Stellar. New wallets are made only on these, and the identity token lists only the wallets on them. |
+| **Networks** | Which networks do your users hold wallets on? | With one wallet per app, any network payments settle on but Aleo; with the Cosmos Pay Wallet, at least one of Arc, Monad, Solana and Stellar, the networks it holds. Your users sign in with wallets on these only, and the identity token lists only the wallets on them. |
 | **Sign-in** | How do your users sign in? | Any of Google, GitHub, Email code, X and Discord. |
 | **Domains** | Allowed domains | The exact origins your pages run on, for example `https://app.example.com` and `http://localhost:5173`. |
 | | Return URLs (optional) | Pages the provider sends the user back to after signing in. Leave it empty to use a popup. See [Return URLs](#return-urls-optional). |
