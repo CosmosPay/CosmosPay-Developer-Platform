@@ -2313,6 +2313,13 @@ What this app still does for them:
   that app's allowed origins itself. Its preflight allows `X-Cosmos-App` and `X-Wallet-Session`.
   `/v1/wallet-apps` (the registry) is not under it and keeps the listed CORS. Nothing under
   `/v1/wallet` may ever authenticate by cookie while this route admits every origin.
+- **An app's networks** (`WALLET_APP_CHAINS` in `src/schemas/wallet-apps.ts`; product owner,
+  2026-12-16: every network swaps reach, not four): an isolated app picks any network a payment
+  settles on but Aleo (the community server's `WALLET_CHAINS`, each signed the way its own wallets
+  sign a message, `docs/content/docs/auth/sign-in.mdx`), a shared app only `CHAINS`, since its
+  users sign in with the Cosmos Pay Wallet (`walletAppChainsFor`, `chainsProblem`; the mock refuses
+  the same). The form's Networks step lists them by name with a search, select all and clear; the
+  tables cap the marks (`ChainChips max`).
 - **The keyless APISIX routes** (`src/utils/apisix.ts`, synced at boot by
   `src/lib/apisix-route.ts`, upstreams re-pointed by `npm run sync:route`):
   - `<route>-oauth-callbacks`: the wallet sign-in's OAuth callback

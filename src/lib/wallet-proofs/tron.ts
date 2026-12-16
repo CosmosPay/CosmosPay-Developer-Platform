@@ -2,7 +2,7 @@
    65-byte secp256k1 signature, 0x-hex, over keccak256("\x19TRON Signed Message:\n" + length +
    message). The address is base58check of 0x41 + the last 20 bytes of keccak256 of the recovered
    public key. Server-only, pure. */
-import { secp256k1 } from "@noble/curves/secp256k1";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { base58check } from "@scure/base";
@@ -24,8 +24,8 @@ export function verifyTron(address: string, message: string, signatureHex: strin
   const body = utf8(message);
   const digest = keccak_256(concat(utf8(`\x19TRON Signed Message:\n${body.length}`), body));
   try {
-    const point = secp256k1.Signature.fromCompact(sig.slice(0, 64)).addRecoveryBit(recovery).recoverPublicKey(digest);
-    return equalBytes(utf8(tronAddressOf(point.toRawBytes(false))), utf8(address.trim()));
+    const point = secp256k1.Signature.fromBytes(sig.slice(0, 64), "compact").addRecoveryBit(recovery).recoverPublicKey(digest);
+    return equalBytes(utf8(tronAddressOf(point.toBytes(false))), utf8(address.trim()));
   } catch {
     return false;
   }

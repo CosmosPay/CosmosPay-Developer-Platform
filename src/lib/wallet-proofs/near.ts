@@ -5,7 +5,7 @@
    access keys, which the chain says (`view_access_key` over RPC). An implicit account (64 hex) not
    created on-chain yet (`view_account` says so) is its key's by definition. Server-only; the RPC is a parameter, so a test
    answers it. */
-import { ed25519 } from "@noble/curves/ed25519";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { base58 } from "@scure/base";
 import { concat, fromBase64, fromHex, str, toHex, utf8 } from "@/lib/wallet-proofs/bytes";

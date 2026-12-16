@@ -4,9 +4,9 @@
    (1) and Secp256r1 (2) sign SHA-256 of it. The address is BLAKE2b-256(flag ++ public key).
    zkLogin and multisig signatures carry no single key to tie to the address and are refused.
    Server-only, pure. */
-import { ed25519 } from "@noble/curves/ed25519";
-import { secp256k1 } from "@noble/curves/secp256k1";
-import { p256 } from "@noble/curves/p256";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { p256 } from "@noble/curves/nist.js";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { concat, fromBase64, fromHex, equalBytes, utf8 } from "@/lib/wallet-proofs/bytes";
@@ -25,7 +25,8 @@ function uleb128(n: number): Uint8Array {
 const SCHEMES: Record<number, { keyLength: number; verify: (sig: Uint8Array, digest: Uint8Array, key: Uint8Array) => boolean }> = {
   0: { keyLength: 32, verify: (sig, digest, key) => ed25519.verify(sig, digest, key) },
   1: { keyLength: 33, verify: (sig, digest, key) => secp256k1.verify(sig, sha256(digest), key, { prehash: false }) },
-  2: { keyLength: 33, verify: (sig, digest, key) => p256.verify(sig, sha256(digest), key, { prehash: false }) },
+  // P-256 took high-S signatures before curves 2 made low-S the default for every curve; kept.
+  2: { keyLength: 33, verify: (sig, digest, key) => p256.verify(sig, sha256(digest), key, { prehash: false, lowS: false }) },
 };
 
 export function verifySui(address: string, message: string, signatureB64: string): boolean {

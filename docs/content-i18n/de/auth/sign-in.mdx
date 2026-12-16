@@ -61,7 +61,7 @@ type Providers = {
   providers: string[];
   sources: { id: string; name: string }[]; // social buttons: { id: 'google', name: 'Google' }...
   email: boolean;                          // show the email code form
-  chains: ('stellar' | 'solana' | 'monad' | 'arc')[];
+  chains: string[];                        // Netzwerk-IDs: 'stellar', 'base', 'tron'...
 };
 
 const doors = await cosmos<Providers>('/v1/wallet/auth/providers');
@@ -222,7 +222,7 @@ account: {address}
 at: {signedAt}
 ```
 
-Auf Solana, Monad und Arc folgt direkt nach der Zeile `app:` eine Zeile `chain: {chain}`. Auf Stellar gibt es
+Auf jedem Netzwerk außer Stellar folgt direkt nach der Zeile `app:` eine Zeile `chain: {chain}`. Auf Stellar gibt es
 keine. Die Zeilen werden mit `\n` verbunden, ohne Zeilenumbruch am Ende. `signedAt` ist ein ISO-8601-UTC-Zeitpunkt
 mit höchstens Millisekundengenauigkeit (`new Date().toISOString()`), innerhalb von 10 Minuten der Serveruhr.
 
@@ -270,11 +270,24 @@ const done = await finish(ready, keypair);
 
 ### Signieren auf jedem Netzwerk [#signing-on-each-network]
 
+Die Cosmos Pay Wallet und die Nutzer einer `shared`-App haben Wallets auf Arc, Monad, Solana und Stellar. In einer App mit einer Wallet pro App (`isolated`) kann eine Wallet auf jedem Netzwerk liegen, das die App listet: jedem Netzwerk, auf dem Zahlungen abgewickelt werden, außer Aleo. Jedes signiert die Nachricht so, wie seine eigenen Wallets eine Nachricht signieren:
+
 | `chain` | Adresse | Signatur über die UTF-8-Bytes der Nachricht |
 | :--- | :--- | :--- |
 | `stellar` (oder weggelassen) | `G…` | Ed25519, base64 |
-| `solana` | Base58-Public-Key | Ed25519 (`signMessage`), base64 oder base58 |
-| `monad`, `arc` | `0x…` in EIP-55-Checksum-Form | EIP-191 `personal_sign`, `0x`-Hex |
+| `solana`, `fogo` | Base58-Public-Key | Ed25519 (`signMessage`), base64 oder base58 |
+| `monad`, `arc` und die übrigen EVM-Netzwerke (`eth`, `base`, `arb`, `op`, `bsc`, `pol`, `avax`, `gnosis`, `bera`, `scroll`, `xlayer`, `abs`, `plasma`, `hood`, `hypercore`) | `0x…` in EIP-55-Checksum-Form | EIP-191 `personal_sign`, `0x`-Hex |
+| `btc`, `ltc`, `doge`, `bch`, `dash`, `zec` | Legacy, P2SH-SegWit oder natives SegWit (nie Taproot); Bitcoin Cash als `bitcoincash:…`, Zcash transparent | BIP-137-signierte Nachricht mit dem Nachrichtenpräfix der jeweiligen Coin, base64 |
+| `tron` | `T…` | TIP-191 (`signMessageV2`), `0x`-Hex |
+| `sui` | `0x…` | Personal Message (`signPersonalMessage`), ihre serialisierte Signatur in base64; Ed25519-, Secp256k1- oder Secp256r1-Schlüssel |
+| `near` | Implicit Account (der Schlüssel, 64 Hex) | Ed25519, base64, base58 oder Hex |
+| `xrp` | `r…` | `<public key hex>:<signature hex>`: ein Ed25519-Schlüssel (`ED…`) signiert die Bytes, ein secp256k1-Schlüssel die Hälfte ihres SHA-512 (DER) |
+| `aptos`, `movement` | `0x…` eines Single-Key-Kontos | `<public key hex>:<signature hex>`, Ed25519 |
+| `cardano` | `addr1…`, deren Zahlungsteil der Schlüssel ist | `<public key hex>:<signature hex>`, Ed25519 |
+| `ton` | die v5r1- oder v4r2-Wallet des Schlüssels mit der Standard-Wallet-ID | `<public key hex>:<signature hex>`, Ed25519 |
+| `starknet` | `0x…`: das Konto des Schlüssels in der Standard-Kontoklasse oder der von Argent, bereitgestellt oder nicht | `<Stark key hex>:<r and s hex>` (64 Bytes), ECDSA auf der Stark-Kurve über den Starknet-Keccak der Bytes |
+
+Wo die Adresse ein Hash des Schlüssels ist (XRP Ledger, Aptos, Movement, Cardano, TON und Starknet), trägt die Signatur den Schlüssel, und die Adresse muss die sein, die dieser Schlüssel ergibt. Eine Signatur hat höchstens 256 Zeichen.
 
 ```ts
 // Monad or Arc, with viem

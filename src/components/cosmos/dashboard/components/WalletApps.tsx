@@ -19,10 +19,10 @@ import { StatusIcon } from "@/components/cosmos/dashboard/components/StatusIcon"
 import { Pill } from "@/components/cosmos/dashboard/components/Pill";
 import { fmtDateTime } from "@/components/cosmos/dashboard/helpers";
 import { NetworkMark } from "@/components/cosmos/dashboard/components/OrgWallets";
-import { CHAIN_NAMES } from "@/lib/chains";
+import { PAYMENT_NETWORK_NAMES } from "@/lib/chains";
 import {
   WALLET_APP_CHAINS, WALLET_APP_CHAINS_BY_NAME, WALLET_APP_MAX_ORIGINS, WALLET_APP_MAX_PER_ORG, WALLET_APP_MAX_RETURN_URLS, WALLET_APP_METHODS, WALLET_APP_MODES, WALLET_APP_NAME_MAX,
-  WALLET_APP_OAUTH_CLIENT_ID_MAX, WALLET_APP_OAUTH_CLIENT_SECRET_MAX, WALLET_APP_REVIEW_REQUEST_MAX, WALLET_APP_REVIEW_REQUEST_MIN, originProblem,
+  WALLET_APP_OAUTH_CLIENT_ID_MAX, WALLET_APP_OAUTH_CLIENT_SECRET_MAX, WALLET_APP_REVIEW_REQUEST_MAX, WALLET_APP_REVIEW_REQUEST_MIN, originProblem, walletAppChainsFor,
 } from "@/schemas/wallet-apps";
 
 /* The app's own key set. The server answers it as `jwksUrl`; an older answer without it gets the
@@ -93,12 +93,22 @@ export function MethodChips({ w, methods }) {
 /* The networks an app's users hold wallets on, by name (none first for being ours). An answer
    from before networks existed means Stellar, as the server reads it. */
 export const chainsOf = (app) => (app.chains && app.chains.length ? app.chains : ["stellar"]);
-export function ChainChips({ chains }) {
+export const networkName = (c) => PAYMENT_NETWORK_NAMES[c] || c;
+/* In a table an isolated app may hold dozens of networks: `max` marks, then how many more, every
+   name in the title and for assistive tech. */
+export function ChainChips({ chains, max = 0 }) {
+  const list = WALLET_APP_CHAINS_BY_NAME.filter((c) => (chains || []).includes(c));
+  const shown = max > 0 && list.length > max ? list.slice(0, max - 1) : list;
+  const rest = list.length - shown.length;
   return (
-    <span className="wa-chips">
-      {WALLET_APP_CHAINS_BY_NAME.filter((c) => (chains || []).includes(c)).map((c) => (
-        <span key={c} className="wa-net" title={CHAIN_NAMES[c]}><NetworkMark chain={c} size={22} /><span className="sr-only">{CHAIN_NAMES[c]}</span></span>
+    <span className="wa-chips" title={rest ? list.map(networkName).join(", ") : undefined}>
+      {shown.map((c) => (
+        <span key={c} className="wa-net" title={rest ? undefined : networkName(c)}><NetworkMark chain={c} size={22} /><span className="sr-only">{networkName(c)}</span></span>
       ))}
+      {rest > 0 && (<>
+        <span className="wa-chip wa-chip-n" aria-hidden="true">+{rest}</span>
+        <span className="sr-only">{list.slice(shown.length).map(networkName).join(", ")}</span>
+      </>)}
     </span>
   );
 }
@@ -159,7 +169,9 @@ export function AppFormModal({ w, orgId, app = null, onClose, onSaved }) {
   const [logoUrl, setLogoUrl] = useState(app && app.logoUrl ? app.logoUrl : "");
   const [mode, setMode] = useState(app ? app.mode : "isolated");
   const [methods, setMethods] = useState(app ? app.methods : ["google", "email"]);
+  // Every network the mode allows until the person narrows it (a shared app: the four its wallet holds).
   const [chains, setChains] = useState(app ? chainsOf(app) : [...WALLET_APP_CHAINS]);
+  const [netQuery, setNetQuery] = useState("");
   const [origins, setOrigins] = useState(app ? app.allowedOrigins : []);
   const [returnUrls, setReturnUrls] = useState(app ? app.returnUrls : []);
   const [reason, setReason] = useState("");
@@ -167,6 +179,8 @@ export function AppFormModal({ w, orgId, app = null, onClose, onSaved }) {
   const [problem, setProblem] = useState(null);
 
   const which = names[steps.step];
+  const offered = walletAppChainsFor(mode);
+  const picked = offered.filter((c) => chains.includes(c));
   const nameOk = name.trim().length > 0 && name.trim().length <= WALLET_APP_NAME_MAX;
   const logoOk = !logoUrl.trim() || /^https:\/\/\S+$/i.test(logoUrl.trim());
   // A shared app tells Cosmos Pay what it is: it is approved before anyone can sign in.
@@ -176,11 +190,13 @@ export function AppFormModal({ w, orgId, app = null, onClose, onSaved }) {
   const stepOk = {
     [m.steps.app]: nameOk && logoOk,
     [m.steps.wallet]: WALLET_APP_MODES.includes(mode) && reasonOk,
-    [m.steps.networks]: chains.length > 0,
+    [m.steps.networks]: picked.length > 0,
     [m.steps.methods]: methods.length > 0,
     [m.steps.domains]: origins.length > 0,
   };
   const dropped = app ? WALLET_APP_CHAINS_BY_NAME.filter((c) => chainsOf(app).includes(c) && !chains.includes(c)) : [];
+  const q = netQuery.trim().toLowerCase();
+  const shownNets = q ? offered.filter((c) => c.includes(q) || networkName(c).toLowerCase().includes(q)) : offered;
   const originCheck = (v) => {
     const p = originProblem(v);
     if (p === "invalid") return m.originInvalid;
@@ -191,6 +207,7 @@ export function AppFormModal({ w, orgId, app = null, onClose, onSaved }) {
   const urlCheck = (v) => { try { const u = new URL(v); return /^(javascript|data|file):$/i.test(u.protocol) ? m.urlInvalid : null; } catch { return m.urlInvalid; } };
   const toggle = (k) => setMethods((v) => (v.includes(k) ? v.filter((x) => x !== k) : [...v, k]));
   const toggleChain = (c) => setChains((v) => (v.includes(c) ? v.filter((x) => x !== c) : [...v, c]));
+  const pickShown = (on) => setChains((v) => (on ? [...new Set([...v, ...shownNets])] : v.filter((x) => !shownNets.includes(x))));
 
   const submit = () => {
     if (busy || !Object.values(stepOk).every(Boolean)) return;
@@ -200,7 +217,7 @@ export function AppFormModal({ w, orgId, app = null, onClose, onSaved }) {
       name: name.trim(),
       ...(logoUrl.trim() ? { logoUrl: logoUrl.trim() } : {}),
       methods: WALLET_APP_METHODS.filter((k) => methods.includes(k)),
-      chains: WALLET_APP_CHAINS.filter((c) => chains.includes(c)),
+      chains: WALLET_APP_CHAINS.filter((c) => picked.includes(c)),
       allowedOrigins: origins,
       returnUrls,
       ...(app ? {} : { mode }),
@@ -251,17 +268,28 @@ export function AppFormModal({ w, orgId, app = null, onClose, onSaved }) {
             </div>
           )}
           {which === m.steps.networks && (
-            <div className="fld">
-              <span className="field-l">{m.chains}</span>
-              <div className="chk-list wa-methods">{WALLET_APP_CHAINS_BY_NAME.map((c) => (
+            <div className="fld" role="group" aria-labelledby="wa-nets-l">
+              <span className="field-l" id="wa-nets-l">{m.chains}</span>
+              {offered.length > 6 && (
+                <div className="wa-nets-tools">
+                  <div className="fbar-search">
+                    {DI.search}
+                    <input type="search" className="field" value={netQuery} onChange={(e) => setNetQuery(e.target.value)} placeholder={m.chainsSearch} aria-label={m.chainsSearch} />
+                  </div>
+                  <span className="wa-nets-n" aria-live="polite">{fmt(m.chainsCount, { n: picked.length, total: offered.length })}</span>
+                  <button type="button" className="btn btn-outline-w btn-sm" onClick={() => pickShown(true)} disabled={shownNets.every((c) => chains.includes(c))}>{m.chainsAll}</button>
+                  <button type="button" className="btn btn-outline-w btn-sm" onClick={() => pickShown(false)} disabled={!shownNets.some((c) => chains.includes(c))}>{m.chainsNone}</button>
+                </div>
+              )}
+              <div className={`chk-list wa-methods${offered.length > 6 ? " wa-nets" : ""}`}>{shownNets.map((c) => (
                 <label key={c} className={`chk${chains.includes(c) ? " on" : ""}`}>
                   <input type="checkbox" checked={chains.includes(c)} onChange={() => toggleChain(c)} />
                   <span className="chk-box">{chains.includes(c) && <IcCheck />}</span>
-                  <span className="wa-chip-l"><NetworkMark chain={c} size={20} />{CHAIN_NAMES[c]}</span>
+                  <span className="wa-chip-l"><NetworkMark chain={c} size={20} />{networkName(c)}</span>
                 </label>
               ))}</div>
-              <p className="field-help">{m.chainsHint}</p>
-              {dropped.length > 0 && <Notice title={fmt(m.chainsDropped, { networks: dropped.map((c) => CHAIN_NAMES[c]).join(", ") })} />}
+              <p className="field-help">{mode === "shared" ? m.chainsHintShared : m.chainsHint}</p>
+              {dropped.length > 0 && <Notice title={fmt(m.chainsDropped, { networks: dropped.map(networkName).join(", ") })} />}
             </div>
           )}
           {which === m.steps.methods && (

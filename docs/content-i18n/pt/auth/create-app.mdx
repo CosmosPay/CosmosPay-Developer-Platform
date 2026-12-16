@@ -18,7 +18,7 @@ um por ambiente.
 | **App** | Nome do app | Até 60 caracteres. Seus usuários o veem na tela de login e no e-mail com o código ("Your Acme sign-in code" para um app chamado Acme). |
 | | URL do logo (opcional) | Uma imagem `https` quadrada, com pelo menos 128 px. Exibida apenas no painel, nunca nos e-mails. |
 | **Carteira** | Qual carteira seus usuários recebem? | **Uma carteira por app** (`isolated`) ou **Cosmos Pay Wallet** (`shared`). Não muda depois que o app é criado. Veja [Dois tipos de carteira](/auth/overview#two-kinds-of-wallet). |
-| **Redes** | Em quais redes seus usuários têm carteiras? | Pelo menos uma entre Arc, Monad, Solana e Stellar. Carteiras novas são criadas somente nessas redes, e o token de identidade lista apenas as carteiras nelas. |
+| **Redes** | Em quais redes seus usuários têm carteiras? | Com uma carteira por app, qualquer rede em que pagamentos são liquidados, exceto Aleo; com a Cosmos Pay Wallet, pelo menos uma entre Arc, Monad, Solana e Stellar, as redes que ela tem. Seus usuários entram só com carteiras nessas redes, e o token de identidade lista apenas as carteiras nelas. |
 | **Login** | Como seus usuários entram? | Qualquer um entre Google, GitHub, Código por e-mail, X e Discord. |
 | **Domínios** | Domínios permitidos | As origens exatas em que suas páginas rodam, por exemplo `https://app.example.com` e `http://localhost:5173`. |
 | | URLs de retorno (opcional) | Páginas para as quais o provedor devolve o usuário depois do login. Deixe vazio para usar um popup. Veja [URLs de retorno](#return-urls-optional). |
