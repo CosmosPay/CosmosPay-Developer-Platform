@@ -20,6 +20,9 @@ import {
   PAYMENT_LINKS_METHODS,
   p2pWebhookRouteUris,
   paymentLinksRouteUris,
+  PUBLIC_KEY_CORS,
+  PUBLIC_KEY_METHODS,
+  publicKeyRouteUris,
   TRANSFER_WEBHOOK_METHODS,
   transferWebhookRouteUris,
   WALLET_CORS,
@@ -33,6 +36,7 @@ export {
   callbackRouteUris,
   p2pWebhookRouteUris,
   paymentLinksRouteUris,
+  publicKeyRouteUris,
   transferWebhookRouteUris,
   walletRouteUris,
   zkCheckoutRouteUris,
@@ -181,6 +185,10 @@ export function walletRouteId(routeId: string): string {
   return `${routeId}-wallet`;
 }
 
+export function publicKeyRouteId(routeId: string): string {
+  return `${routeId}-public-key`;
+}
+
 export function zkCheckoutRouteId(routeId: string): string {
   return `${routeId}-zk-checkout`;
 }
@@ -246,9 +254,10 @@ interface RoutePluginOptions {
   /* APISIX's cors plugin: `listed` answers the origins in COSMOS_API_CORS_ORIGINS (with
      credentials), `any` answers `*` without credentials (the public payment-link read,
      PAYMENT_LINKS_CORS), `wallet` answers `*` without credentials with the wallet's headers (the
-     wallet route, WALLET_CORS), `false` leaves it off where the upstream answers CORS itself (the
+     wallet route, WALLET_CORS), `publicKey` answers `*` without credentials for the shared public
+     key's read (PUBLIC_KEY_CORS), `false` leaves it off where the upstream answers CORS itself (the
      SEP routes): two Access-Control-Allow-Origin headers on one response make a browser refuse it. */
-  cors: 'listed' | 'any' | 'zkCheckout' | 'wallet' | false;
+  cors: 'listed' | 'any' | 'zkCheckout' | 'wallet' | 'publicKey' | false;
   /* Leave `Authorization` for the upstream instead of stripping it. Only for routes whose
      upstream authenticates the caller by a bearer token of its own (SEP-10 / SEP-30) --
      on the key-auth route that header may BE the API key, and it must never travel on. */
@@ -266,6 +275,7 @@ function cosmosRoutePlugins(opts: RoutePluginOptions) {
     ...(opts.cors === 'any' ? { cors: { ...PAYMENT_LINKS_CORS } } : {}),
     ...(opts.cors === 'zkCheckout' ? { cors: { ...ZK_CHECKOUT_CORS } } : {}),
     ...(opts.cors === 'wallet' ? { cors: { ...WALLET_CORS } } : {}),
+    ...(opts.cors === 'publicKey' ? { cors: { ...PUBLIC_KEY_CORS } } : {}),
 
     ...(opts.cors === 'listed'
       ? {
@@ -527,8 +537,8 @@ export async function createWalletRoute(
 }
 
 /* The keyless sibling for the OAuth callback -- the wallet sign-in's, as an `uris` array so
-   another callback is one more entry rather than a route of its own -- plus the shared
-   public-key read. GET plus the preflight: anything that is not one of those still meets the
+   another callback is one more entry rather than a route of its own -- plus the wallet apps' key
+   sets. GET plus the preflight: anything that is not one of those still meets the
    authenticated route. */
 export async function createCallbackRoute(
   routeId: string,
@@ -540,6 +550,28 @@ export async function createCallbackRoute(
     priority: 10,
     methods: ['GET', 'OPTIONS'],
     plugins: cosmosRoutePlugins({ keyAuth: false, cors: 'listed', forwardAuthorization: false }),
+    upstream: roundRobin(upstreamHost),
+  });
+}
+
+/* The keyless route for the shared public key (`GET /v1/public-key`, one exact URI), with CORS
+   for ANY origin (PUBLIC_KEY_CORS says why that is safe there): wallet apps' sign-in pages read it
+   from their developers' own sites. GET plus the preflight.
+
+   Priority 15, above the callback route's 10: an APISIX that still holds the callback route as an
+   earlier release defined it (with this path in its `uris`, until that route's sync succeeds)
+   would otherwise match the same URI at the same priority. Synced BEFORE the callback route drops
+   the path, so the read is never left to the key-auth route in between. */
+export async function createPublicKeyRoute(
+  routeId: string,
+  entry: string,
+  upstreamHost: string,
+) {
+  return putRoute(publicKeyRouteId(routeId), {
+    uris: publicKeyRouteUris(entry),
+    priority: 15,
+    methods: PUBLIC_KEY_METHODS,
+    plugins: cosmosRoutePlugins({ keyAuth: false, cors: 'publicKey', forwardAuthorization: false }),
     upstream: roundRobin(upstreamHost),
   });
 }
