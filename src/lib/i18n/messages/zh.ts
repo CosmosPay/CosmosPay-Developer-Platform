@@ -1392,7 +1392,7 @@ export default {
       memberUpdateError: "无法更新该成员。",
       adminAllNote: "管理员可以在组织内执行所有操作。",
       removeMemberTitle: "移除成员",
-      removeMemberBody: "要将 {name} 从 {org} 中移除吗？对方将立即失去访问权限。",
+      removeMemberBody: "要将 {name} 从 {org} 中移除吗？对方将立即失去访问权限：其为该组织创建的 API 密钥将停止工作，其关联的 Discord 服务器也将取消关联。",
       removeMemberConfirm: "移除",
       join: "加入",
       joined: "已加入组织",

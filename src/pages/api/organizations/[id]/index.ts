@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { requestSession } from "@/lib/request-session";
 import { jsonError, jsonForbidden, jsonNotFound, jsonSuccess, jsonUnauthorized, parseJson } from "@/lib/http";
-import { canManageOrg, deleteOrg, getMembership, listForUser, renameOrg } from "@/lib/organizations";
+import { canManageOrg, deleteOrg, getMembership, listForUser, listMembers, renameOrg } from "@/lib/organizations";
+import { revokeMembersAccess } from "@/lib/member-access-server";
 import { discordConfig } from "@/lib/discord-env";
 import { storedDiscordLinks } from "@/lib/discord-links-store";
 import { unlinkDiscordServer } from "@/lib/discord-unlink";
@@ -74,6 +75,16 @@ export const DELETE: APIRoute = async (ctx) => {
         return jsonError({ message: "Failed to revoke the API key of a linked Discord server. Try again.", code: 500, status: "internal_error" });
       }
     }
+  }
+
+  // Every member's API keys for this organization go with it (src/lib/member-access.ts): they
+  // live on each member's own gateway consumer, labelled with the organization, and kept calling
+  // the Payments API as it after its rows were gone. Fail closed, like the Discord links above.
+  const members = await listMembers(params.data.id).catch(() => null);
+  if (members === null) return jsonError({ message: "Failed to read the organization's members", code: 500, status: "internal_error" });
+  const revoked = await revokeMembersAccess(params.data.id, members.map((m) => m.userId));
+  if (!revoked.ok) {
+    return jsonError({ message: "Failed to revoke the organization's API keys. Nothing was deleted; try again.", code: 502, status: "bad_gateway" });
   }
 
   const deleted = await deleteOrg(params.data.id).catch(() => null);

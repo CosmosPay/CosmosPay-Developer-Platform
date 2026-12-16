@@ -53,7 +53,8 @@ Jedes Mitglied hat in jeder Organisation eine Rolle.
 | **Mitglied** | Ein Mitarbeiter | Das Dashboard ansehen und nur die Aktionen, die Sie ihm unten gewähren |
 
 Nur der Inhaber kann eine Organisation löschen, und nur solange er einer anderen angehört: Sie behalten immer
-mindestens eine. Das Löschen einer Organisation entfernt auch ihre Mitglieder.
+mindestens eine. Das Löschen einer Organisation entfernt auch ihre Mitglieder, widerruft alle für sie erstellten
+API-Schlüssel und trennt ihre Discord-Server.
 
 ## Berechtigungen [#permissions]
 
@@ -104,8 +105,12 @@ Wählen Sie in der Tabelle **Mitglieder** bei einem Mitglied **Bearbeiten**, um 
 **Entfernen**, um es aus der Organisation zu nehmen. Ein entferntes Mitglied verliert den Zugriff sofort. Inhaber und
 Administratoren können jeden bearbeiten und entfernen außer dem Inhaber.
 
-Das Entfernen eines Mitglieds widerruft nicht die API-Schlüssel, die es erstellt hat, und jede Person sieht nur ihre eigenen Schlüssel
-unter **Entwickler > API-Schlüssel**. Bitten Sie das Mitglied, seine Schlüssel zu widerrufen, bevor Sie es entfernen.
+Das Entfernen eines Mitglieds widerruft auch die API-Schlüssel, die es für die Organisation erstellt hat, und trennt
+die Discord-Server, die es mit ihr verknüpft hat: Alles, was mit diesen Schlüsseln läuft, funktioniert sofort nicht mehr.
+Jede Person sieht nur ihre eigenen Schlüssel unter **Entwickler > API-Schlüssel**: Stellen Sie jede Integration, die den
+Schlüssel eines Mitglieds nutzt, vorher auf einen eigenen Schlüssel um. Lässt sich einer seiner Schlüssel nicht
+widerrufen, bleibt das Mitglied, und das Dashboard meldet, dass das Entfernen fehlgeschlagen ist: Versuchen Sie es
+erneut.
 
 ## Tarife und Limits [#plans-and-limits]
 

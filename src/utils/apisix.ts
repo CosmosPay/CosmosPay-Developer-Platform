@@ -1099,6 +1099,22 @@ export async function listUserApiKeys(
   return consumers
 }
 
+/* listUserApiKeys for a decision that must fail closed (revoking a member's keys): the same
+   list, an empty one when the person has no consumer (404), and null when the gateway could not
+   be read, where listUserApiKeys answers an empty list for both. */
+export async function listUserApiKeysOrNull(
+  userId: string,
+): Promise<Array<{ value?: { id?: string; labels?: { org?: unknown } } }> | null> {
+  const username = userId.includes(keyPrefix) ? userId : `${keyPrefix}${userId}`;
+  try {
+    const response = await apisix.get(`/consumers/${username}/credentials`);
+    const list = response.data?.list;
+    return Array.isArray(list) ? list : [];
+  } catch (error: any) {
+    return error?.response?.status === 404 ? [] : null;
+  }
+}
+
 export async function getUserApiKey(
   userId: string,
   apiKeyId: string,

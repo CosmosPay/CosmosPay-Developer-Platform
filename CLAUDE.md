@@ -28,6 +28,8 @@ npm run brand:build       # makes /brand's logo SVGs and PNGs, phone PNGs, palet
 npm run db:migrate        # prisma migrate dev (db:deploy = migrate deploy, db:generate, db:push)
 npm run sync:route        # re-points every APISIX route's upstream at COSMOS_API_URL, no restart
 npm run export:wallet-data # dumps the retired wallet tables to JSON for the community server
+npm run keys:orphans      # dry run: API keys held by someone no longer in the organization their label names;
+                          #   `-- --revoke` revokes them (Discord links' keys are listed for an unlink instead)
 npm run indexnow          # dry run: the live sitemaps' URLs IndexNow would get; `-- --submit` sends
                           #   them (`--since <date>`, `--only site,payments,dev`, `--list`)
 ```

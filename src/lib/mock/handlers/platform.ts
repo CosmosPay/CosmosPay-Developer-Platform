@@ -643,7 +643,9 @@ const orgRoutes: MockRoute[] = [
     if (!target) return notFound("Member not found");
     if (target.role === "owner") return forbidden("The organization owner can't be removed");
     org.members = org.members.filter((m) => m.userId !== target.userId);
-    return ok(null, "Member removed");
+    // The sample members hold no keys or Discord links of their own: the store's keys are the
+    // signed-in account's.
+    return ok({ keysRevoked: 0, discordUnlinked: 0 }, "Member removed");
   }),
 
   route("GET", "/api/organizations/:id/invitations", (req) => {
