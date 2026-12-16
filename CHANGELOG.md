@@ -2,6 +2,13 @@
 
 All notable changes to the Cosmos Pay Developer Platform are documented here.
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by [git-cliff](https://git-cliff.org).
+## [0.40.3] - 2026-12-16
+
+### Bug Fixes
+- Revoke a removed member's API keys (35cf346)
+- Revoke a key minted while its creator was removed (621e32f)
+- Semver 7.8.6 under freighter-api (GHSA-rfgr-cjwv-66j6) (aff974e)
+
 ## [0.40.2] - 2026-12-15
 
 ### Bug Fixes
