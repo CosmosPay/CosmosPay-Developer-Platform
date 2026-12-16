@@ -2,6 +2,24 @@
 
 All notable changes to the Cosmos Pay Developer Platform are documented here.
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by [git-cliff](https://git-cliff.org).
+## [0.41.0] - 2026-12-16
+
+### Features
+- Isolated apps on every payment network (b89ab58)
+
+### Bug Fixes
+- Move to @noble/curves 2 (77551ed)
+
+### Miscellaneous
+- Bump the minor-and-patch group across 1 directory with 9 updates (97b89aa)
+- Bump @noble/curves from 1.9.7 to 2.5.0 (95a46ad)
+- Add bad_gateway and unavailable to ApiStatus (5563aa9)
+- Bump @ton/crypto from 3.3.0 to 4.0.0 (e12d781)
+- Bump the minor-and-patch group with 9 updates (57f2b54)
+
+### Dependencies
+- Rebuild the lockfile after merging dev (68aba6f)
+
 ## [0.40.4] - 2026-12-16
 
 ### Bug Fixes
