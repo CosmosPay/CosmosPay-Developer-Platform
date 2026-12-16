@@ -22,7 +22,8 @@ backend verifica os tokens com o conjunto de chaves do próprio app.
   [seu próprio cliente OAuth](/auth/oauth-clients).
 - **Uma carteira por usuário, criada no dispositivo dele.** A chave é criada na sua página, no
   navegador do usuário, e nunca chega ao Cosmos Pay. Você escolhe as redes em que seus usuários
-  têm carteiras: Arc, Monad, Solana e Stellar.
+  têm carteiras: qualquer rede em que pagamentos são liquidados, exceto Aleo, com uma carteira por
+  app, e Arc, Monad, Solana e Stellar com a Cosmos Pay Wallet.
 - **Backup na nuvem sem custódia.** A carteira pode ser guardada como uma caixa criptografada que
   só a senha ou a passkey do usuário abre. O Cosmos Pay guarda a caixa e não consegue abri-la.
   Veja [Backups de carteira](/auth/wallet-backups).

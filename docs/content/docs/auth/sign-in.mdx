@@ -60,7 +60,7 @@ type Providers = {
   providers: string[];
   sources: { id: string; name: string }[]; // social buttons: { id: 'google', name: 'Google' }...
   email: boolean;                          // show the email code form
-  chains: ('stellar' | 'solana' | 'monad' | 'arc')[];
+  chains: string[];                        // network ids: 'stellar', 'base', 'tron'...
 };
 
 const doors = await cosmos<Providers>('/v1/wallet/auth/providers');
@@ -221,7 +221,7 @@ account: {address}
 at: {signedAt}
 ```
 
-On Solana, Monad and Arc a `chain: {chain}` line goes right after the `app:` line. On Stellar there is
+On every network but Stellar a `chain: {chain}` line goes right after the `app:` line. On Stellar there is
 none. Lines are joined with `\n`, with no newline at the end. `signedAt` is an ISO 8601 UTC instant
 with at most millisecond precision (`new Date().toISOString()`), within 10 minutes of the server's
 clock.
@@ -270,11 +270,24 @@ const done = await finish(ready, keypair);
 
 ### Signing on each network
 
+The Cosmos Pay Wallet, and a `shared` app's users, hold wallets on Arc, Monad, Solana and Stellar. In an app with one wallet per app (`isolated`), a wallet may be on any network the app lists: every network payments settle on but Aleo. Each signs the message the way its own wallets sign one:
+
 | `chain` | Address | Signature over the message's UTF-8 bytes |
 | :--- | :--- | :--- |
 | `stellar` (or omitted) | `G…` | Ed25519, base64 |
-| `solana` | base58 public key | Ed25519 (`signMessage`), base64 or base58 |
-| `monad`, `arc` | `0x…` in EIP-55 checksum form | EIP-191 `personal_sign`, `0x` hex |
+| `solana`, `fogo` | base58 public key | Ed25519 (`signMessage`), base64 or base58 |
+| `monad`, `arc` and the other EVM networks (`eth`, `base`, `arb`, `op`, `bsc`, `pol`, `avax`, `gnosis`, `bera`, `scroll`, `xlayer`, `abs`, `plasma`, `hood`, `hypercore`) | `0x…` in EIP-55 checksum form | EIP-191 `personal_sign`, `0x` hex |
+| `btc`, `ltc`, `doge`, `bch`, `dash`, `zec` | legacy, P2SH-SegWit or native SegWit (never Taproot); Bitcoin Cash as `bitcoincash:…`, Zcash transparent | BIP-137 signed message with the coin's own message prefix, base64 |
+| `tron` | `T…` | TIP-191 (`signMessageV2`), `0x` hex |
+| `sui` | `0x…` | personal message (`signPersonalMessage`), its serialized signature in base64; Ed25519, Secp256k1 or Secp256r1 keys |
+| `near` | implicit account (the key, 64 hex) | Ed25519, base64, base58 or hex |
+| `xrp` | `r…` | `<public key hex>:<signature hex>`: an Ed25519 key (`ED…`) signs the bytes, a secp256k1 key signs their SHA-512 half (DER) |
+| `aptos`, `movement` | `0x…` of a single-key account | `<public key hex>:<signature hex>`, Ed25519 |
+| `cardano` | `addr1…` whose payment part is the key | `<public key hex>:<signature hex>`, Ed25519 |
+| `ton` | the key's wallet v5r1 or v4r2, with the default wallet id | `<public key hex>:<signature hex>`, Ed25519 |
+| `starknet` | `0x…`: the key's account in the standard account class or Argent's, deployed or not | `<Stark key hex>:<r and s hex>` (64 bytes), ECDSA on the Stark curve over the Starknet keccak of the bytes |
+
+Where the address is a hash of the key (the XRP Ledger, Aptos, Movement, Cardano, TON and Starknet), the signature carries the key, and the address must be the one that key makes. A signature is at most 256 characters.
 
 ```ts
 // Monad or Arc, with viem

@@ -7,7 +7,7 @@
    not retroactive under zod v4, and the registration in ./wallet-apps/openapi.ts documents
    these schemas. */
 import { z } from "@/lib/openapi/zod";
-import { CHAINS, CHAIN_NAMES, type Chain } from "@/lib/chains";
+import { CHAINS, PAYMENT_NETWORK_IDS, PAYMENT_NETWORK_NAMES, isChain, type Chain, type NetworkId } from "@/lib/chains";
 
 /** The sign-in methods an app may offer. X and Discord appear once the deployment has them. */
 export const WALLET_APP_METHODS = ["google", "github", "email", "x", "discord"] as const;
@@ -16,11 +16,34 @@ export const WALLET_APP_MODES = ["isolated", "shared"] as const;
 export const WALLET_APP_STATUSES = ["active", "disabled"] as const;
 /** Where Cosmos Pay's review of a `shared` app stands. An `isolated` app has none. */
 export const WALLET_APP_REVIEWS = ["pending", "approved", "rejected"] as const;
-/* The chains an app's users hold wallets on (product owner, 2026-12-06: not only Stellar): the
-   ones the wallet sign-in makes wallets on. Screens list them by name, so none comes first for
-   being one of ours. A create that names none gets Stellar on the server. */
-export const WALLET_APP_CHAINS = CHAINS;
-export const WALLET_APP_CHAINS_BY_NAME: readonly Chain[] = [...CHAINS].sort((a, b) => CHAIN_NAMES[a].localeCompare(CHAIN_NAMES[b], "en"));
+/* The networks no wallet signs in on: Aleo's only signature verifier is GPL (declined,
+   2026-11-16), so the community server refuses it (`WALLET_UNSIGNABLE_NETWORKS`). */
+const WALLET_UNSIGNABLE_NETWORKS = ["aleo"] as const;
+export type WalletAppChain = Exclude<NetworkId, (typeof WALLET_UNSIGNABLE_NETWORKS)[number]>;
+/* The networks an app's users hold wallets on (product owner, 2026-12-06: not only Stellar;
+   2026-12-16: every network swaps reach, not four). An isolated app takes any network a payment
+   settles on but Aleo (the community server's `WALLET_CHAINS`), each signed the way its own
+   wallets sign a message; a shared app only the four the Cosmos Pay Wallet holds keys on
+   (`CHAINS`), since its users sign in with that wallet. Screens list them by name, so none comes
+   first for being one of ours. A create that names none gets Stellar on the server. */
+export const WALLET_APP_CHAINS: readonly WalletAppChain[] = PAYMENT_NETWORK_IDS.filter(
+  (n): n is WalletAppChain => !(WALLET_UNSIGNABLE_NETWORKS as readonly string[]).includes(n),
+);
+export const WALLET_APP_SHARED_CHAINS: readonly Chain[] = CHAINS;
+const byName = (a: WalletAppChain, b: WalletAppChain) => PAYMENT_NETWORK_NAMES[a].localeCompare(PAYMENT_NETWORK_NAMES[b], "en");
+export const WALLET_APP_CHAINS_BY_NAME: readonly WalletAppChain[] = [...WALLET_APP_CHAINS].sort(byName);
+/** The networks an app of this mode may pick, by name. */
+export function walletAppChainsFor(mode: string): readonly WalletAppChain[] {
+  return mode === "shared" ? WALLET_APP_CHAINS_BY_NAME.filter((c) => isChain(c)) : WALLET_APP_CHAINS_BY_NAME;
+}
+/** Why a list of networks does not suit an app of this mode, or null. */
+export function chainsProblem(mode: string, chains: readonly string[]): string | null {
+  const allowed: readonly string[] = mode === "shared" ? WALLET_APP_SHARED_CHAINS : WALLET_APP_CHAINS;
+  if (!chains.length || new Set(chains).size !== chains.length || chains.some((c) => !allowed.includes(c))) {
+    return `chains must be some of ${allowed.join(", ")}, each once`;
+  }
+  return null;
+}
 /** The methods an app may bring its own OAuth client for; without one they are Cosmos Pay's sign-in. */
 export const WALLET_APP_OAUTH_METHODS = ["google", "github"] as const;
 
@@ -52,9 +75,9 @@ const origin = z.string().trim().min(1).max(200);
 const returnUrl = z.string().trim().min(1).max(2048);
 const methods = z.array(z.enum(WALLET_APP_METHODS)).min(1).max(WALLET_APP_METHODS.length);
 const chains = z
-  .array(z.enum(CHAINS))
+  .array(z.enum(WALLET_APP_CHAINS as [WalletAppChain, ...WalletAppChain[]]))
   .min(1)
-  .max(CHAINS.length)
+  .max(WALLET_APP_CHAINS.length)
   .refine((list) => new Set(list).size === list.length, { message: "Each chain once" });
 
 const reviewRequest = z.string().trim().min(WALLET_APP_REVIEW_REQUEST_MIN).max(WALLET_APP_REVIEW_REQUEST_MAX);
@@ -75,6 +98,10 @@ export const createWalletAppBodySchema = z
   .refine((b) => (b.mode === "shared") === (b.reviewRequest !== undefined), {
     message: "A shared app needs reviewRequest; an isolated app takes none",
     path: ["reviewRequest"],
+  })
+  .refine((b) => b.mode !== "shared" || !b.chains || b.chains.every((c) => isChain(c)), {
+    message: `A shared app holds wallets on ${WALLET_APP_SHARED_CHAINS.join(", ")} only`,
+    path: ["chains"],
   });
 
 export const updateWalletAppBodySchema = z.object({
