@@ -2,6 +2,11 @@
 
 All notable changes to the Cosmos Pay Developer Platform are documented here.
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by [git-cliff](https://git-cliff.org).
+## [0.41.1] - 2026-12-16
+
+### Bug Fixes
+- Serve the shared public key to any origin (90f5b5c)
+
 ## [0.41.0] - 2026-12-16
 
 ### Features
