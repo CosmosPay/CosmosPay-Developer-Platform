@@ -746,8 +746,9 @@ One build, one process, one Better Auth. `src/middleware.ts` applies `routeReque
     organization menu, a payment's menu, the toolbar `MiniSelect`, the swap settings, the nav's
     language and account menus, the country picker) pop open and closed: `usePresence`
     (`src/components/cosmos/hooks/`) keeps a popup while it plays its closing animation. Modals fade
-    their backdrop in and out; closing one from inside (X, the backdrop, Escape) plays its exit
-    before `onClose`, and Escape inside an open dropdown closes the dropdown only.
+    their backdrop in and out and close only with their X or Escape, never with a click on the
+    backdrop (product owner, 2026-12-17); closing one plays its exit before `onClose`, and Escape
+    inside an open dropdown closes the dropdown only.
   - **Motion runs for everyone in the dashboard and the nav, reduced-motion settings included**
     (product owner, as on the payments landing; their own Windows has reduced motion on). Keep it
     short and small; do not add `prefers-reduced-motion` switches that turn it off.
