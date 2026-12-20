@@ -979,6 +979,22 @@ const usdt0Routes_: MockRoute[] = [
   route("POST", "/api/usdt0/transfers/:id/submit", (req) => requireOrg(req) ?? realSwap(req, recordPath("usdt0", req.params.id, "submit"), { record: req.params.id })),
 ];
 
+/* ------------------------------------------------------------------ USDC bridge */
+
+/* Real, like every swap: the gateway builds and relays it with the shared public key. It stores
+   nothing, so nothing is kept here either; a transfer is read by its Stellar hash. */
+const cctpRoutes_: MockRoute[] = [
+  route("GET", "/api/cctp/routes", (req) => requireOrg(req) ?? realSwap(req, "cctp/routes")),
+
+  route("POST", "/api/cctp/quote", (req) => bodyOrg(req) ?? realSwap(req, "cctp/quote")),
+
+  route("POST", "/api/cctp/transfers", (req) => bodyOrg(req) ?? realSwap(req, "cctp/transfers")),
+
+  route("POST", "/api/cctp/transfers/submit", (req) => bodyOrg(req) ?? realSwap(req, "cctp/transfers/submit")),
+
+  route("GET", "/api/cctp/transfers/:hash", (req) => requireOrg(req) ?? realSwap(req, `cctp/transfers/${encodeURIComponent(req.params.hash)}`)),
+];
+
 /* ------------------------------------------------------------------ liquidity */
 
 function poolHas(pool: LiquidityPool, a: StellarAsset | null): boolean {
@@ -1174,4 +1190,4 @@ const zkRoutes: MockRoute[] = [
   }),
 ];
 
-export const routes: MockRoute[] = [...swapRoutes, ...crossRoutes, ...usdt0Routes_, ...liquidityRoutes, ...zkRoutes];
+export const routes: MockRoute[] = [...swapRoutes, ...crossRoutes, ...usdt0Routes_, ...cctpRoutes_, ...liquidityRoutes, ...zkRoutes];
