@@ -27,6 +27,7 @@ import { StatusIcon, paymentTone, pillTone } from "@/components/cosmos/dashboard
 import { TokenMark } from "@/components/cosmos/dashboard/components/TokenMark";
 import { useCopy } from "@/components/cosmos/hooks/useCopy";
 import { WalletSelect } from "@/components/cosmos/dashboard/components/OrgWallets";
+import { YieldVaultPanel } from "@/components/cosmos/dashboard/components/YieldVaultPanel";
 import { DATE_RANGES, countBy, inRange, matchesQuery } from "@/lib/dashboard-filters";
 import { explorerTxUrl, tierOf } from "@/lib/chains";
 
@@ -75,6 +76,17 @@ export function LiquidityView({ canManage = true, canConnectWallets = false, org
   }, [env, orgId]);
   usePolling(refresh, 8000, { immediate: false });
 
+  // The vault tab exists in Production only; a switch to the sandbox goes back to the operations.
+  useEffect(() => { if (env !== "prod" && tab === "vault") setTab("operations"); }, [env, tab]);
+  // A tab named from elsewhere (`?tab=vault`).
+  const [tabReq, clearTab] = useUrlRequest("tab");
+  useEffect(() => {
+    if (!tabReq) return;
+    clearTab();
+    if (["operations", "pools", "positions"].includes(tabReq) || (tabReq === "vault" && env === "prod")) setTab(tabReq);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabReq]);
+
   // An operation named from elsewhere (a notification) opens once the list is here.
   const [openId, clearOpen] = useUrlRequest("open");
   useEffect(() => {
@@ -118,7 +130,8 @@ export function LiquidityView({ canManage = true, canConnectWallets = false, org
           view's buttons sit in the filter row, never on a row of their own). */}
       <div className="tabs-row">
         <div className="filter-tabs" role="group" aria-label={lq.title}>
-          {["operations", "pools", "positions"].map((k) => (
+          {/* The USDC vault is on Stellar mainnet only: Production lists it. */}
+          {(["operations", "pools", "positions", ...(env === "prod" ? ["vault"] : [])] as (keyof typeof lq.tabs)[]).map((k) => (
             <button key={k} type="button" className={tab === k ? "on" : ""} aria-pressed={tab === k} onClick={() => setTab(k)}>{lq.tabs[k]}</button>
           ))}
         </div>
@@ -195,6 +208,10 @@ export function LiquidityView({ canManage = true, canConnectWallets = false, org
           lq={lq} orgId={orgId} env={env} canManage={canManage} canConnectWallets={canConnectWallets} actions={actions}
           onWithdraw={(pos) => setModal({ kind: "withdraw", prefill: { poolId: pos.poolId, shares: pos.shares } })}
         />
+      )}
+
+      {tab === "vault" && env === "prod" && (
+        <YieldVaultPanel lq={lq} orgId={orgId} canManage={canManage} canConnectWallets={canConnectWallets} />
       )}
 
       {modal?.kind === "deposit" && <DepositModal lq={lq} orgId={orgId} env={env} prefill={modal.prefill} onClose={() => setModal(null)} onCreated={onCreated} />}

@@ -11,17 +11,27 @@
      comes back with a `publicToken`; only the visitor holding it can read, submit or report that
      record (`X-Record-Token`), and the token lives in this page's memory, never in the URL. Mainnet.
    Routes: "dex" a chain's own market (/v1/swaps), "near" NEAR Intents (/v1/cross-chain-swaps),
-   "usdt0" LayerZero's OFT out of Stellar (/v1/usdt0). Records: "same", "cross", "usdt0". */
+   "usdt0" LayerZero's OFT out of Stellar (/v1/usdt0), "cctp" the USDC bridge out of Stellar
+   (/v1/cctp, the dashboard's only: the public pages list no route for it). Records: "same",
+   "cross", "usdt0", and "cctp", which the Payments API does not store: its screen holds the built
+   transfer and reads its status by the Stellar transaction hash. */
 import type { NearAsset } from "@/lib/swap-catalog";
 import type { Usdt0Route } from "@/lib/usdt0";
+import type { CctpRoute } from "@/lib/cctp";
 
-export type SwapRouteKind = "dex" | "near" | "usdt0";
-export type SwapRecordKind = "same" | "cross" | "usdt0";
+export type SwapRouteKind = "dex" | "near" | "usdt0" | "cctp";
+export type SwapRecordKind = "same" | "cross" | "usdt0" | "cctp";
 type Body = Record<string, unknown>;
 
 export interface SwapApi {
   assets(): Promise<NearAsset[]>;
   usdt0Routes(): Promise<Usdt0Route[]>;
+  /** The USDC bridge's destinations; none where the caller cannot use it. */
+  cctpRoutes(): Promise<CctpRoute[]>;
+  /** Relays a signed USDC bridge transaction with the submit token its create answered. */
+  cctpSubmit(xdr: string, submitToken: string): Promise<any>;
+  /** A USDC bridge transfer's status, by its Stellar transaction hash. */
+  cctpStatus(hash: string): Promise<any>;
   quote(kind: SwapRouteKind, body: Body): Promise<any>;
   create(kind: SwapRouteKind, body: Body): Promise<any>;
   get(kind: SwapRecordKind, id: string): Promise<any>;
@@ -35,6 +45,13 @@ const asList = (res: unknown): NearAsset[] => {
   return list as NearAsset[];
 };
 const routesOf = (res: unknown) => ((res as { routes?: Usdt0Route[] } | null)?.routes ?? []);
+const cctpRoutesOf = (res: unknown) => {
+  const r = res as { available?: boolean; routes?: CctpRoute[] } | null;
+  return r && r.available && Array.isArray(r.routes) ? r.routes : [];
+};
+/* The path of each route kind under a base ("/api" or "/v1"). */
+const QUOTE_PATH: Record<SwapRouteKind, string> = { near: "cross-chain-swaps/quote", usdt0: "usdt0/quote", cctp: "cctp/quote", dex: "swaps/quote" };
+const CREATE_PATH: Record<SwapRouteKind, string> = { near: "cross-chain-swaps", usdt0: "usdt0/transfers", cctp: "cctp/transfers", dex: "swaps" };
 
 /* An error from the platform's envelope ({ data, code, status, message }): its message, and the
    HTTP status and code for the screens that tell them apart. */
@@ -67,13 +84,16 @@ export function orgSwapApi(orgId: string, env: string, platform = ""): SwapApi {
     if (!r.ok) throw new OrgSwapError(j?.message || `Request failed (${r.status})`, r.status, j?.code);
     return j ? j.data : null;
   };
-  const record = (kind: SwapRecordKind) => (kind === "cross" ? "cross-chain-swaps" : kind === "usdt0" ? "usdt0/transfers" : "swaps");
+  const record = (kind: SwapRecordKind) => (kind === "cross" ? "cross-chain-swaps" : kind === "usdt0" ? "usdt0/transfers" : kind === "cctp" ? "cctp/transfers" : "swaps");
   const id = (v: string) => encodeURIComponent(v);
   return {
     assets: () => call(`/api/cross-chain-swaps/assets${q}`).then(asList),
     usdt0Routes: () => call(`/api/usdt0/routes${q}`).then(routesOf),
-    quote: (kind, body) => call(kind === "near" ? "/api/cross-chain-swaps/quote" : kind === "usdt0" ? "/api/usdt0/quote" : "/api/swaps/quote", scoped(body)),
-    create: (kind, body) => call(kind === "near" ? "/api/cross-chain-swaps" : kind === "usdt0" ? "/api/usdt0/transfers" : "/api/swaps", scoped(body)),
+    cctpRoutes: () => call(`/api/cctp/routes${q}`).then(cctpRoutesOf),
+    cctpSubmit: (xdr, submitToken) => call("/api/cctp/transfers/submit", scoped({ xdr, submitToken })),
+    cctpStatus: (hash) => call(`/api/cctp/transfers/${id(hash)}${q}`),
+    quote: (kind, body) => call(`/api/${QUOTE_PATH[kind]}`, scoped(body)),
+    create: (kind, body) => call(`/api/${CREATE_PATH[kind]}`, scoped(body)),
     get: (kind, rid) => call(`/api/${record(kind)}/${id(rid)}${q}`),
     // A bare string is a Stellar transaction, as the dashboard's signer hands it over.
     submit: (kind, rid, body) => call(`/api/${record(kind)}/${id(rid)}/submit${q}`, typeof body === "string" ? { signedXdr: body } : body),
@@ -147,8 +167,12 @@ export function publicSwapApi(apiBase: string, env: "prod" | "dev" = "prod"): Sw
   return {
     assets: () => call("/v1/cross-chain-swaps/assets").then(asList),
     usdt0Routes: () => call("/v1/usdt0/routes").then(routesOf),
-    quote: (kind, body) => post(kind === "near" ? "/v1/cross-chain-swaps/quote" : kind === "usdt0" ? "/v1/usdt0/quote" : "/v1/swaps/quote", body),
-    create: (kind, body) => post(kind === "near" ? "/v1/cross-chain-swaps" : kind === "usdt0" ? "/v1/usdt0/transfers" : "/v1/swaps", body).then(keep),
+    // The USDC bridge is the dashboard's: the public pages offer no route to it.
+    cctpRoutes: () => Promise.resolve([]),
+    cctpSubmit: () => Promise.reject(new PublicSwapError("The USDC bridge is not offered here", 404)),
+    cctpStatus: () => Promise.reject(new PublicSwapError("The USDC bridge is not offered here", 404)),
+    quote: (kind, body) => post(`/v1/${QUOTE_PATH[kind]}`, body),
+    create: (kind, body) => post(`/v1/${CREATE_PATH[kind]}`, body).then(keep),
     get: (kind, id) => call(`/v1/${record(kind)}/${encodeURIComponent(id)}`, { record: id }),
     submit: (kind, id, body) => post(`/v1/${record(kind)}/${encodeURIComponent(id)}/submit`, body, id),
     reportDeposit: (id, txHash) => post(`/v1/cross-chain-swaps/${encodeURIComponent(id)}/deposit`, { txHash }, id),

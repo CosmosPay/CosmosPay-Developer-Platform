@@ -23,6 +23,9 @@ _openapi:
       title: Poll a sign-in
       url: '#poll-a-sign-in'
     - depth: 2
+      title: The app a sign-in is for
+      url: '#the-app-a-sign-in-is-for'
+    - depth: 2
       title: Redeem a handshake with the PKCE verifier
       url: '#redeem-a-handshake-with-the-pkce-verifier'
     - depth: 2
@@ -56,6 +59,8 @@ _openapi:
         id: where-the-provider-returns-the-browser-after-consent
       - content: Poll a sign-in
         id: poll-a-sign-in
+      - content: The app a sign-in is for
+        id: the-app-a-sign-in-is-for
       - content: Redeem a handshake with the PKCE verifier
         id: redeem-a-handshake-with-the-pkce-verifier
       - content: Send a sign-in code to a mailbox
@@ -108,6 +113,18 @@ _openapi:
 
           Requires the `payments:read` scope. The shared public key may call it.
         heading: poll-a-sign-in
+      - content: >-
+          For the provider’s pages (the Authentik flow the browser opens): the
+          wallet app the `state` in their URL belongs to, so they can show its
+          name and logo beside Cosmos’s. Answers on the `state` alone, like the
+          poll, and only with what is public anyway: the logo only when its
+          domain proved the app (`/.well-known/cosmos-pay.json`), as the code
+          email does. `app` is null for the Cosmos Pay Wallet’s own sign-ins and
+          once the handshake is no longer pending.
+
+
+          Requires the `payments:read` scope. The shared public key may call it.
+        heading: the-app-a-sign-in-is-for
       - content: >-
           A NEW email ends here, with a session token. An email that ALREADY has
           an account gets `verify_email` instead and a code in its inbox: a
@@ -302,7 +319,7 @@ export default function Layout(props) {
   return (
     <>
       {props.children}
-      <OpenAPIPage document="./openapi.json" webhooks={[]} operations={[{"path":"/v1/wallet/auth/providers","method":"get"},{"path":"/v1/wallet/auth/oauth/authorize","method":"post"},{"path":"/v1/wallet/auth/oauth/callback/{provider}","method":"get"},{"path":"/v1/wallet/auth/oauth/session/{state}","method":"get"},{"path":"/v1/wallet/auth/oauth/claim","method":"post"},{"path":"/v1/wallet/auth/email/start","method":"post"},{"path":"/v1/wallet/auth/email/verify","method":"post"},{"path":"/v1/wallet/auth/finish","method":"post"},{"path":"/v1/wallet/auth/token","method":"post"},{"path":"/v1/wallet/backup","method":"put"},{"path":"/v1/wallet/addresses","method":"put"},{"path":"/v1/wallet/recovery/setup","method":"post"}]} showTitle />
+      <OpenAPIPage document="./openapi.json" webhooks={[]} operations={[{"path":"/v1/wallet/auth/providers","method":"get"},{"path":"/v1/wallet/auth/oauth/authorize","method":"post"},{"path":"/v1/wallet/auth/oauth/callback/{provider}","method":"get"},{"path":"/v1/wallet/auth/oauth/session/{state}","method":"get"},{"path":"/v1/wallet/auth/oauth/session/{state}/app","method":"get"},{"path":"/v1/wallet/auth/oauth/claim","method":"post"},{"path":"/v1/wallet/auth/email/start","method":"post"},{"path":"/v1/wallet/auth/email/verify","method":"post"},{"path":"/v1/wallet/auth/finish","method":"post"},{"path":"/v1/wallet/auth/token","method":"post"},{"path":"/v1/wallet/backup","method":"put"},{"path":"/v1/wallet/addresses","method":"put"},{"path":"/v1/wallet/recovery/setup","method":"post"}]} showTitle />
     </>
   );
 }

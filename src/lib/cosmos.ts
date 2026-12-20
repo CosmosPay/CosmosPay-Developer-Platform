@@ -17,6 +17,7 @@ import { upstreamBaseUrls } from "@/lib/apisix-upstream";
 import { consoleMarker } from "@/lib/console-marker";
 import { pageRows } from "@/lib/upstream-page";
 import type { CheckoutTheme } from "@/lib/payments/checkout-themes";
+import type { CctpRoute, CctpStatus } from "@/lib/cctp";
 
 export type CosmosEnv = "dev" | "prod";
 
@@ -935,6 +936,89 @@ export const cosmosUsdt0 = {
     cosmosFetch<Usdt0Transfer>(userId, env, `/v1/usdt0/transfers/${encodeURIComponent(id)}`, { org }),
   submit: (userId: string, env: CosmosEnv, org: string, id: string, signedXdr: string) =>
     cosmosFetch<{ submitted: boolean; reason?: string; transfer: Usdt0Transfer }>(userId, env, `/v1/usdt0/transfers/${encodeURIComponent(id)}/submit`, { method: "POST", body: { signedXdr }, org }),
+};
+
+/* ---- USDC out of Stellar through the USDC bridge (src/lib/cctp.ts): one router `exec` the
+   holder signs; native USDC minted on the destination. Mainnet only; nothing is persisted, a
+   transfer is followed by its Stellar transaction hash. ---- */
+export interface CctpRoutesView {
+  network: string;
+  available: boolean;
+  token: { code: string; issuer: string; contract: string };
+  domain: number;
+  router: string;
+  tokenMessengerMinter: string;
+  routes: CctpRoute[];
+}
+export interface CctpQuote {
+  to: string;
+  domain: number;
+  amount: string;
+  /** The plan's commission rate in basis points; 0 when none is charged. */
+  feeBps: number;
+  /** The commission in USDC, out of `amount`. */
+  feeAmount: string;
+  amountBurned: string;
+  dust: string;
+  /** The most the bridge takes out of the burn on the destination. */
+  maxFee: string;
+  /** What is minted at worst: `amountBurned` less `maxFee`. */
+  amountReceived: string;
+  finality: string;
+  minFinalityThreshold: number;
+  recipientSetup: boolean;
+  timeEstimateSeconds: number;
+  minAmount: string;
+  maxAmount: string;
+}
+export interface CctpTransfer extends CctpQuote {
+  source: string;
+  recipient: string;
+  mintRecipient: string;
+  hookData: string;
+  feeWallet: string | null;
+  /** The transaction's network fee, in XLM. */
+  networkFee: string;
+  /** The unsigned transaction: one router `exec`. */
+  xdr: string;
+  txHash: string;
+  submitToken: string;
+  expirationLedger: number;
+  expiresAt: string;
+}
+export interface CctpSubmitResult {
+  hash: string;
+  status: "SUCCESS" | "FAILED" | "PENDING" | "ERROR";
+  ledger: number | null;
+  error: string | null;
+}
+export interface CctpTransferStatus {
+  hash: string;
+  status: CctpStatus;
+  error: string | null;
+  to: string | null;
+  domain: number | null;
+  amountBurned: string | null;
+  fee: string | null;
+  amountReceived: string | null;
+  forwardTxHash: string | null;
+  destinationTxHash: string | null;
+  delayReason: string | null;
+}
+export interface CctpQuoteInput { to: string; amount: string; recipient?: string; source?: string }
+export interface CctpTransferInput { source: string; to: string; recipient: string; amount: string; maxFee?: string }
+
+export const cosmosCctp = {
+  routes: (userId: string, env: CosmosEnv, org: string) =>
+    cosmosFetch<CctpRoutesView>(userId, env, "/v1/cctp/routes", { org }),
+  quote: (userId: string, env: CosmosEnv, org: string, body: CctpQuoteInput) =>
+    cosmosFetch<CctpQuote>(userId, env, "/v1/cctp/quote", { method: "POST", body, org }),
+  create: (userId: string, env: CosmosEnv, org: string, body: CctpTransferInput) =>
+    cosmosFetch<CctpTransfer>(userId, env, "/v1/cctp/transfers", { method: "POST", body, org }),
+  submit: (userId: string, env: CosmosEnv, org: string, body: { xdr: string; submitToken: string }) =>
+    cosmosFetch<CctpSubmitResult>(userId, env, "/v1/cctp/transfers/submit", { method: "POST", body, org }),
+  status: (userId: string, env: CosmosEnv, org: string, hash: string) =>
+    cosmosFetch<CctpTransferStatus>(userId, env, `/v1/cctp/transfers/${encodeURIComponent(hash)}`, { org }),
 };
 
 /* ---- ZK payments as a service: confidential payments on Cosmos Pay's confidential token
