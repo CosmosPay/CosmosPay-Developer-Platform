@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { amountFits, buildCatalog, canPayWith, estimateOut, receivableFrom, routeFor, sortTokens, tokenMatches, tradesOnNear, type NearAsset } from '@/lib/swap-catalog';
 import { bridgedAmount, isEvmAddress } from '@/lib/usdt0';
+import { cctpRecipientOk } from '@/lib/cctp';
 
 const CIRCLE_MAINNET = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
 const CIRCLE_TESTNET = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5';
@@ -153,4 +154,44 @@ test('USDT0 crosses with six decimals: the seventh stays on Stellar', () => {
   assert.equal(bridgedAmount('abc'), null);
   assert.equal(isEvmAddress('0x2c7536E3605D9C16a7a3D7b1898e529396a65c23'), true);
   assert.equal(isEvmAddress('GABC'), false);
+});
+
+test('USDC on Stellar reaches the USDC bridge networks: the listed native USDC where the catalogue has it, its own USDC elsewhere', () => {
+  const routes = [
+    { chain: 'eth', name: 'Ethereum', domain: 0, token: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', recipient: 'evm' as const },
+    { chain: 'solana', name: 'Solana', domain: 5, token: SOL_USDC, recipient: 'solana' as const },
+    { chain: 'base', name: 'Base', domain: 6, token: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', recipient: 'evm' as const },
+  ];
+  const cat = buildCatalog(NEAR, 'public', [], routes);
+  const usdc = find(cat, 'stellar', 'USDC');
+  const ethUsdc = find(cat, 'eth', 'USDC');
+  const solUsdc = find(cat, 'solana', 'USDC');
+  const baseUsdc = find(cat, 'base', 'USDC');
+  // An EVM token matches its route's token whatever its case.
+  assert.equal(ethUsdc.cctp, true);
+  assert.equal(solUsdc.cctp, true);
+  assert.equal(cat.filter((t) => t.chain === 'eth' && t.symbol === 'USDC').length, 1, 'the listing and the bridge destination are one token');
+  assert.equal(baseUsdc.chainName, 'Base');
+  assert.equal(baseUsdc.near, null);
+  assert.equal(canPayWith(baseUsdc), false, 'a bridge-only destination is never a source');
+  // The bridge goes ahead of NEAR Intents for Stellar's USDC.
+  assert.deepEqual(routeFor(usdc, ethUsdc, 'public'), { kind: 'cctp', chain: 'eth' });
+  assert.deepEqual(routeFor(usdc, baseUsdc, 'public'), { kind: 'cctp', chain: 'base' });
+  assert.deepEqual(routeFor(usdc, solUsdc, 'public'), { kind: 'cctp', chain: 'solana' });
+  // Only Stellar's USDC takes it: XLM to Ethereum's USDC stays on NEAR Intents, and nothing reaches Base.
+  assert.equal(routeFor(find(cat, 'stellar', 'XLM'), ethUsdc, 'public').kind, 'near');
+  assert.equal(routeFor(find(cat, 'stellar', 'XLM'), baseUsdc, 'public').kind, 'none');
+  // Without its routes (the public pages, the sandbox) nothing changes.
+  assert.equal(routeFor(find(buildCatalog(NEAR, 'public'), 'stellar', 'USDC'), find(buildCatalog(NEAR, 'public'), 'eth', 'USDC'), 'public').kind, 'near');
+  assert.equal(buildCatalog(NEAR, 'testnet', [], routes).some((t) => t.cctp), false);
+});
+
+test('the USDC bridge takes the recipient its route names', () => {
+  const evm = { recipient: 'evm' as const };
+  const sol = { recipient: 'solana' as const };
+  assert.equal(cctpRecipientOk(evm, '0x2c7536E3605D9C16a7a3D7b1898e529396a65c23'), true);
+  assert.equal(cctpRecipientOk(evm, SOL_USDC), false);
+  assert.equal(cctpRecipientOk(sol, 'DRpbCBMxVnDK7maPM5tGv6MvB3v1sRMC86PZ8okm21hy'), true);
+  assert.equal(cctpRecipientOk(sol, '0x2c7536E3605D9C16a7a3D7b1898e529396a65c23'), false);
+  assert.equal(cctpRecipientOk(null, '0x2c7536E3605D9C16a7a3D7b1898e529396a65c23'), false);
 });

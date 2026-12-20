@@ -185,7 +185,8 @@ export function SwapsView({ canManage = true, orgId, env = "dev", defaultType = 
   const tref = useRef(null); useGsapRows(tref, pg.page + "|" + view.length);
 
   // A swap the form opened joins the list and opens its detail (to sign, or to fund) in the form's place.
-  const onCreated = (kind, rec) => { const row = kind === "cross" ? crossRow(rec) : kind === "usdt0" ? usdt0Row(rec) : sameRow(rec); setRows((r) => [row, ...r]); setSwapping(false); setDetail(row); };
+  // A USDC bridge transfer is stored nowhere, so it only opens its detail, to sign and follow.
+  const onCreated = (kind, rec) => { if (kind === "cctp") { setSwapping(false); setDetail({ key: `c:${rec.txHash}`, kind, raw: rec }); return; } const row = kind === "cross" ? crossRow(rec) : kind === "usdt0" ? usdt0Row(rec) : sameRow(rec); setRows((r) => [row, ...r]); setSwapping(false); setDetail(row); };
   const statusLabel = (r) => (r.kind === "cross" ? cc.status[r.status] : sw.status[r.status]) || r.status;
   const chainsLabel = (r) => (r.from !== r.to ? `${networkName(r.from)} → ${networkName(r.to)}` : networkName(r.from));
 

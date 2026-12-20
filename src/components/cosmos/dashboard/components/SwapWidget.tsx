@@ -10,7 +10,10 @@
    listed prices. Opening a NEAR Intents swap, and Solana's and Monad's markets, are mainnet
    only; the button says so in the sandbox. USDT0 on Stellar to USDT / USDT0 on a network
    LayerZero's OFT reaches goes through the OFT (/usdt0/transfers: a Soroban transaction the holder
-   signs, 1:1, LayerZero's fee in XLM), mainnet only like USDT0 itself.
+   signs, 1:1, LayerZero's fee in XLM), mainnet only like USDT0 itself. USDC on Stellar to native
+   USDC on a network the USDC bridge reaches goes through the bridge (/cctp/transfers: one Soroban
+   transaction the holder signs, the bridge's fee taken out of the mint), mainnet only and only
+   where the API lists its routes (the dashboard's).
 
    The commission is always in sight under the rate, in percent (product owner, 2026-11-04: "in
    the swap the commission does not show"): the quote's rate and amount once there is one, before
@@ -31,6 +34,7 @@ import { TokenPicker } from "@/components/cosmos/dashboard/components/TokenPicke
 import { amountFits, buildCatalog, canPayWith, estimateOut, receivableFrom, routeFor, type NearAsset, type SwapToken } from "@/lib/swap-catalog";
 import { NATIVE_CODES, isAddress, isChain, placeholderFor, type Tier } from "@/lib/chains";
 import { isEvmAddress, type Usdt0Route } from "@/lib/usdt0";
+import { cctpRecipientOk, type CctpRoute } from "@/lib/cctp";
 import { bpsPercent } from "@/lib/plans";
 import type { SwapApi, SwapRecordKind } from "@/lib/swap-api";
 
@@ -59,6 +63,7 @@ export function SwapWidget({ api, tier, onCreated, preset = null, feeBps = null,
   const m = t.dash.swaps.modal;
   const [near, setNear] = useState<NearAsset[] | null>(null);
   const [oftRoutes, setOftRoutes] = useState<Usdt0Route[]>([]);
+  const [cctpRoutes, setCctpRoutes] = useState<CctpRoute[]>([]);
   const [fromKey, setFromKey] = useState<string | null>(null);
   const [toKey, setToKey] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
@@ -76,15 +81,16 @@ export function SwapWidget({ api, tier, onCreated, preset = null, feeBps = null,
   const [busy, setBusy] = useState(false);
   const keys = useRef(idempotencyKeys()).current;
 
-  // NEAR Intents' list and USDT0's routes, once per API; without them the chains' own markets still work.
+  // NEAR Intents' list and the bridges' routes, once per API; without them the chains' own markets still work.
   useEffect(() => {
     let alive = true;
     setNear(null);
     api.assets().then((list) => { if (alive) setNear(list as NearAsset[]); }).catch(() => { if (alive) setNear([]); });
     api.usdt0Routes().then((r) => { if (alive) setOftRoutes(r); }).catch(() => { if (alive) setOftRoutes([]); });
+    api.cctpRoutes().then((r) => { if (alive) setCctpRoutes(r); }).catch(() => { if (alive) setCctpRoutes([]); });
     return () => { alive = false; };
   }, [api]);
-  const catalog = useMemo(() => buildCatalog(near || [], tier, oftRoutes), [near, tier, oftRoutes]);
+  const catalog = useMemo(() => buildCatalog(near || [], tier, oftRoutes, cctpRoutes), [near, tier, oftRoutes, cctpRoutes]);
   // Defaults: XLM to USDC on Stellar, the pair that works in both environments.
   useEffect(() => {
     if (!catalog.length) return;
@@ -115,17 +121,23 @@ export function SwapWidget({ api, tier, onCreated, preset = null, feeBps = null,
   const isNear = route?.kind === "near";
   const isDex = route?.kind === "dex";
   const isUsdt0 = route?.kind === "usdt0";
+  const isCctp = route?.kind === "cctp";
+  // A bridge moves the same dollar 1:1 (less its fees): no slippage, and the quote's own fee.
+  const isBridge = isUsdt0 || isCctp;
+  const cctpRoute = isCctp ? cctpRoutes.find((r) => r.chain === route.chain) ?? null : null;
   const accountValid = !!from && accountOk(from.chain, account);
-  const recipientValid = isNear ? !!to && accountOk(to.chain, recipient) : isUsdt0 ? isEvmAddress(recipient) : !recipient.trim() || isAddress("stellar", recipient);
+  const recipientValid = isNear ? !!to && accountOk(to.chain, recipient) : isUsdt0 ? isEvmAddress(recipient) : isCctp ? cctpRecipientOk(cctpRoute, recipient) : !recipient.trim() || isAddress("stellar", recipient);
   const memoValid = !memo.trim() || /^\d{1,20}$/.test(memo.trim());
   // A firm quote: the chain's market needs the amount and tokens; NEAR Intents also both addresses.
   // USDT0's quote needs only the amount (the source, once typed, checks its balances too).
-  const quotable = !!route && (isDex || isNear || isUsdt0) && amountValid && (!isNear || (accountValid && recipientValid));
-  const kind = isNear ? "near" : isUsdt0 ? "usdt0" : "dex";
+  // The USDC bridge's needs only the amount too (a Solana recipient, once typed, prices its account).
+  const quotable = !!route && (isDex || isNear || isBridge) && amountValid && (!isNear || (accountValid && recipientValid));
+  const kind = isNear ? "near" : isUsdt0 ? "usdt0" : isCctp ? "cctp" : "dex";
 
   const body = (): Record<string, unknown> => {
     const slip = slippage ? { slippageBps: Number(slippage) } : {};
     if (isUsdt0) return { to: route.chain, amount: amount.trim(), ...(accountValid ? { source: account.trim() } : {}) };
+    if (isCctp) return { to: route.chain, amount: amount.trim(), ...(accountValid ? { source: account.trim() } : {}), ...(cctpRoute?.recipient === "solana" && recipientValid ? { recipient: recipient.trim() } : {}) };
     if (isNear) {
       return { originChain: from.chain, originAsset: from.near, destinationChain: to.chain, destinationAsset: to.near, amount: amount.trim(), recipient: recipient.trim(), refundTo: account.trim(), ...slip };
     }
@@ -162,10 +174,10 @@ export function SwapWidget({ api, tier, onCreated, preset = null, feeBps = null,
   const num = (v, max = 7) => { const n = Number(v); return Number.isFinite(n) ? new Intl.NumberFormat(lang, { maximumFractionDigits: max }).format(n) : String(v ?? ""); };
   const usd = (v) => (v === null || v === undefined || v === "" ? null : new Intl.NumberFormat(lang, { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(Number(v)));
   // What the receive side shows: the quote, else an estimate from the listed prices.
-  const out = fresh ? (isNear ? fresh.destination?.amount : isUsdt0 ? fresh.amountReceived : fresh.destination?.estimated) : null;
-  // Before the quote: NEAR Intents' listed prices less the commission, or 1:1 for USDT0.
+  const out = fresh ? (isNear ? fresh.destination?.amount : isBridge ? fresh.amountReceived : fresh.destination?.estimated) : null;
+  // Before the quote: NEAR Intents' listed prices less the commission, or 1:1 for a bridge.
   const listed = !out && amountValid && isNear && from && to ? estimateOut(amount, from, to) : null;
-  const estimate = !out && amountValid ? (isNear ? (listed !== null && feeBps ? listed * (1 - feeBps / 10_000) : listed) : isUsdt0 ? Number(amount) : null) : null;
+  const estimate = !out && amountValid ? (isNear ? (listed !== null && feeBps ? listed * (1 - feeBps / 10_000) : listed) : isBridge ? Number(amount) : null) : null;
   const shownOut = out ?? (estimate !== null ? String(estimate) : "");
   const payUsd = fresh && isNear ? fresh.origin?.amountUsd : amountValid && from?.priceUsd ? Number(amount) * from.priceUsd : null;
   const getUsd = fresh && isNear ? fresh.destination?.amountUsd : estimate !== null && to?.priceUsd ? estimate * to.priceUsd : null;
@@ -174,11 +186,11 @@ export function SwapWidget({ api, tier, onCreated, preset = null, feeBps = null,
   const fit = (text: string) => (text.length > 11 ? " len-l" : text.length > 8 ? " len-m" : "");
   const outText = shownOut ? `${estimate !== null && !out ? "≈ " : ""}${num(shownOut)}` : "";
   // The commission: the quote's rate and amount (in the asset it is taken in), else the plan's rate.
-  const feeRate: number | null = fresh ? (isUsdt0 ? fresh.feeBps : fresh.fee?.bps) ?? null : isUsdt0 ? null : feeBps;
+  const feeRate: number | null = fresh ? (isBridge ? fresh.feeBps : fresh.fee?.bps) ?? null : isBridge ? null : feeBps;
   const feeAmount = !fresh || !from || !to ? null
-    : isUsdt0 ? (Number(fresh.feeAmount) > 0 ? `${num(fresh.feeAmount)} ${from.symbol}` : null)
+    : isBridge ? (Number(fresh.feeAmount) > 0 ? `${num(fresh.feeAmount)} ${from.symbol}` : null)
     : fresh.fee ? `${num(fresh.fee.amount)} ${isNear ? fresh.fee.asset : from.chain === "stellar" ? from.symbol : to.symbol}` : null;
-  const venue = isNear ? w.venueNear : isUsdt0 ? w.venueUsdt0 : isDex ? t.dash.swaps.venues[route.chain] : "";
+  const venue = isNear ? w.venueNear : isUsdt0 ? w.venueUsdt0 : isCctp ? w.venueCctp : isDex ? t.dash.swaps.venues[route.chain] : "";
 
   // The button: what is missing, or the action.
   const cta = (() => {
@@ -192,20 +204,23 @@ export function SwapWidget({ api, tier, onCreated, preset = null, feeBps = null,
     if (quote.status === "loading" || (quotable && !fresh && quote.status !== "error")) return { label: w.ctaQuoting, ok: false };
     if (quote.status === "error") return { label: w.ctaRetry, ok: true, retry: true };
     if (isNear && tier !== "public") return { label: w.ctaProductionOpen, ok: false };
-    return { label: isNear ? w.ctaOpen : isUsdt0 ? fmt(w.ctaBridge, { chain: to.chainName }) : fmt(w.ctaSwap, { venue }), ok: true };
+    return { label: isNear ? w.ctaOpen : isBridge ? fmt(w.ctaBridge, { chain: to.chainName }) : fmt(w.ctaSwap, { venue }), ok: true };
   })();
 
   const create = () => {
     if (cta.retry) { ask(quoteKey); return; }
     if (!cta.ok || busy) return;
     setBusy(true);
-    const b = isNear ? body() : isUsdt0 ? { source: account.trim(), to: route.chain, recipient: recipient.trim(), amount: amount.trim() } : {
+    // The USDC bridge's create takes the quoted fee ceiling: a fee that rose above it builds nothing.
+    const b = isNear ? body() : isUsdt0 ? { source: account.trim(), to: route.chain, recipient: recipient.trim(), amount: amount.trim() }
+      : isCctp ? { source: account.trim(), to: route.chain, recipient: recipient.trim(), amount: amount.trim(), ...(fresh?.maxFee ? { maxFee: fresh.maxFee } : {}) } : {
       ...body(), source: account.trim(),
       ...(from.chain === "stellar" && another && recipient.trim() ? { destination: recipient.trim() } : {}),
       ...(from.chain === "stellar" && another && memo.trim() ? { memo: memo.trim() } : {}),
     };
-    api.create(kind, { ...b, idempotencyKey: keys.keyFor(b) })
-      .then((rec) => { onCreated(isNear ? "cross" : isUsdt0 ? "usdt0" : "same", rec); setAmount(""); })
+    // The USDC bridge stores nothing and takes no idempotency key (a rebuild is a new transaction).
+    api.create(kind, isCctp ? b : { ...b, idempotencyKey: keys.keyFor(b) })
+      .then((rec) => { onCreated(isNear ? "cross" : isUsdt0 ? "usdt0" : isCctp ? "cctp" : "same", rec); setAmount(""); })
       .catch((err) => showToast((err && err.message) || t.dash.swaps.createError, "error"))
       .finally(() => setBusy(false));
   };
@@ -299,8 +314,10 @@ export function SwapWidget({ api, tier, onCreated, preset = null, feeBps = null,
               {fresh?.swap && <div><dt>{m.swapped}</dt><dd>{num(fresh.swap.amount)} {from.symbol}</dd></div>}
               {isNear && fresh?.timeEstimateSeconds != null && <div><dt>{w.eta}</dt><dd>{fmt(w.seconds, { n: fresh.timeEstimateSeconds })}</dd></div>}
               {isUsdt0 && fresh?.nativeFee != null && <div><dt>{w.lzFee}</dt><dd>{num(fresh.nativeFee)} XLM</dd></div>}
-              {isUsdt0 && Number(fresh?.dust) > 0 && <div><dt>{w.dustNote}</dt><dd>{num(fresh.dust)} {from.symbol}</dd></div>}
-              {!isUsdt0 && <div><dt>{w.slippage}</dt><dd>{slippage ? `${Number(slippage) / 100}%` : w.slippageAuto}</dd></div>}
+              {isCctp && fresh?.maxFee != null && <div><dt>{w.cctpMaxFee}</dt><dd>{num(fresh.maxFee)} {to.symbol}</dd></div>}
+              {isCctp && fresh?.timeEstimateSeconds != null && <div><dt>{w.eta}</dt><dd>{fmt(w.seconds, { n: fresh.timeEstimateSeconds })}</dd></div>}
+              {isBridge && Number(fresh?.dust) > 0 && <div><dt>{w.dustNote}</dt><dd>{num(fresh.dust)} {from.symbol}</dd></div>}
+              {!isBridge && <div><dt>{w.slippage}</dt><dd>{slippage ? `${Number(slippage) / 100}%` : w.slippageAuto}</dd></div>}
               <div><dt>{w.route}</dt><dd>{venue}</dd></div>
             </dl>
           </div>
@@ -316,7 +333,7 @@ export function SwapWidget({ api, tier, onCreated, preset = null, feeBps = null,
             aria-invalid={account.trim() && !accountValid ? true : undefined}
             autoComplete="off" spellCheck={false}
           />
-          {(isNear || isUsdt0) && (
+          {(isNear || isBridge) && (
             <Field
               label={fmt(w.recipientLabel, { chain: to.chainName })}
               value={recipient} onChange={(e) => setRecipient(e.target.value)}
