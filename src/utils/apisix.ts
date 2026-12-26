@@ -1,7 +1,9 @@
 import axios from "axios";
 import {
   APISIX_ADMIN_KEY,
+  APISIX_ROUTE_ID,
   APISIX_URL,
+  APISSIX_ROUTE_ID,
   COSMOS_API_CORS_ORIGINS,
   COSMOS_API_REWRITE,
   COSMOS_GATEWAY_SECRET,
@@ -11,7 +13,16 @@ import { forwardedKeyAuth, isMintableKeyRole, type ForwardedKeyRole } from "@/li
 import { encodePermissionsLabel, parsePermissionsLabel } from "@/lib/api-key-labels";
 import { orgSwapContext } from "@/lib/organizations";
 import { prisma } from "@/lib/prisma";
-import { corsOrigins, rewriteLeavesPath, routeHost, upstreamNodes } from "@/lib/apisix-upstream";
+import {
+  corsOrigins,
+  resolveApisixRouteId,
+  rewriteLeavesPath,
+  routeHost,
+  upstreamNodes,
+} from "@/lib/apisix-upstream";
+
+/** The route id from the environment, under its current name or its old misspelling. */
+export const apisixRouteId = (): string => resolveApisixRouteId(APISIX_ROUTE_ID, APISSIX_ROUTE_ID);
 import {
   callbackRouteUris,
   entryPrefix,

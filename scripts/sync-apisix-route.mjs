@@ -62,11 +62,12 @@ function nodesOf(value) {
 
 const env = loadEnv();
 const base = (env.APISIX_URL || "").replace(/\/+$/, "");
-const routeId = env.APISSIX_ROUTE_ID;
+// APISSIX_ROUTE_ID is the old misspelling, still read when APISIX_ROUTE_ID is unset.
+const routeId = env.APISIX_ROUTE_ID || env.APISSIX_ROUTE_ID;
 const mainNodes = nodesOf(env.COSMOS_API_URL);
 
 if (!base || !routeId || !env.APISIX_ADMIN_KEY) {
-  console.error("Missing APISIX_URL / APISSIX_ROUTE_ID / APISIX_ADMIN_KEY in .env");
+  console.error("Missing APISIX_URL / APISIX_ROUTE_ID / APISIX_ADMIN_KEY in .env");
   process.exit(1);
 }
 
