@@ -11,9 +11,11 @@
 // app/global.css, the same utilities), and the hidden copy of the breadcrumbs, only there to be
 // measured, renders after hydration. Everything else, the drill-down into nested schemas, the
 // breadcrumbs, the unions, the filter and the links to a property, looks and behaves as
-// upstream. Compare with that file when fumadocs-openapi is upgraded: checked against 13.0.0, whose
-// changes are in (`outline-hidden` for `outline-none`, `wrap-break-word` on the description) but
-// for its new `data-type` attributes, which no stylesheet reads and every property would carry.
+// upstream. Compare with that file when fumadocs-openapi is upgraded: checked against 13.0.2, whose
+// changes are in (`outline-hidden` for `outline-none`, `wrap-break-word` on the description, the
+// values of an enum beside their descriptions) but for two: its `data-type` attributes, which no
+// stylesheet reads and every property would carry, and the button that folds a list of more than
+// 12 values, which leaves the rest (most of the networks, say) out of the exported HTML.
 
 import { Fragment, createContext, use, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -588,17 +590,7 @@ function SchemaDescription({ schema: { description, infoTags = [] }, className }
           {infoTags.map((tag, i) => {
             if ('node' in tag) return <Fragment key={i}>{tag.node}</Fragment>;
             if ('open' in tag) return <OpenTag key={i} label={tag.label} value={tag.value} open={tag.open} />;
-            if ('list' in tag)
-              return (
-                <div key={i} className="not-prose flex w-full flex-wrap items-center gap-1.5 text-xs">
-                  {tag.label}
-                  {tag.list.map((item, j) => (
-                    <code key={j} className={tagClassName}>
-                      {item}
-                    </code>
-                  ))}
-                </div>
-              );
+            if ('list' in tag) return <ListTag key={i} label={tag.label} list={tag.list} />;
             if (tag.block)
               return (
                 <div key={i} className="not-prose flex w-full flex-col gap-1.5 text-xs">
@@ -619,6 +611,37 @@ function SchemaDescription({ schema: { description, infoTags = [] }, className }
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/** values as chips, or beside their descriptions when any has one */
+function ListTag({ label, list }: { label: ReactNode; list: (string | { value: string; description: ReactNode })[] }) {
+  if (list.every((item) => typeof item === 'string'))
+    return (
+      <div className="not-prose flex w-full flex-wrap items-center gap-1.5 text-xs">
+        {label}
+        {list.map((item, i) => (
+          <code key={i} className={tagClassName}>
+            {item}
+          </code>
+        ))}
+      </div>
+    );
+  return (
+    <div className="flex w-full flex-col items-start gap-1.5 text-xs">
+      <span className="not-prose">{label}</span>
+      <div className="grid w-full grid-cols-[fit-content(40%)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2">
+        {list.map((item, i) => {
+          const { value, description } = typeof item === 'string' ? { value: item, description: null } : item;
+          return (
+            <Fragment key={i}>
+              <code className={cn(tagClassName, 'not-prose justify-self-start wrap-anywhere')}>{value}</code>
+              <div className="prose-xs prose-no-margin min-w-0">{description}</div>
+            </Fragment>
+          );
+        })}
+      </div>
     </div>
   );
 }
