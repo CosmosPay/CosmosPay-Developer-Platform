@@ -17,21 +17,21 @@
     "apply:i18n": "node scripts/apply-translations.mjs"
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0",
+    "@base-ui/react": "^1.10.0",
     "@fuma-translate/react": "^1.0.2",
     "@fumadocs/json-schema": "^0.3.11",
-    "better-auth": "^1.7.30",
+    "better-auth": "^1.7.31",
     "fumadocs-core": "17.0.4",
-    "fumadocs-mdx": "16.1.4",
+    "fumadocs-mdx": "16.1.6",
     "fumadocs-openapi": "13.0.2",
     "fumadocs-ui": "17.0.4",
     "github-slugger": "^2.0.0",
-    "lucide-react": "^1.93.0",
+    "lucide-react": "^1.96.0",
     "next": "16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.7.3",
-    "zbsearch": "^4.0.4"
+    "zbsearch": "^4.0.6"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
@@ -42,6 +42,6 @@
     "postcss": "^8.5.35",
     "serve": "^14.2.6",
     "tailwindcss": "^4.3.3",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
