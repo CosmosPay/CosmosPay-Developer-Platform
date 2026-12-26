@@ -105,17 +105,20 @@ export function readOpenAPIDocument(): OpenAPIDocument {
 /** The anchors (`#get-bank-transfer-instructions-...`) of the operations of products that are
  *  not live. A generated API page names each of its operations in its table of contents and
  *  its search data by its summary's slug; a page that lists one beside live operations drops
- *  them (the docs page and the search route). */
+ *  them (the docs page and the search route). An anchor a live operation has too is kept:
+ *  they are matched by name, and dropping it would take the live entry away. */
 export function hiddenOperationAnchors(): Set<string> {
-  const anchors = new Set<string>();
+  const hidden = new Set<string>();
+  const live = new Set<string>();
   for (const [route, item] of Object.entries(readFullOpenAPIDocument().paths)) {
-    if (!isHiddenRoute(route)) continue;
+    const anchors = isHiddenRoute(route) ? hidden : live;
     for (const method of METHODS) {
       const summary = item[method]?.summary;
       if (summary) anchors.add(slug(summary));
     }
   }
-  return anchors;
+  for (const anchor of live) hidden.delete(anchor);
+  return hidden;
 }
 
 function refName(ref: string): string {
