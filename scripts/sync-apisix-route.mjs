@@ -4,7 +4,8 @@
 
    EVERY route is patched: the main one, `-wallet` (the main one narrowed to /v1/wallet/* for its
    CORS), and the keyless siblings, which are `-oauth-callbacks` (the
-   wallet sign-in callback a browser lands on), `-payment-links` (the checkouts' public read
+   wallet sign-in callback a browser lands on), `-public-key` (the shared public key's read,
+   from any site's sign-in page), `-payment-links` (the checkouts' public read
    of a payment link), `-p2p-webhooks` (the P2P marketplace's order webhook), `-transfer-webhooks`
    (the bank-transfer provider's webhook), `-sep`
    (stellar.toml, SEP-10, SEP-30), and `-sep-recovery-{a,b}` when COSMOS_RECOVERY_{A,B}_UPSTREAM is set, each to its
@@ -61,11 +62,12 @@ function nodesOf(value) {
 
 const env = loadEnv();
 const base = (env.APISIX_URL || "").replace(/\/+$/, "");
-const routeId = env.APISSIX_ROUTE_ID;
+// APISSIX_ROUTE_ID is the old misspelling, still read when APISIX_ROUTE_ID is unset.
+const routeId = env.APISIX_ROUTE_ID || env.APISSIX_ROUTE_ID;
 const mainNodes = nodesOf(env.COSMOS_API_URL);
 
 if (!base || !routeId || !env.APISIX_ADMIN_KEY) {
-  console.error("Missing APISIX_URL / APISSIX_ROUTE_ID / APISIX_ADMIN_KEY in .env");
+  console.error("Missing APISIX_URL / APISIX_ROUTE_ID / APISIX_ADMIN_KEY in .env");
   process.exit(1);
 }
 
@@ -104,6 +106,7 @@ async function patchRoute(id, nodes, { optional = false } = {}) {
 const results = [
   await patchRoute(routeId, mainNodes),
   await patchRoute(`${routeId}-wallet`, mainNodes, { optional: true }),
+  await patchRoute(`${routeId}-public-key`, mainNodes, { optional: true }),
   await patchRoute(`${routeId}-payment-links`, mainNodes, { optional: true }),
   await patchRoute(`${routeId}-p2p-webhooks`, mainNodes, { optional: true }),
   await patchRoute(`${routeId}-transfer-webhooks`, mainNodes, { optional: true }),

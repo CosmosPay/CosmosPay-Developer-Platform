@@ -208,7 +208,7 @@ All variables are validated via Astro's typed env (`astro.config.mjs`). See
 | `PUBLIC_SITE_URL` / `PUBLIC_PAYMENTS_URL` | The two other domains this app answers (host routing, absolute links, each link's checkout URL). Default to the production domains |
 | `PUBLIC_PAYMENTS_API_URL` / `PUBLIC_WALLET_WEB_URL` | The gateway the checkout and the embed read links from (with its entry prefix) and the web wallet the checkout hands Stellar links to. With `PUBLIC_PAYMENTS_URL`, inlined into the embed bundle too |
 | `AUTHENTIK_CLIENT_ID` / `_SECRET` / `_DISCOVERY_URL` | Authentik OAuth2 provider |
-| `APISIX_URL` / `APISIX_ADMIN_KEY` / `APISSIX_ROUTE_ID` | APISIX admin API + the synced route id |
+| `APISIX_URL` / `APISIX_ADMIN_KEY` / `APISIX_ROUTE_ID` | APISIX admin API + the synced route id (the old spelling `APISSIX_ROUTE_ID` is still read when `APISIX_ROUTE_ID` is unset) |
 | `COSMOS_API_URL` | Upstream Payments API the routes proxy to (comma-separated replicas allowed) |
 | `COSMOS_RECOVERY_{A,B}_HOST` / `_UPSTREAM` | Optional: a host-bound SEP route per recovery server deployment |
 | `COSMOS_API_ENTRY` / `COSMOS_API_REWRITE` | Public route path + rewrite (`/cosmos-api/* → /$1`) |

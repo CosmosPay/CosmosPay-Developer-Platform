@@ -9071,6 +9071,90 @@
         ]
       }
     },
+    "/v1/wallet/auth/oauth/session/{state}/app": {
+      "get": {
+        "description": "For the provider’s pages (the Authentik flow the browser opens): the wallet app the `state` in their URL belongs to, so they can show its name and logo beside Cosmos’s. Answers on the `state` alone, like the poll, and only with what is public anyway: the logo only when its domain proved the app (`/.well-known/cosmos-pay.json`), as the code email does. `app` is null for the Cosmos Pay Wallet’s own sign-ins and once the handshake is no longer pending.\n\nRequires the `payments:read` scope. The shared public key may call it.",
+        "operationId": "WalletAuthController_signInApp_v1",
+        "parameters": [
+          {
+            "name": "state",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletAuthSignInAppEntity"
+                }
+              }
+            },
+            "headers": {
+              "ratelimit-limit": {
+                "description": "Requests allowed in the current window.",
+                "schema": {
+                  "type": "integer",
+                  "example": 30
+                }
+              },
+              "ratelimit-remaining": {
+                "description": "Requests left in the current window.",
+                "schema": {
+                  "type": "integer",
+                  "example": 0
+                }
+              },
+              "ratelimit-reset": {
+                "description": "Seconds until the window resets.",
+                "schema": {
+                  "type": "integer",
+                  "example": 42
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "summary": "The app a sign-in is for",
+        "tags": [
+          "wallet-auth"
+        ],
+        "x-cosmos-public-key": true,
+        "x-cosmos-rate-limit": [
+          {
+            "name": "wallet-auth-poll",
+            "limit": 600,
+            "windowMs": 600000
+          }
+        ],
+        "x-cosmos-scopes": [
+          "payments:read"
+        ]
+      }
+    },
     "/v1/wallet/auth/oauth/claim": {
       "post": {
         "description": "A NEW email ends here, with a session token. An email that ALREADY has an account gets `verify_email` instead and a code in its inbox: a provider proves who consented, not who opened the sign-in, and an existing account is where the backup worth stealing is. An Authentik email the provider has not confirmed also gets `verify_email`, account or not, under the same per-address cooldown as `email/start`. The exception is a sign-in through Authentik’s emailed link (the `email` source), whose ID token carries `cosmos_inbox_proven: true`: that login already proved the inbox, so an existing account ends here too, with its backups and the `idToken`.\n\nRequires the `payments:write` scope. The shared public key may call it.",
@@ -40183,6 +40267,46 @@
           "status"
         ]
       },
+      "WalletAuthAppBrandEntity": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Rampear",
+            "description": "The app’s name, as its developer typed it on the developer platform. Not reviewed: render it as text."
+          },
+          "logoUrl": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://rampear.example/brand/logo-512.png",
+            "description": "The app’s logo, on the same terms as the sign-in code email: an https image on an origin whose `/.well-known/cosmos-pay.json` lists the app in `walletApps`. Null otherwise, and then the page shows the name only."
+          }
+        },
+        "description": "What a sign-in page may show of a wallet app: the name its developer gave it, and its logo when its domain proved it.",
+        "required": [
+          "name",
+          "logoUrl"
+        ]
+      },
+      "WalletAuthSignInAppEntity": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "nullable": true,
+            "description": "The app, or null: for the Cosmos Pay Wallet’s own sign-ins, for a state that is unknown, past its deadline or no longer pending, and for an app disabled since.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WalletAuthAppBrandEntity"
+              }
+            ]
+          }
+        },
+        "description": "The wallet app an OAuth sign-in handshake belongs to, for the provider’s pages to show.",
+        "required": [
+          "app"
+        ]
+      },
       "ClaimWalletOauthDto": {
         "type": "object",
         "properties": {
@@ -50118,7 +50242,7 @@
           "logoUrl": {
             "type": "string",
             "example": "https://acme.example/logo.png",
-            "description": "An https image the developer platform shows for the app. Never put into an email."
+            "description": "An https image the developer platform shows for the app. The sign-in code email shows it beside the app's name only once its domain proves the app is its own: `/.well-known/cosmos-pay.json` on the logo's origin listing the app's id in `walletApps`, read whenever an update sends the logo (`logoInEmail`)."
           },
           "mode": {
             "type": "string",
@@ -50383,6 +50507,11 @@
             "nullable": true,
             "example": "https://acme.example/logo.png"
           },
+          "logoInEmail": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether the sign-in code email shows the logo beside the app's name. It does once the logo's domain serves `/.well-known/cosmos-pay.json` with this app's id in `walletApps` and the app is saved with that logo; any other logo stays on the developer platform."
+          },
           "mode": {
             "type": "string",
             "enum": [
@@ -50536,6 +50665,7 @@
           "id",
           "name",
           "logoUrl",
+          "logoInEmail",
           "mode",
           "allowedOrigins",
           "returnUrls",
@@ -50579,7 +50709,7 @@
           "logoUrl": {
             "type": "string",
             "example": "https://acme.example/logo.png",
-            "description": "An https image the developer platform shows for the app. Never put into an email."
+            "description": "An https image the developer platform shows for the app. The sign-in code email shows it beside the app's name only once its domain proves the app is its own: `/.well-known/cosmos-pay.json` on the logo's origin listing the app's id in `walletApps`, read whenever an update sends the logo (`logoInEmail`)."
           },
           "mode": {
             "type": "string",

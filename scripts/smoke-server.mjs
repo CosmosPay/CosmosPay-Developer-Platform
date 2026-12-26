@@ -86,7 +86,7 @@ const env = {
     process.env.AUTHENTIK_DISCOVERY_URL || 'https://smoke.invalid/.well-known/openid-configuration',
   APISIX_URL: process.env.APISIX_URL || 'http://127.0.0.1:9180',
   APISIX_ADMIN_KEY: process.env.APISIX_ADMIN_KEY || 'smoke',
-  APISSIX_ROUTE_ID: process.env.APISSIX_ROUTE_ID || 'smoke',
+  APISIX_ROUTE_ID: process.env.APISIX_ROUTE_ID || process.env.APISSIX_ROUTE_ID || 'smoke',
   COSMOS_API_URL: process.env.COSMOS_API_URL || 'http://127.0.0.1:3000',
   COSMOS_API_ENTRY: process.env.COSMOS_API_ENTRY || '/v1',
   COSMOS_API_REWRITE: process.env.COSMOS_API_REWRITE || '/',

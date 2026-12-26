@@ -14,11 +14,43 @@ export const WALLET_AUTH_CALLBACK_PATH = '/v1/wallet/auth/oauth/callback/';
 
 /* Where the community server serves the shared public key to a wallet with no account
    (`GET /v1/public-key`, `@Public()` over there). Keyless by definition: the caller holds no
-   key yet. It rides the callback route because it wants exactly that route's shape (GET,
-   CORS for the wallet's origins, consumer headers scrubbed), and it is an exact path, so
-   nothing under it loses its authentication. It used to be served from this platform
-   (the old `/api/public-key`), which put the platform in front of every anonymous wallet. */
+   key yet. It is read from BROWSERS on any site: the Cosmos Pay Wallet, and every wallet app's
+   sign-in page on its developer's own domain (docs/content/docs/auth/sign-in.mdx tells them to
+   read it there), so it has a route of its own with CORS for any origin (PUBLIC_KEY_CORS). It
+   used to ride the callback route, whose CORS lists only Cosmos Pay's origins, and every
+   developer's page failed at its first call. An exact path, so nothing under it loses its
+   authentication. It used to be served from this platform (the old `/api/public-key`), which
+   put the platform in front of every anonymous wallet. */
 export const PUBLIC_KEY_PATH = '/v1/public-key';
+
+/* The gateway URI of the public-key read: one exact path. */
+export function publicKeyRouteUris(entry: string): string[] {
+  return [`${entryPrefix(entry)}${PUBLIC_KEY_PATH}`];
+}
+
+export const PUBLIC_KEY_METHODS = ['GET', 'OPTIONS'];
+
+/* The cors plugin of the public-key route: ANY origin, without credentials.
+
+   `*` is safe here for reasons that must all stay true:
+     - it is keyless: no cookie, API key or session is read, and the proxy-rewrite strips
+       `Authorization` / `apikey` / the consumer headers anyway;
+     - `allow_credential` is false, so a browser never attaches cookies and APISIX can answer
+       the literal `*`; no client reads it with `credentials: "include"` (the wallet's
+       src/lib/publicKey.ts is a plain fetch);
+     - what it answers is public on purpose: the key every copy of the wallet carries, which a
+       page then sends in plain sight, and which the community server limits to the routes
+       marked `x-cosmos-public-key`.
+
+   Exactly one party writes these headers: the community server sets no CORS on this path. */
+export const PUBLIC_KEY_CORS = {
+  allow_origins: '*',
+  allow_methods: PUBLIC_KEY_METHODS.join(','),
+  allow_headers: 'Accept,Content-Type',
+  expose_headers: 'Retry-After,RateLimit-Limit,RateLimit-Remaining,RateLimit-Reset',
+  allow_credential: false,
+  max_age: 86400,
+} as const;
 
 /* Where the community server serves each wallet app's own key set, the keys that sign that
    app's identity tokens (`GET /v1/wallet-apps/jwks/{appId}`, `@Public()` over there; every app
@@ -46,12 +78,12 @@ export function entryPrefix(entry: string): string {
 }
 
 /* The gateway URIs the callback route is served on -- the wallet sign-in's callback and its
-   appended segment, the public-key read and the wallet apps' key sets. NOT the payment-link read: that one has its own
-   route (paymentLinksRouteUris), and two routes matching one URI would leave the answer to
-   their priorities. */
+   appended segment, and the wallet apps' key sets. NOT the payment-link read nor the public-key
+   read: each has its own route (paymentLinksRouteUris, publicKeyRouteUris) for its CORS, and two
+   routes matching one URI would leave the answer to their priorities. */
 export function callbackRouteUris(entry: string): string[] {
   const prefix = entryPrefix(entry);
-  return [`${prefix}${WALLET_AUTH_CALLBACK_PATH}*`, `${prefix}${PUBLIC_KEY_PATH}`, `${prefix}${WALLET_APPS_JWKS_PATH}*`];
+  return [`${prefix}${WALLET_AUTH_CALLBACK_PATH}*`, `${prefix}${WALLET_APPS_JWKS_PATH}*`];
 }
 
 /* Where the community server serves the wallet sign-in and its backups (`/v1/wallet/*`). Not

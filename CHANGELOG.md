@@ -2,6 +2,24 @@
 
 All notable changes to the Cosmos Pay Developer Platform are documented here.
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by [git-cliff](https://git-cliff.org).
+## [0.43.0] - 2026-12-20
+
+### Features
+- USDC bridge route and USDC yield vault on mainnet (29342ca)
+
+### Documentation
+- Sync the Payments API spec with the community server (bebfd39)
+
+## [0.42.0] - 2026-12-16
+
+### Features
+- Show whether the app's logo is in the sign-in email (21d9b38)
+
+## [0.41.1] - 2026-12-16
+
+### Bug Fixes
+- Serve the shared public key to any origin (90f5b5c)
+
 ## [0.41.0] - 2026-12-16
 
 ### Features
