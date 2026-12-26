@@ -23,6 +23,10 @@ updates:
       # Pinned: 7.4.13 crashed the production server with SIGILL. Moved by hand, after a
       # build is tried on that server.
       - dependency-name: astro
+      # Released with astro: node 11.2 needs astro 7.5, and react 7.1.10 is built against its
+      # internals. They move with the pin above.
+      - dependency-name: '@astrojs/node'
+      - dependency-name: '@astrojs/react'
 
   # npm dependencies for the nested Fumadocs (Next.js) docs subproject.
   - package-ecosystem: npm
