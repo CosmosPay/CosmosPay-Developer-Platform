@@ -6,8 +6,9 @@ import { useT } from "@/lib/i18n/index";
 
 /* Accessible modal: role=dialog + aria-modal, an accessible name via `label`, Escape to
    close, a focus trap (Tab cycles inside), initial focus moved into the dialog, and focus
-   returned to the triggering element on close. Closing from inside (X, the backdrop, Escape)
-   plays a short exit before `onClose` unmounts it; a parent closing it directly skips that. */
+   returned to the triggering element on close. It closes ONLY with its X or Escape, never with
+   a click on the dark backdrop (product owner, 2026-12-17). Closing from inside plays a short
+   exit before `onClose` unmounts it; a parent closing it directly skips that. */
 const EXIT_MS = 160;
 /* The dialogs open, oldest first. Only the top one answers Escape and keeps Tab inside it, so a
    dialog opened from another (a token picker in the swap form, a confirmation from a detail)
@@ -68,7 +69,9 @@ export function Modal({ onClose, children, label }: { onClose: () => void; child
     };
   }, []);
   const content = (
-    <div className="modal-overlay" data-state={closing ? "closing" : "open"} onClick={requestClose}>
+    // The backdrop keeps its clicks to itself: React bubbles them through the portal to whatever
+    // rendered the modal (a clickable row, say), which must not see them.
+    <div className="modal-overlay" data-state={closing ? "closing" : "open"} onClick={(e) => e.stopPropagation()}>
       <div
         className="modal"
         role="dialog"
