@@ -2,6 +2,28 @@
 
 All notable changes to the Cosmos Pay Developer Platform are documented here.
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by [git-cliff](https://git-cliff.org).
+## [0.44.0] - 2026-12-26
+
+### Features
+- Hide products not live in production and move to Fumadocs 17 (0418c9a)
+
+### Bug Fixes
+- Hold the Astro packages, patch axios, mysql2 and domutils (2e73e5e)
+- Rename APISSIX_ROUTE_ID to APISIX_ROUTE_ID, keep the old name as a fallback (b277942)
+- Close modals only with their X or Escape (e306bdb)
+- Keep a live operation's anchor when a hidden one shares it (9362300)
+
+### Miscellaneous
+- Bump the minor-and-patch group in /docs with 3 updates (da602ba)
+- Bump the minor-and-patch group across 1 directory with 5 updates (141783d)
+
+### Documentation
+- Drop the last CRLF line ending from CLAUDE.md (3ba9173)
+
+### Dependencies
+- Let Dependabot propose compatible Astro adapter patches (1c417d6)
+- Move the docs to next 16.5.3 and Fumadocs 17.0.4 (761b250)
+
 ## [0.43.0] - 2026-12-20
 
 ### Features
