@@ -24,9 +24,11 @@ updates:
       # build is tried on that server.
       - dependency-name: astro
       # Released with astro: node 11.2 needs astro 7.5, and react 7.1.10 is built against its
-      # internals. They move with the pin above.
+      # internals. They move with the pin above; patches below those still come in.
       - dependency-name: '@astrojs/node'
+        versions: ['>=11.2.0']
       - dependency-name: '@astrojs/react'
+        versions: ['>=7.1.10']
 
   # npm dependencies for the nested Fumadocs (Next.js) docs subproject.
   - package-ecosystem: npm
