@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const docs = fileURLToPath(new URL('../../docs/', import.meta.url));
 const load = (file: string) => import(pathToFileURL(path.join(docs, file)).href);
-const { gateProducts } = await load('scripts/gate-products.mjs');
+const { gateProducts, productIn } = await load('scripts/gate-products.mjs');
 const { isHiddenPage } = await load('src/lib/products.ts');
 
 const page = (...lines: string[]) => ['---', 'title: "Webhooks"', '---', '', ...lines, ''].join('\n');
@@ -20,6 +20,22 @@ test('a list item about a product is wrapped with its continuation lines', () =>
       '  `PROTECTED_PAYMENT_CREATED`.</WhenLive>',
       '',
       'After.',
+    ),
+  );
+});
+
+test('a nested item is wrapped by itself, and a fence after an item stays out of it', () => {
+  assert.equal(
+    gateProducts(page('- Managers:', '  - `swaps`', '  - `yieldVaults`', '  - `products`', '- defindex:', '  ```ts', '  client.defindex', '  ```')),
+    page(
+      '- Managers:',
+      '  - `swaps`',
+      '  - <WhenLive product="yieldVaults">`yieldVaults`</WhenLive>',
+      '  - `products`',
+      '- <WhenLive product="yieldVaults">defindex:</WhenLive>',
+      '  ```ts',
+      '  client.defindex',
+      '  ```',
     ),
   );
 });
@@ -63,9 +79,7 @@ test('no published SDK page mentions a hideable product outside <WhenLive>', () 
     .filter((file) => !isHiddenPage(file))
     .filter((file) => {
       const text = fs.readFileSync(path.join(content, file), 'utf8');
-      return /PROTECTED_PAYMENT_|protected payment|defindex|yield vault/i.test(
-        text.replace(/<WhenLive product="\w+">[\s\S]*?<\/WhenLive>/g, ''),
-      );
+      return productIn(text.replace(/<WhenLive product="\w+">[\s\S]*?<\/WhenLive>/g, ''));
     });
   assert.deepEqual(leaks, []);
 });

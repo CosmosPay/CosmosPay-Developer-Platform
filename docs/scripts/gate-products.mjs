@@ -4,15 +4,19 @@
 // typed into them would be lost on the next run.
 //
 // Two shapes hold every mention: a member's `###` section, when its heading names the product,
-// and a list item. A page about the product itself is left alone: products.ts drops it whole.
+// and a list item (a nested one by itself, never with its parent). A page about the product itself is left alone: products.ts drops it whole.
 const MENTIONS = [
   { product: 'protectedPayments', pattern: /PROTECTED_PAYMENT_|protected[ -]?payment/i },
   { product: 'yieldVaults', pattern: /defindex|yield[ -]?vault/i },
 ];
 
-const productIn = (text) => MENTIONS.find(({ pattern }) => pattern.test(text))?.product;
+/** The hideable product a text names, if any. */
+export const productIn = (text) => MENTIONS.find(({ pattern }) => pattern.test(text))?.product;
 
 const isFence = (line) => /^\s*```/.test(line);
+const isItem = (line) => /^\s*(?:[-*+]|\d+\.)\s/.test(line);
+/** An indented line that is still the text of the list item above it. */
+const continuesItem = (line) => /^\s+\S/.test(line) && !isItem(line) && !isFence(line);
 
 /** The index after the last line of the section that starts at `start` (a `###` heading). */
 function sectionEnd(lines, start) {
@@ -41,12 +45,15 @@ export function gateProducts(md) {
       i = end;
       continue;
     }
-    if (!fenced && line.startsWith('- ')) {
+    const marker = fenced ? null : /^\s*- /.exec(line)?.[0];
+    if (marker) {
+      // The item's own text: a nested item or a fence after it is not part of it, and could not
+      // sit inside an inline element.
       let end = i + 1;
-      while (end < lines.length && /^\s+\S/.test(lines[end])) end++;
+      while (end < lines.length && continuesItem(lines[end])) end++;
       const item = lines.slice(i, end).join('\n');
       const product = productIn(item);
-      out.push(product ? `- <WhenLive product="${product}">${item.slice(2)}</WhenLive>` : item);
+      out.push(product ? `${marker}<WhenLive product="${product}">${item.slice(marker.length)}</WhenLive>` : item);
       i = end;
       continue;
     }
