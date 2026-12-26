@@ -6,7 +6,14 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 
-import { normalizeUpstreamHost, rewriteLeavesPath, routeHost, upstreamBaseUrls, upstreamNodes } from '@/lib/apisix-upstream';
+import {
+  normalizeUpstreamHost,
+  resolveApisixRouteId,
+  rewriteLeavesPath,
+  routeHost,
+  upstreamBaseUrls,
+  upstreamNodes,
+} from '@/lib/apisix-upstream';
 
 test('one upstream produces exactly the node it always did', () => {
   assert.deepEqual(upstreamNodes('http://localhost:3000'), { 'localhost:3000': 1 });
@@ -46,4 +53,15 @@ test('a replica list becomes one base URL per replica, never one joined URL', ()
   assert.deepEqual(upstreamBaseUrls('http://a:3000, b:3001/ ,http://a:3000'), ['http://a:3000', 'http://b:3001']);
   assert.deepEqual(upstreamBaseUrls('"https://api.example.com/"'), ['https://api.example.com']);
   assert.deepEqual(upstreamBaseUrls(''), []);
+});
+
+test('the route id reads APISIX_ROUTE_ID and falls back to its old misspelling (#255)', () => {
+  assert.equal(resolveApisixRouteId('cosmos-api-keys', ''), 'cosmos-api-keys');
+  // A .env written before the rename keeps syncing the same routes.
+  assert.equal(resolveApisixRouteId('', 'cosmos-api-keys'), 'cosmos-api-keys');
+  assert.equal(resolveApisixRouteId(undefined, ' legacy-id '), 'legacy-id');
+  // The new name wins when both are set.
+  assert.equal(resolveApisixRouteId('new-id', 'old-id'), 'new-id');
+  assert.throws(() => resolveApisixRouteId('', '  '), /APISIX_ROUTE_ID is not set/);
+  assert.throws(() => resolveApisixRouteId(undefined, undefined), /APISIX_ROUTE_ID is not set/);
 });

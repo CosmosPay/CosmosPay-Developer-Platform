@@ -173,7 +173,10 @@ export default defineConfig({
       AUTHENTIK_DISCOVERY_URL: envField.string({ context: 'server', access: 'secret' }),
       APISIX_URL: envField.string({ context: 'server', access: 'secret' }),
       APISIX_ADMIN_KEY: envField.string({ context: 'server', access: 'secret' }),
-      APISSIX_ROUTE_ID: envField.string({ context: 'server', access: 'secret' }),
+      // The id every synced route derives from. APISSIX_ROUTE_ID is its old misspelling, still
+      // read when APISIX_ROUTE_ID is unset so an older .env keeps working (src/lib/apisix-upstream.ts).
+      APISIX_ROUTE_ID: envField.string({ context: 'server', access: 'secret', optional: true, default: '' }),
+      APISSIX_ROUTE_ID: envField.string({ context: 'server', access: 'secret', optional: true, default: '' }),
       COSMOS_API_URL: envField.string({ context: 'server', access: 'secret' }),
       COSMOS_API_ENTRY: envField.string({ context: 'server', access: 'secret' }),
       COSMOS_API_REWRITE: envField.string({ context: 'server', access: 'secret' }),

@@ -49,11 +49,11 @@ import {
   routeExists,
   sepRouteId,
   sepRouteUris,
+  apisixRouteId,
   syncAllConsumerForwarders,
   type RecoveryRole,
 } from "@/utils/apisix";
 import {
-  APISSIX_ROUTE_ID,
   COSMOS_API_ENTRY,
   COSMOS_API_URL,
   COSMOS_RECOVERY_A_HOST,
@@ -95,8 +95,8 @@ function logKeyless(id: string, uris: string, result: SyncResult, consequence: s
    no upstream would have to borrow the main one, which is the OTHER deployment's database,
    and an upstream with no host would match every host. A pair that is unset removes a route
    an earlier configuration left behind, rather than leaving it serving a retired deployment. */
-async function syncRecoveryRoute(role: RecoveryRole, host: string, upstream: string) {
-  const id = recoveryRouteId(APISSIX_ROUTE_ID, role);
+async function syncRecoveryRoute(routeId: string, role: RecoveryRole, host: string, upstream: string) {
+  const id = recoveryRouteId(routeId, role);
   const label = role.toUpperCase();
 
   if (!host.trim() && !upstream.trim()) {
@@ -113,7 +113,7 @@ async function syncRecoveryRoute(role: RecoveryRole, host: string, upstream: str
     return;
   }
 
-  const result = await attempt(() => createRecoveryRoute(APISSIX_ROUTE_ID, role, COSMOS_API_ENTRY, host, upstream));
+  const result = await attempt(() => createRecoveryRoute(routeId, role, COSMOS_API_ENTRY, host, upstream));
   logKeyless(
     id,
     `host ${host}: ${describeUris(() => sepRouteUris(COSMOS_API_ENTRY))} -> ${upstream}`,
@@ -124,20 +124,27 @@ async function syncRecoveryRoute(role: RecoveryRole, host: string, upstream: str
 
 /* PUT every route into APISIX (create or update their upstream + URI). Best-effort. */
 export async function syncCosmosRoute() {
-  const result = await attempt(() => createRoute(APISSIX_ROUTE_ID, COSMOS_API_ENTRY, COSMOS_API_URL));
+  let routeId: string;
+  try {
+    routeId = apisixRouteId();
+  } catch (err) {
+    console.warn(`[apisix] Routes not synced: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
+  const result = await attempt(() => createRoute(routeId, COSMOS_API_ENTRY, COSMOS_API_URL));
   if ("error" in result) {
     // The reason matters more than the fact: "ECONNREFUSED" means the gateway isn't up
     // (start APISIX, or fix APISIX_URL), while an HTTP status means it is up and rejected
     // the definition. Reporting only "Failed" sends the reader to the wrong one.
-    console.warn(`[apisix] Failed to sync route "${APISSIX_ROUTE_ID}" -> ${COSMOS_API_URL}: ${result.error}`);
+    console.warn(`[apisix] Failed to sync route "${routeId}" -> ${COSMOS_API_URL}: ${result.error}`);
   } else {
-    console.info(`[apisix] Route "${APISSIX_ROUTE_ID}" ${result.created ? "created" : "updated"} -> ${COSMOS_API_URL}`);
+    console.info(`[apisix] Route "${routeId}" ${result.created ? "created" : "updated"} -> ${COSMOS_API_URL}`);
   }
 
   /* Keyed like the main route; its own route only for its CORS (any origin). */
-  const walletId = walletRouteId(APISSIX_ROUTE_ID);
+  const walletId = walletRouteId(routeId);
   const walletUris = describeUris(() => walletRouteUris(COSMOS_API_ENTRY));
-  const wallet = await attempt(() => createWalletRoute(APISSIX_ROUTE_ID, COSMOS_API_ENTRY, COSMOS_API_URL));
+  const wallet = await attempt(() => createWalletRoute(routeId, COSMOS_API_ENTRY, COSMOS_API_URL));
   if ("error" in wallet) {
     console.warn(
       `[apisix] Failed to sync route "${walletId}" (${walletUris}); wallet apps cannot sign their users in from their own sites: ${wallet.error}`,
@@ -148,33 +155,33 @@ export async function syncCosmosRoute() {
 
   /* Before the callback route: an earlier release served the payment-link read there, and
      this route must be in place (it outranks that one) before the callback route lets go. */
-  const paymentLinks = await attempt(() => createPaymentLinksRoute(APISSIX_ROUTE_ID, COSMOS_API_ENTRY, COSMOS_API_URL));
+  const paymentLinks = await attempt(() => createPaymentLinksRoute(routeId, COSMOS_API_ENTRY, COSMOS_API_URL));
   logKeyless(
-    paymentLinksRouteId(APISSIX_ROUTE_ID),
+    paymentLinksRouteId(routeId),
     `${describeUris(() => paymentLinksRouteUris(COSMOS_API_ENTRY))} (CORS: any origin)`,
     paymentLinks,
     "hosted and embedded checkouts cannot read their payment link",
   );
 
-  const zkCheckout = await attempt(() => createZkCheckoutRoute(APISSIX_ROUTE_ID, COSMOS_API_ENTRY, COSMOS_API_URL));
+  const zkCheckout = await attempt(() => createZkCheckoutRoute(routeId, COSMOS_API_ENTRY, COSMOS_API_URL));
   logKeyless(
-    zkCheckoutRouteId(APISSIX_ROUTE_ID),
+    zkCheckoutRouteId(routeId),
     `${describeUris(() => zkCheckoutRouteUris(COSMOS_API_ENTRY))} (CORS: any origin)`,
     zkCheckout,
     "the ZK checkout cannot read or confirm its payment",
   );
 
-  const p2pWebhook = await attempt(() => createP2pWebhookRoute(APISSIX_ROUTE_ID, COSMOS_API_ENTRY, COSMOS_API_URL));
+  const p2pWebhook = await attempt(() => createP2pWebhookRoute(routeId, COSMOS_API_ENTRY, COSMOS_API_URL));
   logKeyless(
-    p2pWebhookRouteId(APISSIX_ROUTE_ID),
+    p2pWebhookRouteId(routeId),
     `${describeUris(() => p2pWebhookRouteUris(COSMOS_API_ENTRY))} (POST only, no CORS)`,
     p2pWebhook,
     "the P2P marketplace cannot report completed orders, so charges in local money are never marked paid",
   );
 
-  const transferWebhook = await attempt(() => createTransferWebhookRoute(APISSIX_ROUTE_ID, COSMOS_API_ENTRY, COSMOS_API_URL));
+  const transferWebhook = await attempt(() => createTransferWebhookRoute(routeId, COSMOS_API_ENTRY, COSMOS_API_URL));
   logKeyless(
-    transferWebhookRouteId(APISSIX_ROUTE_ID),
+    transferWebhookRouteId(routeId),
     `${describeUris(() => transferWebhookRouteUris(COSMOS_API_ENTRY))} (POST only, no CORS)`,
     transferWebhook,
     "the bank-transfer provider cannot report deposits or conversions, so charges paid by bank transfer are never marked processing or paid",
@@ -182,16 +189,16 @@ export async function syncCosmosRoute() {
 
   /* Before the callback route, for the same reason as the payment-link route: an earlier
      release served this read there, and this route outranks that one. */
-  const publicKey = await attempt(() => createPublicKeyRoute(APISSIX_ROUTE_ID, COSMOS_API_ENTRY, COSMOS_API_URL));
+  const publicKey = await attempt(() => createPublicKeyRoute(routeId, COSMOS_API_ENTRY, COSMOS_API_URL));
   logKeyless(
-    publicKeyRouteId(APISSIX_ROUTE_ID),
+    publicKeyRouteId(routeId),
     `${describeUris(() => publicKeyRouteUris(COSMOS_API_ENTRY))} (CORS: any origin)`,
     publicKey,
     "wallets and wallet apps' sign-in pages cannot read the shared public key",
   );
 
-  const callbackId = callbackRouteId(APISSIX_ROUTE_ID);
-  const callback = await attempt(() => createCallbackRoute(APISSIX_ROUTE_ID, COSMOS_API_ENTRY, COSMOS_API_URL));
+  const callbackId = callbackRouteId(routeId);
+  const callback = await attempt(() => createCallbackRoute(routeId, COSMOS_API_ENTRY, COSMOS_API_URL));
   logKeyless(
     callbackId,
     describeUris(() => callbackRouteUris(COSMOS_API_ENTRY)),
@@ -203,23 +210,23 @@ export async function syncCosmosRoute() {
      points at a path the server no longer serves. After the callback route is in place, as
      before, so a failed sync changes nothing. */
   if (!("error" in callback)) {
-    const legacyId = legacyCallbackRouteId(APISSIX_ROUTE_ID);
+    const legacyId = legacyCallbackRouteId(routeId);
     if (await routeExists(legacyId)) {
       await deleteRoute(legacyId);
       console.info(`[apisix] Route "${legacyId}" removed (replaced by "${callbackId}")`);
     }
   }
 
-  const sep = await attempt(() => createSepRoute(APISSIX_ROUTE_ID, COSMOS_API_ENTRY, COSMOS_API_URL));
+  const sep = await attempt(() => createSepRoute(routeId, COSMOS_API_ENTRY, COSMOS_API_URL));
   logKeyless(
-    sepRouteId(APISSIX_ROUTE_ID),
+    sepRouteId(routeId),
     describeUris(() => sepRouteUris(COSMOS_API_ENTRY)),
     sep,
     "SEP-10 / SEP-30 and stellar.toml discovery are unreachable through the gateway",
   );
 
-  await syncRecoveryRoute("a", COSMOS_RECOVERY_A_HOST ?? "", COSMOS_RECOVERY_A_UPSTREAM ?? "");
-  await syncRecoveryRoute("b", COSMOS_RECOVERY_B_HOST ?? "", COSMOS_RECOVERY_B_UPSTREAM ?? "");
+  await syncRecoveryRoute(routeId, "a", COSMOS_RECOVERY_A_HOST ?? "", COSMOS_RECOVERY_A_UPSTREAM ?? "");
+  await syncRecoveryRoute(routeId, "b", COSMOS_RECOVERY_B_HOST ?? "", COSMOS_RECOVERY_B_UPSTREAM ?? "");
 
   // Keys minted before a plan's rate changed still carry the old rate in their consumer's
   // forwarder; re-bake them all once per start so a new rate reaches every key.

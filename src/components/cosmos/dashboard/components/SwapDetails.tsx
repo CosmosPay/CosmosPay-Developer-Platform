@@ -9,7 +9,10 @@
      swap's hash is submitted; or the signed transaction, or the hash of one sent elsewhere, pasted;
    - a swap between chains: NEAR Intents' deposit address (CrossChainSwapDetailModal);
    - USDT0 out of Stellar: the Soroban transaction to sign (any Stellar wallet, or the QR / XDR),
-     then the LayerZero message followed to its destination.
+     then the LayerZero message followed to its destination;
+   - USDC out of Stellar through the USDC bridge: the router's `exec` to sign (any Stellar wallet,
+     or the XDR), submitted with its token, then the burn followed to the mint by its hash (the
+     Payments API stores none of it, so the screen holds the built transfer).
    Each reads its record again until it settles. */
 import { useEffect, useState } from "react";
 import { Modal, showToast } from "@/components/cosmos/shared";
@@ -23,6 +26,8 @@ import { CrossChainSwapDetailModal } from "@/components/cosmos/dashboard/compone
 import { assetLabel, CopyBlock, CopyField } from "@/components/cosmos/dashboard/components/PayLinkDetail";
 import { assetLabel as chainAssetLabel, explorerTxUrl, networkName, tierOf } from "@/lib/chains";
 import { isRetryLater, type SwapApi, type SwapRecordKind } from "@/lib/swap-api";
+import type { CctpSubmitResult, CctpTransfer, CctpTransferStatus } from "@/lib/cosmos";
+import type { CctpStatus } from "@/lib/cctp";
 
 const TERMINAL = ["SUCCEEDED", "FAILED", "DELIVERED"];
 /* A record stops changing once it settled, failed, or expired without a transaction (an expired
@@ -61,6 +66,7 @@ function useRecord(api: SwapApi, kind: SwapRecordKind, rec, complete: (r) => boo
 export function SwapRecordDetail({ api, kind, record, canManage = true, onClose }: { api: SwapApi; kind: SwapRecordKind; record; canManage?: boolean; onClose: () => void }) {
   if (kind === "cross") return <CrossChainSwapDetailModal swap={record} api={api} canManage={canManage} onClose={onClose} />;
   if (kind === "usdt0") return <Usdt0TransferDetailModal transfer={record} api={api} canManage={canManage} onClose={onClose} />;
+  if (kind === "cctp") return <CctpTransferDetailModal transfer={record} api={api} canManage={canManage} onClose={onClose} />;
   if (chainOfSwap(record) === "stellar") return <SwapDetailModal swap={record} api={api} canManage={canManage} onClose={onClose} />;
   return <ChainSwapDetailModal swap={record} api={api} canManage={canManage} onClose={onClose} />;
 }
@@ -400,6 +406,103 @@ function Usdt0TransferDetailModal({ api, transfer, canManage, onClose }) {
           <div className="paylink-actions" style={{ marginBottom: 12 }}>
             {stellarTx && <a className="btn btn-soft btn-sm" href={stellarTx} target="_blank" rel="noopener noreferrer">{DI.network} {d.viewExplorer}</a>}
             {data.scanUrl && <a className="btn btn-soft btn-sm" href={data.scanUrl} target="_blank" rel="noopener noreferrer">{DI.network} {u.scan}</a>}
+          </div>
+        )}
+
+        <div className="paylink-fields">
+          {fields.map(([label, v]) => <CopyField key={label} label={label} value={v} />)}
+        </div>
+
+        <SubmitOutcome d={d} outcome={outcome} />
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------------- USDC out of Stellar (the USDC bridge) ---------------- */
+const CCTP_DONE: readonly string[] = ["complete", "failed"];
+type CctpOutcome = { submitted: boolean; reason?: string | null; txHash?: string };
+function CctpTransferDetailModal({ api, transfer, canManage, onClose }: { api: SwapApi; transfer: CctpTransfer; canManage: boolean; onClose: () => void }) {
+  const t = useT();
+  const sw = t.dash.swaps;
+  const d = sw.detail;
+  const u = sw.usdt0;
+  const c = sw.cctp;
+  const lang = useLang();
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<CctpOutcome | null>(null);
+  // What the bridge says about the burn, once the ledger took it; null before the submit.
+  const [status, setStatus] = useState<Partial<CctpTransferStatus> & { status: CctpStatus } | null>(null);
+  const sent = !!status;
+  const dest = networkName(transfer.to);
+
+  // The status is read by the transaction's hash until the mint (or a failure).
+  useEffect(() => {
+    if (!status || CCTP_DONE.includes(status.status)) return;
+    let alive = true;
+    const h = setInterval(() => {
+      if (document.hidden) return;
+      api.cctpStatus(transfer.txHash).then((s: CctpTransferStatus | null) => { if (alive && s) setStatus(s); }).catch(() => {});
+    }, 6000);
+    return () => { alive = false; clearInterval(h); };
+  }, [sent, status?.status, transfer.txHash, api]);
+
+  const submit = (signedXdr: string) => {
+    if (!signedXdr || busy) return;
+    setBusy(true);
+    setOutcome(null);
+    api.cctpSubmit(signedXdr, transfer.submitToken)
+      .then((res: CctpSubmitResult | null) => {
+        const applied = !!res && (res.status === "SUCCESS" || res.status === "PENDING");
+        setOutcome({ submitted: applied, reason: res?.error || (applied ? null : d.submitFailed), txHash: res?.hash });
+        if (res && applied) {
+          showToast(d.submitted);
+          setStatus({ status: res.status === "SUCCESS" ? "attesting" : "pending" });
+          api.cctpStatus(res.hash || transfer.txHash).then((s: CctpTransferStatus | null) => { if (s) setStatus(s); }).catch(() => {});
+        }
+      })
+      .catch((err: unknown) => { setOutcome({ submitted: false, reason: (err as Error | null)?.message || d.submitFailed }); })
+      .finally(() => setBusy(false));
+  };
+
+  const F = d.fields;
+  const fields = [
+    [F.status, status ? c.status[status.status] || status.status : sw.status.PENDING],
+    [F.source, transfer.source],
+    [u.destination, dest],
+    [u.recipient, transfer.recipient],
+    [F.sent, `${transfer.amount} USDC`],
+    [c.burned, `${transfer.amountBurned} USDC`],
+    [F.fee, Number(transfer.feeAmount) > 0 ? `${transfer.feeAmount} USDC (${bpsPercent(transfer.feeBps, lang)})` : null],
+    [t.dash.swaps.widget.cctpMaxFee, `${transfer.maxFee} USDC`],
+    [c.arrives, `${status?.amountReceived ?? transfer.amountReceived} USDC`],
+    [c.networkFee, transfer.networkFee ? `${transfer.networkFee} XLM` : null],
+    [F.txHash, sent ? transfer.txHash : null],
+    [u.destTx, status?.destinationTxHash || null],
+    [c.signBefore, sent ? null : fmtDateTime(transfer.expiresAt)],
+  ].filter(([, v]) => v !== null && v !== undefined && v !== "") as [string, string][];
+
+  const signable = canManage && !sent && !!transfer.xdr;
+  const stellarTx = sent ? explorerTxUrl("stellar", "public", transfer.txHash) : null;
+  const destTx = status?.destinationTxHash ? explorerTxUrl(transfer.to, "public", status.destinationTxHash) : null;
+
+  return (
+    <Modal onClose={onClose}>
+      <div className="modal-body paylink-detail">
+        <div className="modal-eyebrow">USDC</div>
+        <h3>{fmt(c.title, { chain: dest })}</h3>
+
+        {status && !CCTP_DONE.includes(status.status) && <p className="field-help swap-trustline" role="status">{fmt(c.travelling, { chain: dest })}</p>}
+        {status?.status === "complete" && <p className="field-help swap-trustline" role="status">{fmt(c.delivered, { chain: dest })}</p>}
+        {status?.status === "failed" && <p className="field-help swap-trustline is-error" role="alert">{status.error || c.failed}</p>}
+
+        {signable && <StellarWalletSign xdr={transfer.xdr} network="public" signer={transfer.source} busy={busy} onSigned={(x) => submit(x)} />}
+        {signable && <CopyBlock label={d.xdr} value={transfer.xdr} />}
+
+        {(stellarTx || destTx) && (
+          <div className="paylink-actions" style={{ marginBottom: 12 }}>
+            {stellarTx && <a className="btn btn-soft btn-sm" href={stellarTx} target="_blank" rel="noopener noreferrer">{DI.network} {d.viewExplorer}</a>}
+            {destTx && <a className="btn btn-soft btn-sm" href={destTx} target="_blank" rel="noopener noreferrer">{DI.network} {u.destTx}</a>}
           </div>
         )}
 

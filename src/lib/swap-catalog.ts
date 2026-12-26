@@ -11,10 +11,15 @@
    Intents within Stellar, Solana or Monad (their market settles it), so neither does this.
    USDT0 on Stellar to USDT or USDT0 on a network LayerZero's OFT reaches (src/lib/usdt0.ts) goes
    through the OFT instead: 1:1, no slippage, LayerZero's fee in XLM. Its destinations join the
-   catalogue, and a network NEAR Intents does not list gets its USDT0 as a token of its own. */
+   catalogue, and a network NEAR Intents does not list gets its USDT0 as a token of its own.
+   USDC on Stellar to native USDC on a network the USDC bridge reaches (src/lib/cctp.ts) goes
+   through the bridge the same way, ahead of NEAR Intents: the holder signs one Soroban
+   transaction and the bridge mints on the destination. Only callers given its routes (the
+   dashboard) offer it. */
 import { CHAIN_NAMES, DEX_CHAINS, NATIVE_CODES, NATIVE_DECIMALS, TOKEN_PRESETS, isChain, isDexChain, networkName, type DexChain, type Tier } from "@/lib/chains";
 import { standardAssets } from "@/lib/stellar-assets";
 import { isUsdt0OnStellar, type Usdt0Route } from "@/lib/usdt0";
+import { isUsdcOnStellar, type CctpRoute } from "@/lib/cctp";
 
 /* What GET /api/cross-chain-swaps/assets lists: one NEAR Intents token. */
 export interface NearAsset {
@@ -46,6 +51,8 @@ export interface SwapToken {
   dex: boolean;
   /** Reached from Stellar's USDT0 through LayerZero's OFT (USDT on Ethereum, USDT0 elsewhere). */
   usdt0?: boolean;
+  /** Native USDC minted from Stellar's USDC through the USDC bridge. */
+  cctp?: boolean;
 }
 
 /* The chains with their own market for swaps within the chain (src/lib/chains.ts; no swap of any
@@ -88,7 +95,7 @@ function fromNear(a: NearAsset, dex: boolean): SwapToken {
 }
 
 /* The tokens the form offers in this environment. */
-export function buildCatalog(near: readonly NearAsset[], tier: Tier, usdt0Routes: readonly Usdt0Route[] = []): SwapToken[] {
+export function buildCatalog(near: readonly NearAsset[], tier: Tier, usdt0Routes: readonly Usdt0Route[] = [], cctpRoutes: readonly CctpRoute[] = []): SwapToken[] {
   const out: SwapToken[] = [];
   const onChain = (chain: string) => near.filter((a) => a.chain === chain);
   // What a NEAR Intents route may name: only what it still trades.
@@ -164,6 +171,20 @@ export function buildCatalog(near: readonly NearAsset[], tier: Tier, usdt0Routes
         });
       }
     }
+    // The USDC bridge's destinations: the network's native USDC (the route's token) when the
+    // catalogue has it, else that USDC as a token of its own.
+    for (const r of cctpRoutes) {
+      if (r.chain === "stellar") continue;
+      const listed = out.filter((t) => t.chain === r.chain && t.symbol.toUpperCase() === "USDC" && sameContract(r.chain, t.contract, r.token));
+      if (listed.length) {
+        for (const t of listed) t.cctp = true;
+      } else {
+        out.push({
+          key: keyOf(r.chain, "USDC", r.token), chain: r.chain, chainName: r.name || networkName(r.chain), symbol: "USDC", contract: r.token,
+          issuerName: "Circle", decimals: 6, priceUsd: 1, near: null, dex: false, cctp: true,
+        });
+      }
+    }
   }
   return out;
 }
@@ -172,6 +193,7 @@ export type Route =
   | { kind: "dex"; chain: DexChain }
   | { kind: "near" }
   | { kind: "usdt0"; chain: string }
+  | { kind: "cctp"; chain: string }
   | { kind: "none"; reason: "same-token" | "production-only" | "unsupported" };
 
 /* How a pair is swapped in this environment, or why it cannot be. */
@@ -179,6 +201,8 @@ export function routeFor(from: SwapToken, to: SwapToken, tier: Tier): Route {
   if (from.key === to.key) return { kind: "none", reason: "same-token" };
   // Stellar's USDT0 out through the OFT, ahead of NEAR Intents: 1:1, and to networks it lists too.
   if (isUsdt0OnStellar(from) && to.usdt0 && to.chain !== "stellar") return { kind: "usdt0", chain: to.chain };
+  // Stellar's USDC out through the USDC bridge, ahead of NEAR Intents: native USDC minted there.
+  if (isUsdcOnStellar(from) && to.cctp && to.chain !== "stellar") return { kind: "cctp", chain: to.chain };
   if (from.chain === to.chain && hasDex(from.chain)) {
     if (from.dex && to.dex) return { kind: "dex", chain: from.chain };
     // Solana's and Monad's markets exist on mainnet only.
@@ -189,7 +213,7 @@ export function routeFor(from: SwapToken, to: SwapToken, tier: Tier): Route {
 }
 
 /* Whether a swap can start from the token: on its chain's market or through NEAR Intents. A
-   network reached only through USDT0's OFT is a destination, never a source. */
+   network reached only through USDT0's OFT or the USDC bridge is a destination, never a source. */
 export function canPayWith(t: SwapToken): boolean {
   return t.dex || t.near !== null;
 }
