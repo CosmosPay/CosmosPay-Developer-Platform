@@ -6,7 +6,7 @@ metaDescription: "Cobre clientes em moeda local com um QR liquidado na sua carte
 
 Seus clientes pagam em pesos e outras moedas locais; você recebe um token na sua própria conta EVM.
 Uma **cobrança** (uma solicitação de pagamento) é um valor em moeda local mostrado como um QR e uma página de pagamento. O
-pagador a paga por transferência bancária ou com um meio de pagamento local, e o token é entregue diretamente
+pagador a paga <WhenLive product="bankTransfers">por transferência bancária ou </WhenLive>com um meio de pagamento local, e o token é entregue diretamente
 na conta que você indicou. O Cosmos Pay nunca guarda os fundos.
 
 O mesmo mercado P2P também permite que uma pessoa **compre** um token com moeda local ou **venda** um por ela,
@@ -92,8 +92,7 @@ A cobrança é criada quando pelo menos um meio de pagamento aceita os seus term
 
 - `url`, a página do pagador (`https://payments.cosmospay.lat/fiat/{id}`), e `qr`, uma data URL PNG dela.
   Mostre qualquer um dos dois.
-- `methods`, como ela pode ser paga, na ordem em que a página os oferece: `transfer` (uma transferência bancária)
-  e `p2p` (outros meios locais).
+- `methods`, como ela pode ser paga, na ordem em que a página os oferece: <WhenLive product="bankTransfers">`transfer` (uma transferência bancária) e </WhenLive>`p2p` (outros meios locais).
 - `estimatedAmountOut`, aproximadamente quanto do token o valor compra ao preço de mercado. O pagador recebe
   a cotação firme, com as taxas incluídas, antes de pagar.
 
@@ -121,8 +120,8 @@ Para impedir novos pagamentos, chame `POST /v1/onramp/p2p/payment-requests/{id}/
 
 O pagador abre a página, escolhe como pagar e nunca precisa de uma conta com você.
 
-- **Transferência bancária** (`transfer`, ARS). O pagador informa o CUIT/CUIL ou DNI e recebe um alias, uma
-  CVU e o valor exato a enviar a partir de uma conta no próprio nome. Detalhes abaixo.
+- <WhenLive product="bankTransfers">**Transferência bancária** (`transfer`, ARS). O pagador informa o CUIT/CUIL ou DNI e recebe um alias, uma
+  CVU e o valor exato a enviar a partir de uma conta no próprio nome. Detalhes abaixo.</WhenLive>
 - **Outro meio local** (`p2p`). A página abre a janela hospedada do marketplace em uma nova aba, onde
   o pagador verifica a identidade e paga a um vendedor P2P, que entrega o token no seu endereço.
 - **Uma transferência a uma pessoa verificada, dentro da página.** Quando o `p2pDirect` da cobrança é `true` (cobranças
@@ -132,6 +131,8 @@ O pagador abre a página, escolhe como pagar e nunca precisa de uma conta com vo
   Se o pedido é cancelado, a cobrança é aberta de novo; se entra em disputa, permanece `processing`; se
   ninguém responde dentro de um dia após o vencimento, ela é aberta de novo. Um pagador tem no máximo dois pagamentos em
   andamento.
+
+<WhenLive product="bankTransfers">
 
 ## Aceite transferências bancárias [#accept-bank-transfers]
 
@@ -176,6 +177,8 @@ e tudo é convertido. Um depósito que não corresponde a nada (outro documento,
 convertido, e o Cosmos Pay o devolve. A cobrança aparece como `processing` do depósito até o token
 ser entregue, depois `paid` com `paidMethod: "transfer"`.
 
+</WhenLive>
+
 ## Compre e venda com sessões P2P [#buy-and-sell-with-p2p-sessions]
 
 Uma **sessão** é uma compra ou venda na janela hospedada do marketplace. Os dois lados recebem o mesmo
@@ -199,14 +202,14 @@ pedido: `currency`, `paymentMethod` (do mercado), `chainId`, `token`, `amount` e
 | Status e `code` | Quando |
 | --- | --- |
 | `400 validation_failed` | O pedido ou a cobrança não se ajusta ao mercado (moeda, meio, rede, token, casas decimais ou mínimo), com o motivo. |
-| `400 invalid_tax_id` | O CUIT/CUIL não é verificado ou não se ajusta ao tipo de conta. |
-| `403 account_required` | A chave pública compartilhada não pode ter uma conta de transferência bancária. |
+| <WhenLive product="bankTransfers">`400 invalid_tax_id`</WhenLive> | O CUIT/CUIL não é verificado ou não se ajusta ao tipo de conta. |
+| <WhenLive product="bankTransfers">`403 account_required`</WhenLive> | A chave pública compartilhada não pode ter uma conta de transferência bancária. |
 | `404 not_found` | O registro não é seu, está na outra rede ou é do outro lado. |
 | `409 request_closed` | A cobrança não está `open`. |
-| `409 account_exists` | Já existe uma conta de transferência bancária e ela não foi rejeitada. |
+| <WhenLive product="bankTransfers">`409 account_exists`</WhenLive> | Já existe uma conta de transferência bancária e ela não foi rejeitada. |
 | `429 rate_limited` | Um limite abaixo foi excedido; aguarde `Retry-After`. |
 | `503 misconfigured` | As cotações firmes não estão disponíveis nesta implantação. O mercado e as sessões continuam funcionando. |
-| `503 transfer_unavailable` | As contas de transferência bancária não podem ser abertas agora. |
+| <WhenLive product="bankTransfers">`503 transfer_unavailable`</WhenLive> | As contas de transferência bancária não podem ser abertas agora. |
 
 ## Limites [#limits]
 
@@ -215,7 +218,7 @@ pedido: `currency`, `paymentMethod` (do mercado), `chainId`, `token`, `amount` e
 | Cobranças criadas | 20 por minuto |
 | Cotações | 30 por minuto por lado |
 | Sessões | 20 por minuto por lado |
-| Conta de transferência bancária | 5 requisições por minuto |
+| <WhenLive product="bankTransfers">Conta de transferência bancária</WhenLive> | 5 requisições por minuto |
 | Páginas de tokens | `take` até 200; listas de registros até 100 |
 
 ## Próximos passos [#next-steps]

@@ -1,6 +1,6 @@
 {
   "title": "Guides",
-  "description": "Every product, end to end: payments, local money, swaps, bridges, liquidity, vaults, aliases and plugins.",
+  "description": "Every product, end to end: payments, local money, swaps, bridges, liquidity, aliases and plugins.",
   "pages": [
     "payment-links",
     "checkout-sessions",

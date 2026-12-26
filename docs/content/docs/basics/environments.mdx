@@ -55,7 +55,7 @@ keys read and write the same ones, and a webhook endpoint receives events from b
 | Swaps on Solana and Monad | Not available | Mainnet |
 | Cross-chain swaps | Quotes only, at mainnet prices. Opening one answers `400 network_unsupported` | Mainnet |
 | USDT0 bridge (`/v1/usdt0`) and USDC bridge (`/v1/cctp`) | Not available: their routes answer `available: false` | Mainnet |
-| Liquidity pools, yield vaults, private payments and protected payments (all on Stellar) | Stellar testnet | Mainnet |
+| Liquidity pools<WhenLive product="yieldVaults">, yield vaults</WhenLive><WhenLive product="protectedPayments">, protected payments</WhenLive> and private payments (all on Stellar) | Stellar testnet | Mainnet |
 | Fiat on-ramp and off-ramp through the fiat partner | The partner's development instance, no real money | Production |
 
 On either tier, Arc is available only where the deployment issues Arc deposit addresses. The networks

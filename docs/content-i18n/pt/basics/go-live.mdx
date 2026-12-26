@@ -53,8 +53,7 @@ depois execute um pequeno pagamento real de ponta a ponta.
   é comprovada com uma assinatura, e os links de pagamento criados no painel só podem pagar nelas.
 - Na Stellar, uma conta que recebe um ativo emitido, como o USDC, precisa confiar nele antes. As
   rotas que conferem isso respondem `400 trustline_missing` (uma intenção de transação Stellar, por
-  exemplo), e só essa conta pode adicionar a trustline. Os pagamentos protegidos exigem que a conta
-  do comerciante confie no USDC.
+  exemplo), e só essa conta pode adicionar a trustline.<WhenLive product="protectedPayments"> Os pagamentos protegidos exigem que a conta do comerciante confie no USDC.</WhenLive>
 
 ## Registre e verifique um webhook de produção [#register-and-verify-a-production-webhook]
 
@@ -84,8 +83,8 @@ redirecionamento. Para intenções de pagamento:
 O mesmo vale para os outros produtos: uma sessão de checkout pode ser concluída depois de expirar, um
 swap marcado como falho ainda pode ter sucesso se a transação dele chegar, e um swap entre redes pode
 terminar reembolsado. Cada guia lista seus status: [links de pagamento](/guides/payment-links),
-[sessões de checkout](/guides/checkout-sessions), [swaps](/guides/swaps) e
-[pagamentos protegidos](/guides/protected-payments).
+[sessões de checkout](/guides/checkout-sessions)<WhenLive product="protectedPayments">, [pagamentos protegidos](/guides/protected-payments)</WhenLive> e
+[swaps](/guides/swaps).
 
 ## Torne seguro repetir cada criação [#make-every-create-safe-to-retry]
 

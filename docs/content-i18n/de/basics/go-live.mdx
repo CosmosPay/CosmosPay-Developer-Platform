@@ -50,7 +50,7 @@ Webhooks und Fehlerbehandlung. Gehen Sie diese Liste durch, bevor Sie echte Zahl
   mit einer Signatur nachgewiesen, und im Dashboard erstellte Zahlungslinks können nur in sie einzahlen.
 - Auf Stellar muss ein Konto, das ein ausgegebenes Asset wie USDC empfängt, ihm zuerst vertrauen. Routen, die es
   prüfen, antworten mit `400 trustline_missing` (zum Beispiel eine Stellar-Transaktionsabsicht), und nur dieses
-  Konto kann die Trustline hinzufügen. Geschützte Zahlungen verlangen, dass das Konto des Händlers USDC vertraut.
+  Konto kann die Trustline hinzufügen.<WhenLive product="protectedPayments"> Geschützte Zahlungen verlangen, dass das Konto des Händlers USDC vertraut.</WhenLive>
 
 ## Einen Produktions-Webhook registrieren und verifizieren [#register-and-verify-a-production-webhook]
 
@@ -79,8 +79,8 @@ Erfüllen Sie nach dem Status des Datensatzes, nie nach einem Browser-Ereignis o
 Dasselbe gilt für andere Produkte: Eine Checkout-Sitzung kann nach ihrem Ablauf noch abgeschlossen werden, ein als
 fehlgeschlagen markierter Swap kann noch gelingen, wenn seine Transaktion eintrifft, und ein Cross-Chain-Swap kann erstattet enden. Jede
 Anleitung listet ihre Status auf: [Zahlungslinks](/guides/payment-links),
-[Checkout-Sitzungen](/guides/checkout-sessions), [Swaps](/guides/swaps) und
-[geschützte Zahlungen](/guides/protected-payments).
+[Checkout-Sitzungen](/guides/checkout-sessions)<WhenLive product="protectedPayments">, [geschützte Zahlungen](/guides/protected-payments)</WhenLive> und
+[Swaps](/guides/swaps).
 
 ## Jede Erstellung sicher wiederholbar machen [#make-every-create-safe-to-retry]
 

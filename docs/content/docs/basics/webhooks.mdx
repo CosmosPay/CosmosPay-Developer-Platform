@@ -84,6 +84,8 @@ event was sent.
 | `CHECKOUT_SESSION_COMPLETED` | The session's payment settles. Can follow `CHECKOUT_SESSION_EXPIRED` when a payment lands late |
 | `CHECKOUT_SESSION_EXPIRED` | The session reaches `expiresAt` unpaid |
 
+<WhenLive product="protectedPayments">
+
 ### Protected payments
 
 | Event | Sent when |
@@ -98,6 +100,8 @@ event was sent.
 | `PROTECTED_PAYMENT_DEADLINE_PASSED` | The delivery deadline passes on an unreleased payment. Sent once; the status does not change |
 | `PROTECTED_PAYMENT_EXPIRED` | It was not funded before its funding window closed |
 | `PROTECTED_PAYMENT_CANCELLED` | It is canceled |
+
+</WhenLive>
 
 ### Private payments
 

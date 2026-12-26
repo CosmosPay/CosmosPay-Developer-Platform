@@ -37,15 +37,15 @@ scope. A few routes accept either of two scopes, and say so.
 
 | Resource (dashboard label) | Scopes | What it covers |
 | :--- | :--- | :--- |
-| `payments` (Payments) | `payments:read`, `payments:write` | Payment intents and payment links, checkout sessions, protected payments, private payments, analytics (summaries, balances and request logs), aliases and wallet sign-in |
-| `swaps` (Swaps) | `swaps:read`, `swaps:write` | Swaps on one chain, cross-chain swaps, the USDT0 and USDC bridges; also accepted for liquidity pools and yield vaults |
-| `liquidity` (Liquidity) | `liquidity:read`, `liquidity:write` | Liquidity pools and yield vaults |
+| `payments` (Payments) | `payments:read`, `payments:write` | Payment intents and payment links, checkout sessions, <WhenLive product="protectedPayments">protected payments, </WhenLive>private payments, analytics (summaries, balances and request logs), aliases and wallet sign-in |
+| `swaps` (Swaps) | `swaps:read`, `swaps:write` | Swaps on one chain, cross-chain swaps, the USDT0 and USDC bridges; also accepted for liquidity pools<WhenLive product="yieldVaults"> and yield vaults</WhenLive> |
+| `liquidity` (Liquidity) | `liquidity:read`, `liquidity:write` | Liquidity pools<WhenLive product="yieldVaults"> and yield vaults</WhenLive> |
 | `webhooks` (Webhooks) | `webhooks:read`, `webhooks:write` | Webhook endpoints, their deliveries and the webhook delivery log |
 | `products` (Products) | `products:read`, `products:write` | The product catalog |
 | `customers` (Customers) | `customers:read`, `customers:write` | Customers and their wallets |
 | `kyc` (KYC) | `kyc:read`, `kyc:write` | KYC receivers, their documents, wallets and bank accounts |
-| `onramp` (On-ramp) | `onramp:read`, `onramp:write` | Buying crypto with local money: the fiat partner's payins, the P2P marketplace's buy side, bank transfer charges and local payments |
-| `offramp` (Off-ramp) | `offramp:read`, `offramp:write` | Selling crypto for local money: the fiat partner's payouts, the P2P marketplace's sell side and local payments |
+| `onramp` (On-ramp) | `onramp:read`, `onramp:write` | Buying crypto with local money: the fiat partner's payins<WhenLive product="bankTransfers">, bank transfer charges</WhenLive><WhenLive product="localPayments">, local payments</WhenLive> and the P2P marketplace's buy side |
+| `offramp` (Off-ramp) | `offramp:read`, `offramp:write` | Selling crypto for local money: the fiat partner's payouts<WhenLive product="localPayments">, local payments</WhenLive> and the P2P marketplace's sell side |
 | `activity` (Activity) | `activity:read`, `activity:write` | Activity events your apps report about a session |
 | `plugins` (Plugins) | `plugins:read`, `plugins:write` | Plugins: list them, install one and run its actions |
 | `wallet-apps` (Auth apps) | `wallet-apps:read`, `wallet-apps:write` | The apps that sign your users in with a wallet |

@@ -1,6 +1,6 @@
 {
   "title": "Guides",
-  "description": "Chaque produit de bout en bout : paiements, monnaie locale, swaps, bridges, liquidité, vaults, alias et plugins.",
+  "description": "Chaque produit de bout en bout : paiements, monnaie locale, swaps, bridges, liquidité, alias et plugins.",
   "pages": [
     "payment-links",
     "checkout-sessions",

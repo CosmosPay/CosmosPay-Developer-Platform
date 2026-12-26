@@ -1,6 +1,6 @@
 {
   "title": "Guias",
-  "description": "Cada produto, de ponta a ponta: pagamentos, moeda local, swaps, pontes, liquidez, vaults, aliases e plugins.",
+  "description": "Cada produto, de ponta a ponta: pagamentos, moeda local, swaps, pontes, liquidez, aliases e plugins.",
   "pages": [
     "payment-links",
     "checkout-sessions",

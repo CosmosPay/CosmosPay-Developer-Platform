@@ -50,7 +50,7 @@ through this list before you take real payments, then run one small real payment
   proven with a signature, and payment links created in the dashboard can only pay into them.
 - On Stellar, an account that receives an issued asset, such as USDC, must trust it first. Routes that
   check it answer `400 trustline_missing` (a Stellar transaction intent, for example), and only that
-  account can add the trustline. Protected payments require the merchant's account to trust USDC.
+  account can add the trustline.<WhenLive product="protectedPayments"> Protected payments require the merchant's account to trust USDC.</WhenLive>
 
 ## Register and verify a production webhook
 
@@ -79,8 +79,8 @@ Fulfill on the status of the record, never on a browser event or a redirect. For
 The same holds for other products: a checkout session can complete after it expired, a swap marked
 failed can still succeed if its transaction lands, and a cross-chain swap can end refunded. Each
 guide lists its statuses: [payment links](/guides/payment-links),
-[checkout sessions](/guides/checkout-sessions), [swaps](/guides/swaps) and
-[protected payments](/guides/protected-payments).
+[checkout sessions](/guides/checkout-sessions)<WhenLive product="protectedPayments">, [protected payments](/guides/protected-payments)</WhenLive> and
+[swaps](/guides/swaps).
 
 ## Make every create safe to retry
 
