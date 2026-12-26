@@ -2443,8 +2443,10 @@ consumer headers.
   `<WhenLive product="...">` (`docs/src/lib/remark-live-products.ts`, ahead of the search index,
   the table of contents and the Markdown). Wrap a sentence, a table row's first cell or a whole
   section in it, in English and in the four translations, whenever a page mentions one of
-  those products. Nothing is deleted: `docs/openapi.json` stays the whole spec (the portal's
-  tests read it), and setting the product to `true` brings everything back.
+  those products. The generated SDK pages are wrapped by `docs/scripts/gate-products.mjs`, never
+  by hand (`tests/unit/docsSdkProducts.test.ts` fails on a mention left out). Nothing is
+  deleted: `docs/openapi.json` stays the whole spec (the portal's tests read it), and setting
+  the product to `true` brings everything back.
 - **Two OpenAPI documents, not one.** `docs/openapi.json` is the community server's Payments API
   spec, committed and checked by `npm run check:api-spec`. `/api/openapi.json` is THIS app's own
   API, generated from `src/schemas/**/openapi.ts` and checked by `npm run check:openapi`. The

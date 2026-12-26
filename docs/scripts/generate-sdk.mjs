@@ -10,6 +10,7 @@
 // per-member params/returns) from the published .d.ts. All generated, never edited here.
 import fs from 'node:fs';
 import path from 'node:path';
+import { gateProducts } from './gate-products.mjs';
 import { sanitizeInternal } from './sanitize-internal.mjs';
 
 const SDK_LLMS =
@@ -531,7 +532,9 @@ for (const p of pages) {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(
     path.join(dir, `${p.slug}.mdx`),
-    `---\ntitle: ${yaml(p.title || p.slug)}\ndescription: ${yaml(p.description)}\n---\n\n${p.intro}${p.out.trimEnd()}${refsBlock}\n`,
+    gateProducts(
+      `---\ntitle: ${yaml(p.title || p.slug)}\ndescription: ${yaml(p.description)}\n---\n\n${p.intro}${p.out.trimEnd()}${refsBlock}\n`,
+    ),
     'utf8',
   );
   sections[p.cat].push(p.slug);
@@ -544,8 +547,8 @@ const defServerDir = path.join(defDir, 'server');
 const defWebDir = path.join(defDir, 'web');
 fs.mkdirSync(defServerDir, { recursive: true });
 fs.mkdirSync(defWebDir, { recursive: true });
-for (const c of serverClasses) fs.writeFileSync(path.join(defServerDir, `${kebab(c.name)}.mdx`), renderClassPage(c), 'utf8');
-for (const c of webClasses) fs.writeFileSync(path.join(defWebDir, `${kebab(c.name)}.mdx`), renderClassPage(c), 'utf8');
+for (const c of serverClasses) fs.writeFileSync(path.join(defServerDir, `${kebab(c.name)}.mdx`), gateProducts(renderClassPage(c)), 'utf8');
+for (const c of webClasses) fs.writeFileSync(path.join(defWebDir, `${kebab(c.name)}.mdx`), gateProducts(renderClassPage(c)), 'utf8');
 
 // Localized folder titles/descriptions for the sidebar (the page lists stay shared so they
 // can't drift from what's generated). The default-language meta is `meta.json`; each locale
