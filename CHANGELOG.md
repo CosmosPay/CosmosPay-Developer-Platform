@@ -2,6 +2,16 @@
 
 All notable changes to the Cosmos Pay Developer Platform are documented here.
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by [git-cliff](https://git-cliff.org).
+## [0.44.1] - 2026-12-26
+
+### Bug Fixes
+- Hide unreleased products in the generated SDK pages too (ef9d7de)
+- Wrap a nested list item by itself, and test with the gate's own patterns (044a9a7)
+
+### Miscellaneous
+- Bump the minor-and-patch group with 5 updates (8caf712)
+- Bump the minor-and-patch group in /docs with 6 updates (21a93e5)
+
 ## [0.44.0] - 2026-12-26
 
 ### Features
