@@ -15,6 +15,8 @@ import { createRelativeLink } from 'fumadocs-ui/mdx';
 import { gitConfig } from '@/lib/shared';
 import { openapi } from '@/lib/openapi';
 import { pruneOpenAPIDocument, type PrunedOperation, type PrunedWebhook } from '@/lib/openapi-prune';
+import { hiddenOperationAnchors } from '@/lib/openapi-markdown';
+import { isHiddenRoute } from '@/lib/products';
 import { LazyOpenAPIPage } from '@/components/api-page-lazy';
 import { baseOptions } from '@/lib/layout.shared';
 import { MobileSidebarTrigger } from '@/components/mobile-sidebar-trigger';
@@ -32,7 +34,11 @@ export default async function Page(props: PageProps<'/[[...slug]]'>) {
   const page = source.getPage(slug, lang);
   if (!page) notFound();
 
-  const MDX = page.data.body;
+  const { body: MDX, toc: fullToc } = await page.data.load();
+  // An API page that lists operations of a product that is not live beside live ones keeps
+  // only the live ones (lib/products.ts): in its table of contents here, in its operations below.
+  const hiddenAnchors = hiddenOperationAnchors();
+  const toc = fullToc.filter((item) => !hiddenAnchors.has(item.url.replace(/^#/, '')));
   const markdownUrl = getPageMarkdownUrl(page).url;
   const jsonLd = pageJsonLd(page);
   // An English page listed under a locale prefix (no translation yet): the chrome follows the
@@ -71,7 +77,7 @@ export default async function Page(props: PageProps<'/[[...slug]]'>) {
     >
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />}
       <MobileSidebarTrigger />
-      <DocsPage toc={page.data.toc} full={page.data.full} lang={contentLang}>
+      <DocsPage toc={toc} full={page.data.full} lang={contentLang}>
         <DocsTitle>{page.data.title}</DocsTitle>
         <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
         <div className="flex flex-row gap-2 items-center border-b pb-6">
@@ -89,19 +95,28 @@ export default async function Page(props: PageProps<'/[[...slug]]'>) {
               // The page's own operations, with their descriptions (fumadocs' generated pages
               // leave `showDescription` off, so the prose of every operation was missing).
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              OpenAPIPage: (mdxProps: any) => (
-                <LazyOpenAPIPage
-                  {...mdxProps}
-                  showDescription
-                  {...(preloaded ? { preloaded: pagePreload(preloaded, mdxProps) } : {})}
-                />
-              ),
+              OpenAPIPage: (mdxProps: any) => {
+                const props = liveOperations(mdxProps);
+                return (
+                  <LazyOpenAPIPage
+                    {...props}
+                    showDescription
+                    {...(preloaded ? { preloaded: pagePreload(preloaded, props) } : {})}
+                  />
+                );
+              },
             })}
           />
         </DocsBody>
       </DocsPage>
     </DocsLayout>
   );
+}
+
+/** The page's operations without those of products that are not live (lib/products.ts). */
+function liveOperations<P extends { operations?: PrunedOperation[] }>(props: P): P {
+  if (!props.operations) return props;
+  return { ...props, operations: props.operations.filter((op) => !isHiddenRoute(op.path)) };
 }
 
 /**

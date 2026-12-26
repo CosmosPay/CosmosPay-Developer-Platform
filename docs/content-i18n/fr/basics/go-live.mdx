@@ -51,7 +51,7 @@ cette liste avant d'encaisser de vrais paiements, puis réalisez un petit paieme
   prouvé par une signature, et les liens de paiement créés dans le tableau de bord ne peuvent payer que vers eux.
 - Sur Stellar, un compte qui reçoit un actif émis, comme l'USDC, doit d'abord lui faire confiance. Les routes qui
   le vérifient répondent `400 trustline_missing` (une intention de transaction Stellar, par exemple), et seul ce
-  compte peut ajouter la trustline. Les paiements protégés exigent que le compte du marchand fasse confiance à l'USDC.
+  compte peut ajouter la trustline.<WhenLive product="protectedPayments"> Les paiements protégés exigent que le compte du marchand fasse confiance à l'USDC.</WhenLive>
 
 ## Enregistrez et vérifiez un webhook de production [#register-and-verify-a-production-webhook]
 
@@ -80,8 +80,8 @@ Honorez la commande selon le statut de l'enregistrement, jamais selon un événe
 Il en va de même pour les autres produits : une session de checkout peut se terminer après avoir expiré, un swap marqué
 comme échoué peut encore réussir si sa transaction aboutit, et un swap inter-chaînes peut se terminer par un remboursement. Chaque
 guide liste ses statuts : [liens de paiement](/guides/payment-links),
-[sessions de checkout](/guides/checkout-sessions), [swaps](/guides/swaps) et
-[paiements protégés](/guides/protected-payments).
+[sessions de checkout](/guides/checkout-sessions)<WhenLive product="protectedPayments">, [paiements protégés](/guides/protected-payments)</WhenLive> et
+[swaps](/guides/swaps).
 
 ## Rendez chaque création sûre à réessayer [#make-every-create-safe-to-retry]
 

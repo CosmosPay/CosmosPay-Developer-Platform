@@ -56,7 +56,7 @@ Feld `network` des Datensatzes in jedem Ereignis (`testnet` oder `public`), bevo
 | Swaps auf Solana und Monad | Nicht verfügbar | Mainnet |
 | Cross-Chain-Swaps | Nur Angebote, zu Mainnet-Preisen. Einen zu eröffnen ergibt `400 network_unsupported` | Mainnet |
 | USDT0-Bridge (`/v1/usdt0`) und USDC-Bridge (`/v1/cctp`) | Nicht verfügbar: ihre Routen antworten mit `available: false` | Mainnet |
-| Liquiditätspools, Yield-Vaults, private Zahlungen und geschützte Zahlungen (alle auf Stellar) | Stellar Testnet | Mainnet |
+| Liquiditätspools<WhenLive product="yieldVaults">, Yield-Vaults</WhenLive><WhenLive product="protectedPayments">, geschützte Zahlungen</WhenLive> und private Zahlungen (alle auf Stellar) | Stellar Testnet | Mainnet |
 | Fiat-On-Ramp und -Off-Ramp über den Fiat-Partner | Die Entwicklungsinstanz des Partners, kein echtes Geld | Produktion |
 
 Auf beiden Ebenen ist Arc nur verfügbar, wo die Bereitstellung Arc-Einzahlungsadressen ausstellt. Der unten stehende

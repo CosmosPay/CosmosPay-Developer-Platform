@@ -6,7 +6,7 @@ metaDescription: "Facturez en monnaie locale avec un QR réglé vers votre porte
 
 Vos clients paient en pesos et dans d'autres monnaies locales ; vous recevez un jeton sur votre propre compte EVM.
 Un **paiement à encaisser** (une demande de paiement) est un montant en monnaie locale présenté sous forme de QR et de
-page de paiement. Le payeur le règle par virement bancaire ou avec un moyen de paiement local, et le jeton est livré
+page de paiement. Le payeur le règle <WhenLive product="bankTransfers">par virement bancaire ou </WhenLive>avec un moyen de paiement local, et le jeton est livré
 directement au compte que vous avez indiqué. Cosmos Pay ne détient jamais les fonds.
 
 Le même marché P2P permet aussi à une personne d'**acheter** un jeton avec de la monnaie locale ou d'en **vendre** un
@@ -94,8 +94,7 @@ Le paiement à encaisser est créé quand au moins un moyen de paiement accepte 
 
 - `url`, la page du payeur (`https://payments.cosmospay.lat/fiat/{id}`), et `qr`, une URL de données PNG de celle-ci.
   Présentez l'un ou l'autre.
-- `methods`, la façon dont il peut être payé, dans l'ordre où la page les propose : `transfer` (un virement bancaire) et
-  `p2p` (d'autres moyens locaux).
+- `methods`, la façon dont il peut être payé, dans l'ordre où la page les propose : <WhenLive product="bankTransfers">`transfer` (un virement bancaire) et </WhenLive>`p2p` (d'autres moyens locaux).
 - `estimatedAmountOut`, la quantité approximative de jeton que le montant achète au prix du marché. Le payeur se voit
   proposer le chiffre ferme, frais compris, avant de payer.
 
@@ -123,8 +122,8 @@ n'est pas `open` répond `409 request_closed`.
 
 Le payeur ouvre la page, choisit comment payer, et n'a jamais besoin d'un compte chez vous.
 
-- **Virement bancaire** (`transfer`, ARS). Le payeur saisit son CUIT/CUIL ou son DNI et obtient un alias, un CVU et le
-  montant exact à envoyer depuis un compte à son nom. Détails ci-dessous.
+- <WhenLive product="bankTransfers">**Virement bancaire** (`transfer`, ARS). Le payeur saisit son CUIT/CUIL ou son DNI et obtient un alias, un CVU et le
+  montant exact à envoyer depuis un compte à son nom. Détails ci-dessous.</WhenLive>
 - **Un autre moyen local** (`p2p`). La page ouvre la fenêtre hébergée de la place de marché dans un nouvel onglet, où le
   payeur vérifie son identité et paie un vendeur P2P, qui livre le jeton à votre adresse.
 - **Un virement vers une personne vérifiée, dans la page.** Quand le `p2pDirect` du paiement à encaisser vaut `true` (les
@@ -133,6 +132,8 @@ Le payeur ouvre la page, choisit comment payer, et n'a jamais besoin d'un compte
   à encaisser indique `processing` dès que le payeur déclare avoir viré, et `paid` quand le vendeur livre. Si l'ordre est
   annulé, le paiement à encaisser se rouvre ; s'il est contesté, il reste `processing` ; si personne ne répond dans un jour
   après l'échéance, il se rouvre. Un payeur a au plus deux paiements en cours.
+
+<WhenLive product="bankTransfers">
 
 ## Accepter les virements bancaires [#accept-bank-transfers]
 
@@ -177,6 +178,8 @@ qui ne correspond à rien (un autre document, un montant insuffisant) n'est pas 
 paiement à encaisser indique `processing` depuis le dépôt jusqu'à la livraison du jeton, puis `paid` avec
 `paidMethod: "transfer"`.
 
+</WhenLive>
+
 ## Acheter et vendre avec des sessions P2P [#buy-and-sell-with-p2p-sessions]
 
 Une **session** est un achat ou une vente dans la fenêtre hébergée de la place de marché. Les deux côtés prennent le même
@@ -200,14 +203,14 @@ ordre : `currency`, `paymentMethod` (issu du marché), `chainId`, `token`, `amou
 | Statut et `code` | Quand |
 | --- | --- |
 | `400 validation_failed` | L'ordre ou le paiement à encaisser ne correspond pas au marché (devise, moyen, chaîne, jeton, décimales ou minimum), avec la raison. |
-| `400 invalid_tax_id` | Le CUIT/CUIL ne se vérifie pas, ou ne correspond pas au type de compte. |
-| `403 account_required` | La clé publique partagée ne peut pas détenir de compte de virement bancaire. |
+| <WhenLive product="bankTransfers">`400 invalid_tax_id`</WhenLive> | Le CUIT/CUIL ne se vérifie pas, ou ne correspond pas au type de compte. |
+| <WhenLive product="bankTransfers">`403 account_required`</WhenLive> | La clé publique partagée ne peut pas détenir de compte de virement bancaire. |
 | `404 not_found` | L'enregistrement n'est pas à vous, se trouve sur l'autre réseau, ou est de l'autre côté. |
 | `409 request_closed` | Le paiement à encaisser n'est pas `open`. |
-| `409 account_exists` | Un compte de virement bancaire existe et n'est pas rejeté. |
+| <WhenLive product="bankTransfers">`409 account_exists`</WhenLive> | Un compte de virement bancaire existe et n'est pas rejeté. |
 | `429 rate_limited` | Un quota ci-dessous a été dépassé ; attendez `Retry-After`. |
 | `503 misconfigured` | Les cotations fermes ne sont pas disponibles sur ce déploiement. Le marché et les sessions fonctionnent toujours. |
-| `503 transfer_unavailable` | Les comptes de virement bancaire ne peuvent pas être ouverts pour le moment. |
+| <WhenLive product="bankTransfers">`503 transfer_unavailable`</WhenLive> | Les comptes de virement bancaire ne peuvent pas être ouverts pour le moment. |
 
 ## Limites [#limits]
 
@@ -216,7 +219,7 @@ ordre : `currency`, `paymentMethod` (issu du marché), `chainId`, `token`, `amou
 | Paiements à encaisser créés | 20 par minute |
 | Cotations | 30 par minute et par côté |
 | Sessions | 20 par minute et par côté |
-| Compte de virement bancaire | 5 requêtes par minute |
+| <WhenLive product="bankTransfers">Compte de virement bancaire</WhenLive> | 5 requêtes par minute |
 | Pages de jetons | `take` jusqu'à 200 ; listes d'enregistrements jusqu'à 100 |
 
 ## Étapes suivantes [#next-steps]

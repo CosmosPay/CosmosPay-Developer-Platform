@@ -22,6 +22,7 @@ import {
   createApiKey,
   createConsumer,
   apisixErrorReason,
+  apisixRouteId,
   createRoute,
   listUserApiKeys,
   parseApiKeyEnv,
@@ -35,7 +36,7 @@ import { isWalletProvisionedUser, WALLET_KEY_SCOPES } from "@/lib/wallet-provisi
 import { safeNotify } from "@/lib/notifications";
 import { geoLocate } from "@/lib/geo";
 import type { APIRoute } from "astro";
-import { APISSIX_ROUTE_ID, COSMOS_API_URL, COSMOS_API_ENTRY } from "astro:env/server";
+import { COSMOS_API_URL, COSMOS_API_ENTRY } from "astro:env/server";
 
 export const GET: APIRoute = async (ctx) => {
   const session = await requestSession(ctx.request.headers);
@@ -54,11 +55,12 @@ export const GET: APIRoute = async (ctx) => {
     }
   }
 
-  const route = await createRoute(APISSIX_ROUTE_ID, COSMOS_API_ENTRY, COSMOS_API_URL)
+  const routeId = apisixRouteId();
+  const route = await createRoute(routeId, COSMOS_API_ENTRY, COSMOS_API_URL)
     .catch((err: unknown) => ({ error: apisixErrorReason(err) }) as const);
 
   if ("error" in route) {
-    console.error(`[apisix] Failed to sync route "${APISSIX_ROUTE_ID}": ${route.error}`);
+    console.error(`[apisix] Failed to sync route "${routeId}": ${route.error}`);
     return jsonError({
       message: "Failed to get route",
       code: 500,
@@ -238,11 +240,12 @@ export const POST: APIRoute = async (ctx) => {
     });
   }
 
-  const route = await createRoute(APISSIX_ROUTE_ID, COSMOS_API_ENTRY, COSMOS_API_URL)
+  const routeId = apisixRouteId();
+  const route = await createRoute(routeId, COSMOS_API_ENTRY, COSMOS_API_URL)
     .catch((err: unknown) => ({ error: apisixErrorReason(err) }) as const);
 
   if ("error" in route) {
-    console.error(`[apisix] Failed to create route "${APISSIX_ROUTE_ID}": ${route.error}`);
+    console.error(`[apisix] Failed to create route "${routeId}": ${route.error}`);
     return jsonError({
       message: "Failed to create route",
       code: 500,

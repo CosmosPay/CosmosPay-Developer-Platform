@@ -1,6 +1,6 @@
 {
   "title": "Guías",
-  "description": "Cada producto, de principio a fin: pagos, dinero local, swaps, puentes, liquidez, vaults, alias y plugins.",
+  "description": "Cada producto, de principio a fin: pagos, dinero local, swaps, puentes, liquidez, alias y plugins.",
   "pages": [
     "payment-links",
     "checkout-sessions",

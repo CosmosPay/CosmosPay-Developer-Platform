@@ -37,15 +37,15 @@ que falta. Unas pocas rutas aceptan cualquiera de dos alcances, y lo indican.
 
 | Recurso (etiqueta del panel) | Alcances | Qué abarca |
 | :--- | :--- | :--- |
-| `payments` (Pagos) | `payments:read`, `payments:write` | Intenciones de pago y enlaces de pago, sesiones de checkout, pagos protegidos, pagos privados, analíticas (resúmenes, saldos y registros de solicitudes), alias e inicio de sesión con billetera |
-| `swaps` (Swaps) | `swaps:read`, `swaps:write` | Swaps en una red, swaps entre redes, los puentes USDT0 y USDC; también se aceptan para los pools de liquidez y los vaults de rendimiento |
-| `liquidity` (Liquidez) | `liquidity:read`, `liquidity:write` | Pools de liquidez y vaults de rendimiento |
+| `payments` (Pagos) | `payments:read`, `payments:write` | Intenciones de pago y enlaces de pago, sesiones de checkout, <WhenLive product="protectedPayments">pagos protegidos, </WhenLive>pagos privados, analíticas (resúmenes, saldos y registros de solicitudes), alias e inicio de sesión con billetera |
+| `swaps` (Swaps) | `swaps:read`, `swaps:write` | Swaps en una red, swaps entre redes, los puentes USDT0 y USDC; también se aceptan para los pools de liquidez<WhenLive product="yieldVaults"> y los vaults de rendimiento</WhenLive> |
+| `liquidity` (Liquidez) | `liquidity:read`, `liquidity:write` | Pools de liquidez<WhenLive product="yieldVaults"> y vaults de rendimiento</WhenLive> |
 | `webhooks` (Webhooks) | `webhooks:read`, `webhooks:write` | Endpoints de webhook, sus entregas y el registro de entregas de webhooks |
 | `products` (Productos) | `products:read`, `products:write` | El catálogo de productos |
 | `customers` (Clientes) | `customers:read`, `customers:write` | Clientes y sus billeteras |
 | `kyc` (KYC) | `kyc:read`, `kyc:write` | Receptores de KYC, sus documentos, billeteras y cuentas bancarias |
-| `onramp` (On-ramp) | `onramp:read`, `onramp:write` | Comprar cripto con dinero local: los payins del socio fiat, el lado de compra del marketplace P2P, cobros por transferencia bancaria y pagos locales |
-| `offramp` (Off-ramp) | `offramp:read`, `offramp:write` | Vender cripto por dinero local: los payouts del socio fiat, el lado de venta del marketplace P2P y pagos locales |
+| `onramp` (On-ramp) | `onramp:read`, `onramp:write` | Comprar cripto con dinero local: los payins del socio fiat<WhenLive product="bankTransfers">, cobros por transferencia bancaria</WhenLive><WhenLive product="localPayments">, pagos locales</WhenLive> y el lado de compra del marketplace P2P |
+| `offramp` (Off-ramp) | `offramp:read`, `offramp:write` | Vender cripto por dinero local: los payouts del socio fiat<WhenLive product="localPayments">, pagos locales</WhenLive> y el lado de venta del marketplace P2P |
 | `activity` (Actividad) | `activity:read`, `activity:write` | Eventos de actividad que tus apps reportan sobre una sesión |
 | `plugins` (Plugins) | `plugins:read`, `plugins:write` | Plugins: listarlos, instalar uno y ejecutar sus acciones |
 | `wallet-apps` (Apps de Auth) | `wallet-apps:read`, `wallet-apps:write` | Las apps que inician sesión de tus usuarios con una billetera |

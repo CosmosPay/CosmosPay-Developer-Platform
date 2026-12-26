@@ -11,7 +11,11 @@
 // app/global.css, the same utilities), and the hidden copy of the breadcrumbs, only there to be
 // measured, renders after hydration. Everything else, the drill-down into nested schemas, the
 // breadcrumbs, the unions, the filter and the links to a property, looks and behaves as
-// upstream. Compare with that file when fumadocs-openapi is upgraded.
+// upstream. Compare with that file when fumadocs-openapi is upgraded: checked against 13.0.2, whose
+// changes are in (`outline-hidden` for `outline-none`, `wrap-break-word` on the description, the
+// values of an enum beside their descriptions) but for two: its `data-type` attributes, which no
+// stylesheet reads and every property would carry, and the button that folds a list of more than
+// 12 values, which leaves the rest (most of the networks, say) out of the exported HTML.
 
 import { Fragment, createContext, use, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -72,7 +76,7 @@ function useTypeContext(): TypeContextValue {
 /** font-mono text-xs text-fd-muted-foreground (app/global.css) */
 const typeClassName = 'api-type';
 const crumbClassName =
-  'truncate rounded-md px-1.5 py-1 text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fd-ring data-popup-open:bg-fd-accent';
+  'truncate rounded-md px-1.5 py-1 text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fd-ring data-popup-open:bg-fd-accent';
 const chevronClassName = 'size-3.5 shrink-0 text-fd-muted-foreground/60';
 /** below the sticky headers of docs layouts */
 const scrollMarginClassName = 'scroll-mt-[calc(var(--fd-docs-row-3,0px)+1rem)]';
@@ -241,7 +245,7 @@ function SchemaCard({
                   onChange={(e) => setFilter({ key: panelKey, value: e.target.value })}
                   aria-label={t('Filter Properties')}
                   placeholder={t('Filter Properties')}
-                  className="min-w-0 flex-1 bg-transparent text-[0.8125rem] text-fd-foreground outline-none placeholder:text-fd-muted-foreground"
+                  className="min-w-0 flex-1 bg-transparent text-[0.8125rem] text-fd-foreground outline-hidden placeholder:text-fd-muted-foreground"
                 />
               </label>
             )}
@@ -315,7 +319,7 @@ function Breadcrumbs({
         <Menu.Item
           key={i}
           onClick={() => onBack(i)}
-          className="truncate rounded-md px-2 py-1.5 outline-none data-highlighted:bg-fd-accent data-highlighted:text-fd-accent-foreground"
+          className="truncate rounded-md px-2 py-1.5 outline-hidden data-highlighted:bg-fd-accent data-highlighted:text-fd-accent-foreground"
         >
           {name}
         </Menu.Item>,
@@ -352,7 +356,7 @@ function Breadcrumbs({
           </Menu.Trigger>
           <Menu.Portal>
             <Menu.Positioner align="start" sideOffset={4} className="z-50">
-              <Menu.Popup className="flex max-h-(--available-height) max-w-72 min-w-40 origin-(--transform-origin) flex-col overflow-y-auto rounded-xl border bg-fd-popover p-1 font-mono text-[0.8125rem] text-fd-popover-foreground shadow-lg outline-none transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none">
+              <Menu.Popup className="flex max-h-(--available-height) max-w-72 min-w-40 origin-(--transform-origin) flex-col overflow-y-auto rounded-xl border bg-fd-popover p-1 font-mono text-[0.8125rem] text-fd-popover-foreground shadow-lg outline-hidden transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none">
                 {menuItems}
               </Menu.Popup>
             </Menu.Positioner>
@@ -412,7 +416,7 @@ function UnionSelect({ union: { schema, value, select } }: { union: SchemaUnion 
       <Select.Trigger
         aria-label={t('Schema variant')}
         className={cn(
-          'flex items-center w-full rounded-md border p-2 gap-2 text-start text-sm text-fd-secondary-foreground bg-fd-secondary hover:bg-fd-accent focus:outline-none focus:ring focus:ring-fd-ring disabled:cursor-not-allowed disabled:opacity-50 data-placeholder:text-fd-muted-foreground',
+          'flex items-center w-full rounded-md border p-2 gap-2 text-start text-sm text-fd-secondary-foreground bg-fd-secondary hover:bg-fd-accent focus:outline-hidden focus:ring focus:ring-fd-ring disabled:cursor-not-allowed disabled:opacity-50 data-placeholder:text-fd-muted-foreground',
           'h-7 w-auto min-w-0 gap-1 border-0 bg-transparent px-1.5 py-0 text-[0.8125rem] font-medium text-fd-foreground hover:bg-fd-accent focus:ring-0 focus-visible:ring-2 focus-visible:ring-inset data-popup-open:bg-fd-accent',
         )}
       >
@@ -431,7 +435,7 @@ function UnionSelect({ union: { schema, value, select } }: { union: SchemaUnion 
                   key={item.value}
                   value={item.value}
                   className={cn(
-                    'flex select-none flex-row items-center gap-2 rounded-md py-1.5 px-2 text-sm outline-none data-[highlighted]:bg-fd-accent data-[highlighted]:text-fd-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+                    'flex select-none flex-row items-center gap-2 rounded-md py-1.5 px-2 text-sm outline-hidden data-[highlighted]:bg-fd-accent data-[highlighted]:text-fd-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
                     'font-mono text-[0.8125rem]',
                   )}
                 >
@@ -586,17 +590,7 @@ function SchemaDescription({ schema: { description, infoTags = [] }, className }
           {infoTags.map((tag, i) => {
             if ('node' in tag) return <Fragment key={i}>{tag.node}</Fragment>;
             if ('open' in tag) return <OpenTag key={i} label={tag.label} value={tag.value} open={tag.open} />;
-            if ('list' in tag)
-              return (
-                <div key={i} className="not-prose flex w-full flex-wrap items-center gap-1.5 text-xs">
-                  {tag.label}
-                  {tag.list.map((item, j) => (
-                    <code key={j} className={tagClassName}>
-                      {item}
-                    </code>
-                  ))}
-                </div>
-              );
+            if ('list' in tag) return <ListTag key={i} label={tag.label} list={tag.list} />;
             if (tag.block)
               return (
                 <div key={i} className="not-prose flex w-full flex-col gap-1.5 text-xs">
@@ -610,13 +604,44 @@ function SchemaDescription({ schema: { description, infoTags = [] }, className }
                 {tag.prose ? (
                   <div className="prose-xs prose-no-margin min-w-0 flex-1">{tag.value}</div>
                 ) : (
-                  <code className="not-prose min-w-0 wrap-break-word">{tag.value}</code>
+                  <code className="not-prose min-w-0">{tag.value}</code>
                 )}
               </div>
             );
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/** values as chips, or beside their descriptions when any has one */
+function ListTag({ label, list }: { label: ReactNode; list: (string | { value: string; description: ReactNode })[] }) {
+  if (list.every((item) => typeof item === 'string'))
+    return (
+      <div className="not-prose flex w-full flex-wrap items-center gap-1.5 text-xs">
+        {label}
+        {list.map((item, i) => (
+          <code key={i} className={tagClassName}>
+            {item}
+          </code>
+        ))}
+      </div>
+    );
+  return (
+    <div className="flex w-full flex-col items-start gap-1.5 text-xs">
+      <span className="not-prose">{label}</span>
+      <div className="grid w-full grid-cols-[fit-content(40%)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2">
+        {list.map((item, i) => {
+          const { value, description } = typeof item === 'string' ? { value: item, description: null } : item;
+          return (
+            <Fragment key={i}>
+              <code className={cn(tagClassName, 'not-prose justify-self-start wrap-anywhere')}>{value}</code>
+              <div className="prose-xs prose-no-margin min-w-0">{description}</div>
+            </Fragment>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -631,7 +656,7 @@ function OpenTag({ label, value, open: { name, $ref } }: { label: ReactNode; val
       onClick={() => open(name, $ref)}
       className={cn(
         tagClassName,
-        'group/open inline-flex max-w-full items-center gap-1.5 text-start transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fd-ring aria-expanded:bg-fd-accent',
+        'group/open inline-flex max-w-full items-center gap-1.5 text-start transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-fd-ring aria-expanded:bg-fd-accent',
       )}
     >
       <span className="not-prose shrink-0 text-fd-muted-foreground">{label}</span>

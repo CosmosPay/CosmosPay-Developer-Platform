@@ -66,7 +66,7 @@ jobs:
       # Dev-only tooling is excluded because it never reaches a user; a finding there is
       # Dependabot's errand, not a merge blocker.
       #
-      # package.json holds three `overrides` purely to keep this step green, and JSON cannot
+      # package.json holds these `overrides` purely to keep this step green, and JSON cannot
       # carry the reason, so it lives here:
       #   mysql2, deepmerge-ts: both are pinned to an exact version by the `prisma` CLI,
       #   which is a devDependency but reaches the production tree anyway as an OPTIONAL
@@ -75,6 +75,11 @@ jobs:
       #   executes (it is Postgres, via @prisma/adapter-pg), so the override is the honest
       #   move: patch them where they sit rather than exclude them from the audit. Drop the
       #   override once a prisma release ships the bumps itself.
+      #   css-select, domutils: astro reaches them through svgo, which still asks for
+      #   css-select 6 and its vulnerable domutils. Only the build runs svgo. Drop both once
+      #   svgo moves.
+      #   axios: @stellar/stellar-sdk keeps its own copy, inside the advisory range. The override
+      #   points it at the version this package depends on.
       #   toml: stellar-confidential-token-sdk keeps its own @stellar/stellar-sdk 14.6.1,
       #   which pulls toml 3.0.0, inside the advisory range, and has no fixed release. 5.0.1
       #   exports the same parse(), all its stellar.toml resolver calls. Drop the override
@@ -85,12 +90,6 @@ jobs:
       # The docs subproject keeps its own lockfile, so the root audit cannot see it, and
       # its build output is served from public/docs by the same origin as the dashboard.
       # `--prefix` audits it straight from docs/package-lock.json; no install needed.
-      #
-      # docs/package.json overrides `undici` for the same reason as the root overrides above:
-      # fumadocs-openapi 12 reaches it through @scalar/json-magic, which pins undici 7.24.4
-      # exactly, inside the advisory range. The override moves it to a patched 7.x; only the
-      # build's spec loader runs it (the docs ship as a static export). Drop it once
-      # @scalar/json-magic stops pinning a vulnerable release.
       - name: Security audit (docs)
         run: npm audit --prefix docs --omit=dev --audit-level=low
 

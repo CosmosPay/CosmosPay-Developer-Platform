@@ -40,7 +40,7 @@ gets `403 insufficient_scope`, and the message names the missing scope. See [sco
   documents for KYC) take `multipart/form-data` and say so in the reference.
 - **Amounts are decimal strings** in the asset's units, such as `"25.5"`, both in requests and in
   answers. Send them as strings to keep every decimal. A few routes take integer minor units instead
-  (fiat partner quotes and yield vault deposits); their fields say so.
+  (fiat partner quotes<WhenLive product="yieldVaults"> and yield vault deposits</WhenLive>); their fields say so.
 - **Timestamps are ISO 8601 strings in UTC**, such as `"2026-06-21T12:34:56.000Z"`. Query filters
   that take a date (`createdFrom`) take the same format.
 - **IDs are opaque strings.** Store them as they come and never parse them.
@@ -181,9 +181,9 @@ These creates take an `Idempotency-Key`:
 | `POST /v1/liquidity-pools/deposit`, `POST /v1/liquidity-pools/withdraw` | A liquidity operation |
 | `POST /v1/usdt0/transfers` | A USDT0 transfer |
 | `POST /v1/zk-payments` | A private payment |
-| `POST /v1/protected-payments` | A protected payment |
+| <WhenLive product="protectedPayments">`POST /v1/protected-payments`</WhenLive> | A protected payment |
 | `POST /v1/checkout/sessions` | A checkout session |
-| `POST /v1/local-payments/ramps` | A local payments ramp |
+| <WhenLive product="localPayments">`POST /v1/local-payments/ramps`</WhenLive> | A local payments ramp |
 
 Payment intents use their `memo` the same way: a retry with the same `memo` and the same terms
 returns the stored intent, and other terms answer `409 idempotency_conflict`. When you omit `memo`,

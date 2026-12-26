@@ -132,3 +132,12 @@ export function corsOrigins(list: string): { allow_origins: string; allow_origin
     allow_origins_by_regex: origins.map((o) => `^${o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
   };
 }
+
+/** The id every synced route derives from. The variable is `APISIX_ROUTE_ID`; it used to be
+    spelled `APISSIX_ROUTE_ID` (issue #255), and that name is still read when the new one is
+    unset, so a deployment whose .env predates the rename keeps syncing the same routes. */
+export function resolveApisixRouteId(current: string | undefined, legacy: string | undefined): string {
+  const id = (current ?? "").trim() || (legacy ?? "").trim();
+  if (!id) throw new Error("APISIX_ROUTE_ID is not set");
+  return id;
+}

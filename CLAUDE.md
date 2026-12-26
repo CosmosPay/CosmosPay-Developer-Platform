@@ -994,8 +994,9 @@ One build, one process, one Better Auth. `src/middleware.ts` applies `routeReque
     organization menu, a payment's menu, the toolbar `MiniSelect`, the swap settings, the nav's
     language and account menus, the country picker) pop open and closed: `usePresence`
     (`src/components/cosmos/hooks/`) keeps a popup while it plays its closing animation. Modals fade
-    their backdrop in and out; closing one from inside (X, the backdrop, Escape) plays its exit
-    before `onClose`, and Escape inside an open dropdown closes the dropdown only.
+    their backdrop in and out and close only with their X or Escape, never with a click on the
+    backdrop (product owner, 2026-12-17); closing one plays its exit before `onClose`, and Escape
+    inside an open dropdown closes the dropdown only.
   - **Motion runs for everyone in the dashboard and the nav, reduced-motion settings included**
     (product owner, as on the payments landing; their own Windows has reduced motion on). Keep it
     short and small; do not add `prefers-reduced-motion` switches that turn it off.
@@ -2433,6 +2434,17 @@ consumer headers.
   replaces the parts of fumadocs-openapi's UI that wrote the most (a fork of its schema UI to
   re-check on upgrades, responses opened on demand, controls rendered after hydration). What stays
   in the server HTML and what to do over budget: `docs/README.md`, "API reference page size".
+- **The docs publish only products that are live in production** (product owner, 2026-12-16).
+  `LIVE_PRODUCTS` in `docs/src/lib/products.ts` lists the ones the Payments API does not serve
+  there yet (protected payments, yield vaults, local payments, bank transfers: their routes
+  answered 404 in production). While one is `false` its pages (every language) leave the
+  sidebar, search, sitemap, llms files and export, its routes leave the published
+  `/docs/openapi.json` and the API pages, and other pages lose what is wrapped in
+  `<WhenLive product="...">` (`docs/src/lib/remark-live-products.ts`, ahead of the search index,
+  the table of contents and the Markdown). Wrap a sentence, a table row's first cell or a whole
+  section in it, in English and in the four translations, whenever a page mentions one of
+  those products. Nothing is deleted: `docs/openapi.json` stays the whole spec (the portal's
+  tests read it), and setting the product to `true` brings everything back.
 - **Two OpenAPI documents, not one.** `docs/openapi.json` is the community server's Payments API
   spec, committed and checked by `npm run check:api-spec`. `/api/openapi.json` is THIS app's own
   API, generated from `src/schemas/**/openapi.ts` and checked by `npm run check:openapi`. The
