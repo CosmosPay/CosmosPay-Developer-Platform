@@ -251,6 +251,8 @@ readonly plugins: PluginManager
 
 **Type** [`PluginManager`](/sdk/definitions/server/plugin-manager)
 
+<WhenLive product="yieldVaults">
+
 ### defindex
 
 Yield vaults (when the deployment enables the native plugin).
@@ -260,6 +262,8 @@ readonly defindex: DefindexManager
 ```
 
 **Type** [`DefindexManager`](/sdk/definitions/server/defindex-manager)
+
+</WhenLive>
 
 ### publicKey
 
@@ -323,5 +327,5 @@ setWebhookSecret(secret: string): this
 - [AliasManager](/sdk/definitions/server/alias-manager)
 - [AssetManager](/sdk/definitions/server/asset-manager)
 - [PluginManager](/sdk/definitions/server/plugin-manager)
-- [DefindexManager](/sdk/definitions/server/defindex-manager)
+- <WhenLive product="yieldVaults">[DefindexManager](/sdk/definitions/server/defindex-manager)</WhenLive>
 - [PublicKeyManager](/sdk/definitions/server/public-key-manager)
