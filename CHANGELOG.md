@@ -2,6 +2,15 @@
 
 All notable changes to the Cosmos Pay Developer Platform are documented here.
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by [git-cliff](https://git-cliff.org).
+## [0.44.2] - 2026-12-27
+
+### Miscellaneous
+- Bump the minor-and-patch group in /docs with 3 updates (458ca58)
+- Bump better-auth (bd87dd3)
+
+### Dependencies
+- Move to Astro 7.5 and Nodemailer 11 (59ec9e5)
+
 ## [0.44.1] - 2026-12-26
 
 ### Bug Fixes
