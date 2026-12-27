@@ -75,7 +75,7 @@
     "@resvg/resvg-js": "2.6.2",
     "esbuild": "^0.28.2",
     "harfbuzzjs": "1.6.4",
-    "prisma": "^7.10.1",
+    "prisma": "^8.0.1",
     "wawoff2": "2.0.1"
   },
   "overrides": {
