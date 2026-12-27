@@ -20,15 +20,16 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # Pinned: 7.4.13 crashed the production server with SIGILL. Moved by hand, after a
-      # build is tried on that server.
+      # Pinned: the production server's CPU has no AVX2, and the compiler that came with 7.4.13
+      # (@astrojs/compiler-rs 0.5.3) crashed on it with SIGILL. 0.6.0 runs there. Moved by hand,
+      # after a build is tried on that server.
       - dependency-name: astro
-      # Released with astro: node 11.2 needs astro 7.5, and react 7.1.10 is built against its
-      # internals. They move with the pin above; patches below those still come in.
+      # Released with astro and built against its internals: a new minor moves with the pin
+      # above. Patches still come in.
       - dependency-name: '@astrojs/node'
-        versions: ['>=11.2.0']
+        update-types: ['version-update:semver-minor', 'version-update:semver-major']
       - dependency-name: '@astrojs/react'
-        versions: ['>=7.1.10']
+        update-types: ['version-update:semver-minor', 'version-update:semver-major']
 
   # npm dependencies for the nested Fumadocs (Next.js) docs subproject.
   - package-ecosystem: npm
